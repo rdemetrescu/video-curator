@@ -216,6 +216,11 @@ impl Player {
         let mpv = Mpv::with_initializer(|init| {
             init.set_option("vo", "libmpv")?;
             init.set_option("hwdec", "auto-safe")?;
+            // Sem driver NVIDIA, o mpv ainda tenta a interop CUDA e imprime
+            // "Cannot load libcuda.so.1": nesse caso usa só a VA-API (Intel/AMD).
+            if cfg!(target_os = "linux") && !std::path::Path::new("/proc/driver/nvidia").exists() {
+                init.set_option("gpu-hwdec-interop", "vaapi")?;
+            }
             init.set_option("loop-file", "inf")?;
             init.set_option("mute", "yes")?;
             init.set_option("audio", "no")?;

@@ -13,17 +13,25 @@ video-curator [PASTA] [--purge [-y]]
 |---|---|
 | ← → | Trocar vídeo |
 | ↑ ↓ | Letra: alterna sem efeito → borda → sombra → borda + sombra (mantém a fonte) |
-| L | Escolher a fonte da letra (fontes instaladas no sistema) |
-| F / X | Selecionar / marcar para excluir |
-| 1–9 | Tags (`escurecer`, `devagar`, `contador`, …) |
-| C | Letra branca/preta |
+| Espaço / X | Selecionar / marcar para excluir |
+| E / D / C | Tags `escurecer` / `devagar` / `contador` |
+| Shift+T | Editar o texto da letra. Blocos separados por linha em branco viram slides; o intervalo (padrão 5 s) é configurado na mesma janela |
+| t | Próximo slide |
+| Ctrl+T | Liga/desliga a troca automática dos slides (começa ligada) |
+| F | Fonte da letra (↑ ↓ percorrem as fontes, ← → mudam o tamanho; cada fonte guarda o seu), borda e sombra |
+| B | Letra branca/preta |
 | H | Modo de exibição: tudo → só indicadores → só vídeo |
 | M | Escolher monitores de projeção (padrão: os secundários) |
 | F11 | Projetar / parar projeção em todos os monitores |
 | Esc | Projetando: para a projeção. Sem projeção: encerra o app |
 
-A fonte, a borda e a sombra da letra ficam gravadas em
+O texto, a fonte, o tamanho, a borda e a sombra da letra ficam gravados em
 `~/.config/video-curator/estilo.json` (no Windows, `%APPDATA%\video-curator\estilo.json`).
+
+A lista de fontes mostra as instaladas no sistema (no Windows, as de `C:\Windows\Fonts`
+e as instaladas só para o usuário). Ficam de fora as que não têm as letras do português
+(á, ã, ç…) e as de símbolos; variantes que desenham as letras igual (ex.: as Nerd Fonts
+Mono/Propo) aparecem uma vez só.
 
 ## Build no Linux (Ubuntu)
 

@@ -12,11 +12,6 @@ use eframe::egui::{
     Pos2, Rect, RichText, Stroke, StrokeKind, TextFormat, Vec2,
 };
 
-pub const LYRICS: &str = "Santo, Santo, Santo\n\
-É o Senhor Deus Todo-Poderoso\n\
-Que era, que é e que há de vir\n\
-A Ele toda a glória";
-
 const LYRICS_FAMILY: &str = "letra";
 
 const BLUE: Color32 = Color32::from_rgb(0x25, 0x63, 0xeb);
@@ -37,6 +32,10 @@ pub struct Scene {
     pub lyrics_white: bool,
     pub outline: bool,
     pub shadow: bool,
+    /// Texto da letra, como foi digitado.
+    pub text: String,
+    /// Multiplicador do tamanho padrão da letra (1.0 = 100%).
+    pub size_scale: f32,
 }
 
 impl Scene {
@@ -48,6 +47,8 @@ impl Scene {
             lyrics_white: state.lyrics_white,
             outline: state.style().outline,
             shadow: state.style().shadow,
+            text: state.style().text.clone(),
+            size_scale: state.style().size_percent() as f32 / 100.0,
         }
     }
 }
@@ -177,7 +178,8 @@ pub fn cover_uv(area: Vec2, video: Vec2) -> Rect {
 fn draw_lyrics(painter: &egui::Painter, rect: Rect, scene: &Scene) {
     let white = scene.lyrics_white;
     // font-size: clamp(2rem, 4.5vw, 5rem); padding: 5vw; line-height: 1.3
-    let size = (rect.width() * 0.045).clamp(32.0, 80.0);
+    // (vezes o tamanho escolhido com ← → na janela de fonte)
+    let size = (rect.width() * 0.045).clamp(32.0, 80.0) * scene.size_scale;
     let padding = rect.width() * 0.05;
     let (color, shadow) = if white {
         (Color32::WHITE, Color32::BLACK)
@@ -194,7 +196,7 @@ fn draw_lyrics(painter: &egui::Painter, rect: Rect, scene: &Scene) {
         ..Default::default()
     };
     job.append(
-        &LYRICS.to_uppercase(),
+        &scene.text,
         0.0,
         TextFormat {
             font_id: FontId::new(size, FontFamily::Name(LYRICS_FAMILY.into())),
@@ -302,8 +304,11 @@ fn shortcuts(ui: &mut egui::Ui) {
     let items: &[(&[&str], &str)] = &[
         (&["←", "→"], "Trocar"),
         (&["↑", "↓"], "Borda/Sombra"),
-        (&["L"], "Fonte"),
-        (&["C"], "Letra Branca/Preta"),
+        (&["Shift+T"], "Texto"),
+        (&["T"], "Próximo slide"),
+        (&["Ctrl+T"], "Temporizador"),
+        (&["F"], "Fonte"),
+        (&["B"], "Letra Branca/Preta"),
         (&["H"], "Modo de Exibição"),
         (&["F11"], "Projetar"),
         (&["Esc"], "Sair"),
@@ -412,14 +417,10 @@ pub fn draw_hud(
                             // Sides desenha o lado direito da direita para a esquerda
                             let mark = state.current_mark();
                             for (i, tag) in state.tags().iter().enumerate().rev() {
-                                let key = if i < 9 {
-                                    (i + 1).to_string()
-                                } else {
-                                    String::new()
-                                };
+                                let key = crate::state::tag_key(tag).unwrap_or("");
                                 let active = mark.has_tag(tag).then_some(TEAL);
                                 if ui
-                                    .add(key_button(&key, tag, active, Color32::WHITE))
+                                    .add(key_button(key, tag, active, Color32::WHITE))
                                     .clicked()
                                 {
                                     actions.push(Action::ToggleTag(i));
@@ -446,7 +447,7 @@ pub fn draw_hud(
                             };
                             if ui
                                 .add(key_button(
-                                    "F",
+                                    "Espaço",
                                     label,
                                     sel.then_some(YELLOW),
                                     Color32::BLACK,
@@ -662,6 +663,7 @@ pub fn draw_font_panel(
     search: &mut String,
     style: &LyricsStyle,
     nav: isize,
+    scroll_to_current: bool,
 ) -> Option<LyricsStyle> {
     let mut new = style.clone();
     egui::Window::new("Fonte da letra")
@@ -672,7 +674,7 @@ pub fn draw_font_panel(
         .default_pos(Pos2::new(20.0, 20.0))
         .show(ctx, |ui| {
             ui.horizontal(|ui| {
-                ui.label("Atual:");
+                ui.strong("Fonte:");
                 match &style.font {
                     Some(f) => ui.strong(&f.family),
                     None => ui.strong("Padrão (negrito)"),
@@ -688,6 +690,7 @@ pub fn draw_font_panel(
 
             ui.add(
                 egui::TextEdit::singleline(search)
+                    .id(font_search_id())
                     .hint_text("Buscar fonte…")
                     .desired_width(f32::INFINITY),
             );
@@ -704,9 +707,11 @@ pub fn draw_font_panel(
                 .map(|f| (f.weight, f.italic))
                 .unwrap_or((700, false));
             let pick = |fam: &crate::fonts::Family| Some(fam.closest(w, it).choice(&fam.name));
+            // Posição na lista (uma variante agrupada conta como a família
+            // que a representa)
             let position = |font: &Option<FontChoice>| {
-                let name = font.as_ref()?.family.as_str();
-                shown.iter().position(|f| f.name.eq_ignore_ascii_case(name))
+                let name = catalog.find(&font.as_ref()?.family)?.name.as_str();
+                shown.iter().position(|f| f.name == name)
             };
 
             // ↑ ↓: anda na lista (filtrada pela busca) a partir da fonte atual
@@ -720,10 +725,13 @@ pub fn draw_font_panel(
                 } as usize;
                 new.font = pick(shown[idx]);
                 scroll_to = Some(idx);
+            } else if scroll_to_current {
+                // Ao abrir a janela, a lista já mostra a fonte atual
+                scroll_to = position(&style.font);
             }
 
             let row_h = ui.text_style_height(&egui::TextStyle::Body) + 4.0;
-            let list_h = 300.0;
+            let list_h = 220.0;
             let mut area = egui::ScrollArea::vertical()
                 .max_height(list_h)
                 .auto_shrink([false, true]);
@@ -774,11 +782,93 @@ pub fn draw_font_panel(
                 ui.checkbox(&mut new.outline, "Borda");
                 ui.checkbox(&mut new.shadow, "Sombra");
             });
+            ui.horizontal(|ui| {
+                // Tamanho da fonte que está escolhida (cada uma guarda o seu)
+                ui.label("Tamanho:");
+                let mut size = new.size_percent();
+                ui.add(
+                    egui::DragValue::new(&mut size)
+                        .range(crate::style::SIZE_MIN..=crate::style::SIZE_MAX)
+                        .speed(1.0)
+                        .suffix("%"),
+                );
+                if size != 100 && ui.button("100%").clicked() {
+                    size = 100;
+                }
+                new.set_size_percent(size);
+            });
             ui.weak(
-                "↑ ↓ percorrem as fontes. Feche (L) para ↑ ↓ voltarem a alternar borda/sombra.",
+                "↑ ↓ percorrem as fontes, ← → mudam o tamanho. Feche (F) para as setas \
+                 voltarem a trocar vídeo e borda/sombra.",
             );
         });
     (new != *style).then_some(new)
+}
+
+/// Janela (Shift+T) para editar o texto da letra. Blocos separados por linha
+/// em branco viram slides. `focus`: põe o cursor no texto (ao abrir).
+/// `slide`: (slide exibido, total). `timer`: troca automática dos slides.
+/// Devolve o estilo novo quando o texto ou o intervalo mudam.
+pub fn draw_text_panel(
+    ctx: &egui::Context,
+    open: &mut bool,
+    style: &LyricsStyle,
+    focus: bool,
+    slide: (usize, usize),
+    timer: &mut bool,
+) -> Option<LyricsStyle> {
+    let mut new = style.clone();
+    egui::Window::new("Texto da letra")
+        .open(open)
+        .collapsible(false)
+        .resizable(true)
+        .default_width(420.0)
+        .default_pos(Pos2::new(380.0, 20.0))
+        .show(ctx, |ui| {
+            ui.weak("Uma linha em branco separa os slides.");
+            let editor = egui::ScrollArea::vertical()
+                .max_height(360.0)
+                .show(ui, |ui| {
+                    ui.add(
+                        egui::TextEdit::multiline(&mut new.text)
+                            .desired_rows(10)
+                            .desired_width(f32::INFINITY),
+                    )
+                })
+                .inner;
+            if focus {
+                editor.request_focus();
+            }
+            ui.horizontal(|ui| {
+                let (shown, total) = slide;
+                match total {
+                    0 => ui.label("Sem texto"),
+                    1 => ui.label("1 slide"),
+                    _ => ui.label(format!("Slide {} de {}", shown + 1, total)),
+                };
+                if new.text != crate::style::SAMPLE_LYRICS
+                    && ui.button("Texto de exemplo").clicked()
+                {
+                    new.text = crate::style::SAMPLE_LYRICS.to_string();
+                }
+            });
+            ui.horizontal(|ui| {
+                ui.checkbox(timer, "Trocar sozinho a cada");
+                ui.add(
+                    egui::DragValue::new(&mut new.slide_interval_secs)
+                        .range(1..=600)
+                        .suffix(" s"),
+                );
+                ui.weak("(Ctrl+T)");
+            });
+            ui.weak("t: próximo slide · Esc sai do campo de texto · Shift+T fecha a janela");
+        });
+    (new != *style).then_some(new)
+}
+
+/// Id fixo do campo de busca de fonte (para as setas saberem onde está o foco).
+fn font_search_id() -> egui::Id {
+    egui::Id::unique("busca-fonte")
 }
 
 /// Aviso rápido no topo da janela (ex.: efeito da letra trocado pelas setas).
@@ -808,13 +898,15 @@ pub fn draw_toast(ctx: &egui::Context, text: &str) {
 /// `browsing_fonts`: com a janela de fontes aberta, ↑ ↓ percorrem as fontes (e
 /// repetem ao segurar), em vez de alternar borda/sombra.
 pub fn input_actions(ctx: &egui::Context, browsing_fonts: bool) -> Vec<Action> {
-    // Digitando num campo de texto (busca de fonte), as outras teclas são do
-    // campo; só ↑ ↓ continuam percorrendo as fontes.
+    // Digitando num campo de texto, as teclas são do campo. Só na busca de
+    // fonte ↑ ↓ continuam percorrendo as fontes (no texto da letra, elas movem
+    // o cursor entre as linhas).
     let typing = ctx.text_edit_focused();
-    if typing && !browsing_fonts {
+    let in_search = ctx.memory(|m| m.focused()) == Some(font_search_id());
+    if typing && !(browsing_fonts && in_search) {
         return Vec::new();
     }
-    ctx.input(|i| {
+    let actions = ctx.input(|i| {
         let mut out = Vec::new();
         for ev in &i.events {
             let egui::Event::Key {
@@ -827,41 +919,68 @@ pub fn input_actions(ctx: &egui::Context, browsing_fonts: bool) -> Vec<Action> {
             else {
                 continue;
             };
-            if modifiers.ctrl || modifiers.alt || modifiers.command || modifiers.mac_cmd {
+            let ctrl = modifiers.ctrl || modifiers.command || modifiers.mac_cmd;
+            if ctrl || modifiers.alt {
+                // Único atalho com Ctrl: Ctrl+T liga/desliga o temporizador
+                if *key == Key::T
+                    && ctrl
+                    && !modifiers.alt
+                    && !modifiers.shift
+                    && !*repeat
+                    && !typing
+                {
+                    out.push(Action::ToggleSlideTimer);
+                }
                 continue;
             }
             let action = match key {
                 Key::ArrowUp if browsing_fonts => Some(Action::PrevFont),
                 Key::ArrowDown if browsing_fonts => Some(Action::NextFont),
                 _ if typing => None,
+                // Com a janela de fonte aberta, ← → mudam o tamanho da letra
+                Key::ArrowRight if browsing_fonts => Some(Action::BiggerLyrics),
+                Key::ArrowLeft if browsing_fonts => Some(Action::SmallerLyrics),
                 Key::ArrowRight => Some(Action::Next),
                 Key::ArrowLeft => Some(Action::Prev),
                 _ if *repeat => None, // só ← → repetem ao segurar
                 Key::ArrowUp => Some(Action::NextLyricsEffect),
                 Key::ArrowDown => Some(Action::PrevLyricsEffect),
-                Key::L => Some(Action::ToggleFontPanel),
-                Key::C => Some(Action::ToggleLyricsTheme),
-                Key::F => Some(Action::ToggleStatus(Status::Selecionado)),
+                Key::Space => Some(Action::ToggleStatus(Status::Selecionado)),
                 Key::X => Some(Action::ToggleStatus(Status::Excluir)),
+                Key::E => Some(Action::ToggleTagNamed(TAG_ESCURECER)),
+                Key::D => Some(Action::ToggleTagNamed(TAG_DEVAGAR)),
+                Key::C => Some(Action::ToggleTagNamed(TAG_CONTADOR)),
+                Key::F => Some(Action::ToggleFontPanel),
+                Key::T if modifiers.shift => Some(Action::ToggleTextPanel),
+                Key::T => Some(Action::NextSlide),
+                Key::B => Some(Action::ToggleLyricsTheme),
                 Key::H => Some(Action::CycleDisplayMode),
                 Key::M => Some(Action::ToggleMonitorPanel),
                 Key::F11 => Some(Action::ToggleProjection),
                 Key::Escape => Some(Action::Escape),
-                Key::Num1 => Some(Action::ToggleTag(0)),
-                Key::Num2 => Some(Action::ToggleTag(1)),
-                Key::Num3 => Some(Action::ToggleTag(2)),
-                Key::Num4 => Some(Action::ToggleTag(3)),
-                Key::Num5 => Some(Action::ToggleTag(4)),
-                Key::Num6 => Some(Action::ToggleTag(5)),
-                Key::Num7 => Some(Action::ToggleTag(6)),
-                Key::Num8 => Some(Action::ToggleTag(7)),
-                Key::Num9 => Some(Action::ToggleTag(8)),
                 _ => None,
             };
             out.extend(action);
         }
         out
-    })
+    });
+    if !typing {
+        // Espaço é o atalho de selecionar: tira a tecla da fila para que um
+        // botão com foco (ex.: clicado antes) não seja acionado junto.
+        ctx.input_mut(|i| {
+            i.events.retain(|e| {
+                !matches!(
+                    e,
+                    egui::Event::Key {
+                        key: Key::Space,
+                        pressed: true,
+                        ..
+                    }
+                )
+            })
+        });
+    }
+    actions
 }
 
 fn fmt_number(x: f64) -> String {

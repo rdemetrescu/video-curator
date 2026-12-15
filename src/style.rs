@@ -2,9 +2,16 @@
 //! do usuário para valer entre execuções.
 
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 const CONFIG_FILE: &str = "estilo.json";
+
+/// Texto de exemplo exibido sobre o vídeo.
+pub const SAMPLE_LYRICS: &str = "Santo, Santo, Santo\n\
+É o Senhor Deus Todo-Poderoso\n\
+Que era, que é e que há de vir\n\
+A Ele toda a glória";
 
 /// Fonte do sistema escolhida para a letra.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -25,7 +32,19 @@ pub struct LyricsStyle {
     pub font: Option<FontChoice>,
     pub outline: bool,
     pub shadow: bool,
+    /// Texto exibido sobre o vídeo, exatamente como foi digitado.
+    pub text: String,
+    /// Segundos entre um slide e o próximo, com o temporizador ligado.
+    pub slide_interval_secs: u32,
+    /// Tamanho da letra de cada fonte (pelo nome da família; "" = a padrão),
+    /// em % do tamanho padrão, que acompanha a largura da tela. Fonte que não
+    /// está aqui usa 100%.
+    pub font_sizes: BTreeMap<String, u32>,
 }
+
+pub const SIZE_MIN: u32 = 40;
+pub const SIZE_MAX: u32 = 300;
+const SIZE_STEP: u32 = 10;
 
 impl Default for LyricsStyle {
     fn default() -> Self {
@@ -33,6 +52,9 @@ impl Default for LyricsStyle {
             font: None,
             outline: false,
             shadow: true,
+            text: SAMPLE_LYRICS.to_string(),
+            slide_interval_secs: 5,
+            font_sizes: BTreeMap::new(),
         }
     }
 }
@@ -56,6 +78,38 @@ impl LyricsStyle {
         (self.outline, self.shadow) = EFFECTS[i];
     }
 
+    fn size_key(&self) -> String {
+        self.font
+            .as_ref()
+            .map(|f| f.family.clone())
+            .unwrap_or_default()
+    }
+
+    /// Tamanho (%) da fonte atual.
+    pub fn size_percent(&self) -> u32 {
+        self.font_sizes
+            .get(&self.size_key())
+            .copied()
+            .unwrap_or(100)
+    }
+
+    /// Muda o tamanho (%) da fonte atual; 100% não precisa ficar gravado.
+    pub fn set_size_percent(&mut self, size: u32) {
+        let size = size.clamp(SIZE_MIN, SIZE_MAX);
+        let key = self.size_key();
+        if size == 100 {
+            self.font_sizes.remove(&key);
+        } else {
+            self.font_sizes.insert(key, size);
+        }
+    }
+
+    /// Aumenta (`step` > 0) ou diminui o tamanho da fonte atual em passos de 10%.
+    pub fn resize(&mut self, step: i32) {
+        let size = self.size_percent() as i32 + step * SIZE_STEP as i32;
+        self.set_size_percent(size.clamp(SIZE_MIN as i32, SIZE_MAX as i32) as u32);
+    }
+
     /// "Borda + sombra", "Só borda", ...
     pub fn effect_label(&self) -> &'static str {
         match (self.outline, self.shadow) {
@@ -65,6 +119,27 @@ impl LyricsStyle {
             (true, true) => "Borda + sombra",
         }
     }
+}
+
+/// Divide o texto em slides: blocos separados por uma ou mais linhas em
+/// branco. Sem nenhum bloco (texto vazio), não há slides.
+pub fn split_slides(text: &str) -> Vec<String> {
+    let mut slides = Vec::new();
+    let mut current: Vec<&str> = Vec::new();
+    for line in text.lines() {
+        if line.trim().is_empty() {
+            if !current.is_empty() {
+                slides.push(current.join("\n"));
+                current.clear();
+            }
+        } else {
+            current.push(line.trim_end());
+        }
+    }
+    if !current.is_empty() {
+        slides.push(current.join("\n"));
+    }
+    slides
 }
 
 /// `~/.config/video-curator` (ou `$XDG_CONFIG_HOME`); no Windows,
@@ -110,6 +185,39 @@ mod tests {
     use super::*;
 
     #[test]
+    fn tamanho_anda_de_10_em_10_dentro_dos_limites() {
+        let mut s = LyricsStyle::default();
+        s.resize(2);
+        assert_eq!(s.size_percent(), 120);
+        s.resize(-100);
+        assert_eq!(s.size_percent(), SIZE_MIN);
+        s.resize(100);
+        assert_eq!(s.size_percent(), SIZE_MAX);
+    }
+
+    #[test]
+    fn cada_fonte_guarda_seu_tamanho() {
+        let font = |family: &str| FontChoice {
+            family: family.into(),
+            weight: 400,
+            italic: false,
+            path: PathBuf::new(),
+            index: 0,
+        };
+        let mut s = LyricsStyle::default();
+        s.resize(1); // padrão: 110%
+        s.font = Some(font("Ubuntu"));
+        assert_eq!(s.size_percent(), 100);
+        s.resize(-2); // Ubuntu: 80%
+        s.font = None;
+        assert_eq!(s.size_percent(), 110);
+        s.font = Some(font("Ubuntu"));
+        assert_eq!(s.size_percent(), 80);
+        s.resize(2); // de volta a 100%: sai do arquivo
+        assert!(!s.font_sizes.contains_key("Ubuntu"));
+    }
+
+    #[test]
     fn setas_percorrem_efeitos_mantendo_a_fonte() {
         let font = FontChoice {
             family: "Teste".into(),
@@ -133,8 +241,22 @@ mod tests {
     }
 
     #[test]
+    fn linhas_em_branco_separam_slides() {
+        let text = "Linha 1\nLinha 2\n\n  \nLinha 3\r\n\nLinha 4\n\n";
+        assert_eq!(
+            split_slides(text),
+            vec!["Linha 1\nLinha 2", "Linha 3", "Linha 4"]
+        );
+        assert_eq!(split_slides(SAMPLE_LYRICS).len(), 1);
+        assert!(split_slides("\n  \n").is_empty());
+    }
+
+    #[test]
     fn json_parcial_usa_padroes() {
         let s: LyricsStyle = serde_json::from_str(r#"{"outline": true}"#).unwrap();
         assert!(s.outline && s.shadow && s.font.is_none());
+        assert_eq!(s.text, SAMPLE_LYRICS);
+        assert_eq!(s.slide_interval_secs, 5);
+        assert_eq!(s.size_percent(), 100);
     }
 }

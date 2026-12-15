@@ -33,8 +33,10 @@ pub enum Action {
     Prev,
     ToggleLyricsTheme,
     ToggleStatus(Status),
-    /// Índice na lista de tags (tecla 1 = índice 0).
+    /// Índice na lista de tags (botões do rodapé).
     ToggleTag(usize),
+    /// Tag pelo nome (teclas E, D, C).
+    ToggleTagNamed(&'static str),
     CycleDisplayMode,
     /// Liga/desliga a projeção nos monitores selecionados (F11).
     ToggleProjection,
@@ -47,8 +49,17 @@ pub enum Action {
     /// ↑ / ↓: próxima / anterior combinação de borda e sombra da letra.
     NextLyricsEffect,
     PrevLyricsEffect,
+    /// Letra maior / menor (← → com a janela de fonte aberta).
+    BiggerLyrics,
+    SmallerLyrics,
     /// Mostra/esconde a janela de escolha da fonte da letra (L).
     ToggleFontPanel,
+    /// Mostra/esconde a janela de edição do texto da letra (Shift+T).
+    ToggleTextPanel,
+    /// Próximo bloco (slide) do texto (t).
+    NextSlide,
+    /// Liga/desliga a troca automática dos slides (Ctrl+T).
+    ToggleSlideTimer,
     /// ↑ / ↓ com a janela de fontes aberta: fonte anterior / próxima da lista.
     PrevFont,
     NextFont,
@@ -57,6 +68,17 @@ pub enum Action {
 pub const TAG_ESCURECER: &str = "escurecer";
 pub const TAG_DEVAGAR: &str = "devagar";
 pub const TAG_CONTADOR: &str = "contador";
+
+/// Tecla de atalho de cada tag padrão. Tags extras (criadas no
+/// curadoria.json) não têm tecla: só o botão no rodapé.
+pub fn tag_key(tag: &str) -> Option<&'static str> {
+    match tag {
+        TAG_ESCURECER => Some("E"),
+        TAG_DEVAGAR => Some("D"),
+        TAG_CONTADOR => Some("C"),
+        _ => None,
+    }
+}
 
 pub struct AppState {
     video_dir: PathBuf,
@@ -216,6 +238,14 @@ impl AppState {
         }
     }
 
+    fn resize_lyrics(&mut self, step: i32) {
+        let mut s = self.style.clone();
+        s.resize(step);
+        if s != self.style {
+            self.set_style(s);
+        }
+    }
+
     fn cycle_effect(&mut self, step: isize) {
         let mut s = self.style.clone();
         s.cycle_effect(step);
@@ -249,14 +279,24 @@ impl AppState {
             Action::ToggleLyricsTheme => self.lyrics_white = !self.lyrics_white,
             Action::ToggleStatus(s) => self.toggle_status(s),
             Action::ToggleTag(i) => self.toggle_tag(i),
+            Action::ToggleTagNamed(name) => {
+                if let Some(i) = self.curation.tags.iter().position(|t| t == name) {
+                    self.toggle_tag(i);
+                }
+            }
             Action::CycleDisplayMode => self.display_mode = self.display_mode.next(),
             Action::NextLyricsEffect => self.cycle_effect(1),
             Action::PrevLyricsEffect => self.cycle_effect(-1),
+            Action::BiggerLyrics => self.resize_lyrics(1),
+            Action::SmallerLyrics => self.resize_lyrics(-1),
             Action::ToggleProjection
             | Action::StopProjection
             | Action::Escape
             | Action::ToggleMonitorPanel
             | Action::ToggleFontPanel
+            | Action::ToggleTextPanel
+            | Action::NextSlide
+            | Action::ToggleSlideTimer
             | Action::PrevFont
             | Action::NextFont => return false,
         }

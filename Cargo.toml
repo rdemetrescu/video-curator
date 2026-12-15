@@ -7,8 +7,10 @@ edition = "2021"
 # GUI nativa só com OpenGL (glow, sem wgpu/Vulkan). No Linux só X11 (em sessões
 # Wayland roda via XWayland): a lista de monitores é lida via RandR na mesma
 # ordem do winit, que é a usada por ViewportBuilder::with_monitor.
-eframe = { version = "0.38", default-features = false, features = ["glow", "x11", "default_fonts"] }
+eframe = { version = "0.38", default-features = false, features = ["glow", "x11", "default_fonts", "clipboard"] }
 fontdb = "0.24.0"
+# Lê as fontes (o egui já usa): confere acentos e compara os desenhos das letras
+skrifa = "0.49"
 libmpv2 = "7"
 # API de render do mpv chamada direto (o libmpv2 não expõe BLOCK_FOR_TARGET_TIME)
 libmpv2-sys = "4"

@@ -16,11 +16,13 @@ fn print_help() {
 Sem opções, abre o curador numa janela nativa.
 
 Teclas:
-  ← →  Trocar vídeo        F    Selecionar         X  Marcar para excluir
-  ↑ ↓  Borda/sombra da letra                     L  Escolher a fonte da letra
-  1-9  Tags                C    Letra branca/preta H  Modo de exibição
-  F11  Projetar/parar      M    Escolher monitores
+  ← →     Trocar vídeo           Espaço  Selecionar      X  Marcar para excluir
+  E D C   Tags escurecer/devagar/contador
+  ↑ ↓     Borda/sombra da letra  F       Fonte da letra  B  Letra branca/preta
+  Shift+T Editar o texto (slides)  t  Próximo slide  Ctrl+T  Liga/desliga o temporizador
+  H       Modo de exibição       M       Monitores       F11  Projetar/parar
   Esc  Parar projeção (se projetando) / sair do app
+  Na janela de fonte (F): ↑ ↓ percorrem as fontes, ← → tamanho da letra
 
 Opções:
   --purge     Apaga do disco os vídeos marcados com \"excluir\" e remove do

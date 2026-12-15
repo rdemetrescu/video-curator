@@ -44,6 +44,18 @@ struct Core {
     font_search: String,
     /// Passos pendentes na lista de fontes (↑ ↓), aplicados pela janela.
     font_nav: isize,
+    /// Rolar a lista até a fonte atual (ao abrir, assim que houver catálogo).
+    font_scroll: bool,
+    show_text_panel: bool,
+    /// Pôr o cursor no editor de texto no próximo quadro (ao abrir com T).
+    focus_text: bool,
+    /// Texto cujos slides estão passando (ao mudar, volta ao primeiro slide).
+    slides_text: String,
+    /// Slide exibido e desde quando (para o temporizador).
+    slide_index: usize,
+    slide_since: Instant,
+    /// Troca automática dos slides (Ctrl+T). Começa ligada.
+    slide_timer: bool,
     /// Fontes do sistema, procuradas na primeira vez que a janela abre.
     catalog: Option<LazyCatalog>,
     /// Fonte já carregada no egui (para recarregar só quando muda).
@@ -127,8 +139,11 @@ impl Core {
         if self.state.apply(action) {
             if matches!(action, Action::NextLyricsEffect | Action::PrevLyricsEffect) {
                 let label = self.state.style().effect_label();
-                self.toast = Some((format!("Letra: {}", label), Instant::now()));
-                ctx.request_repaint_of(egui::ViewportId::ROOT);
+                self.toast(ctx, format!("Letra: {}", label));
+            }
+            if matches!(action, Action::BiggerLyrics | Action::SmallerLyrics) {
+                let size = self.state.style().size_percent();
+                self.toast(ctx, format!("Tamanho da letra: {}%", size));
             }
             return;
         }
@@ -152,9 +167,32 @@ impl Core {
             Action::ToggleMonitorPanel => self.show_monitor_panel = !self.show_monitor_panel,
             Action::PrevFont => self.font_nav -= 1,
             Action::NextFont => self.font_nav += 1,
+            Action::NextSlide => {
+                let total = crate::style::split_slides(&self.state.style().text).len();
+                if total > 1 {
+                    self.slide_index = (self.slide_index + 1) % total;
+                    self.slide_since = Instant::now();
+                    self.toast(ctx, format!("Slide {} de {}", self.slide_index + 1, total));
+                }
+            }
+            Action::ToggleSlideTimer => {
+                self.slide_timer = !self.slide_timer;
+                self.slide_since = Instant::now();
+                let msg = if self.slide_timer {
+                    "Temporizador dos slides ligado"
+                } else {
+                    "Temporizador dos slides parado (t avança)"
+                };
+                self.toast(ctx, msg.to_string());
+            }
+            Action::ToggleTextPanel => {
+                self.show_text_panel = !self.show_text_panel;
+                self.focus_text = self.show_text_panel;
+            }
             Action::ToggleFontPanel => {
                 self.show_font_panel = !self.show_font_panel;
                 self.font_nav = 0;
+                self.font_scroll = self.show_font_panel;
                 if self.show_font_panel && self.catalog.is_none() {
                     self.catalog = Some(LazyCatalog::start(ctx));
                 }
@@ -170,6 +208,44 @@ impl Core {
             self.font_error = view::setup_fonts(ctx, font.as_ref()).err();
             self.applied_font = font.clone();
         }
+    }
+
+    /// Mostra um aviso rápido na janela principal.
+    fn toast(&mut self, ctx: &egui::Context, text: String) {
+        self.toast = Some((text, Instant::now()));
+        ctx.request_repaint_of(egui::ViewportId::ROOT);
+    }
+
+    /// Slide da letra a exibir agora: (texto, índice, total). Com o
+    /// temporizador ligado, avança a cada `slide_interval_secs`; quando o texto
+    /// muda, volta ao primeiro. O estado é único, então todas as janelas
+    /// mostram o mesmo slide.
+    fn current_slide(&mut self, ctx: &egui::Context) -> (String, usize, usize) {
+        let style = self.state.style();
+        if style.text != self.slides_text {
+            self.slides_text = style.text.clone();
+            self.slide_index = 0;
+            self.slide_since = Instant::now();
+        }
+        let slides = crate::style::split_slides(&style.text);
+        let total = slides.len();
+        if total <= 1 {
+            self.slide_index = 0;
+            return (slides.into_iter().next().unwrap_or_default(), 0, total);
+        }
+        if self.slide_timer {
+            let interval = Duration::from_secs(style.slide_interval_secs.max(1) as u64);
+            let elapsed = self.slide_since.elapsed();
+            if elapsed >= interval {
+                self.slide_index += 1;
+                self.slide_since = Instant::now();
+            }
+            // Garante o redesenho na hora da troca, mesmo sem quadro novo do vídeo
+            let left = interval.saturating_sub(self.slide_since.elapsed());
+            ctx.request_repaint_after(left);
+        }
+        self.slide_index %= total;
+        (slides[self.slide_index].clone(), self.slide_index, total)
     }
 
     /// Mantém o mpv tocando o vídeo atual na velocidade certa.
@@ -229,7 +305,9 @@ impl Core {
                 ctx.request_repaint_of(id);
             }
         }
-        Scene::from_state(&self.state, video)
+        let mut scene = Scene::from_state(&self.state, video);
+        scene.text = self.current_slide(ctx).0;
+        scene
     }
 }
 
@@ -287,6 +365,13 @@ impl CuratorApp {
             show_font_panel: false,
             font_search: String::new(),
             font_nav: 0,
+            font_scroll: false,
+            show_text_panel: false,
+            focus_text: false,
+            slides_text: String::new(),
+            slide_index: 0,
+            slide_since: Instant::now(),
+            slide_timer: true,
             catalog: None,
             applied_font,
             font_error,
@@ -392,14 +477,39 @@ impl eframe::App for CuratorApp {
                 core.projecting,
             ));
         }
+        if core.show_text_panel {
+            let (_, index, total) = core.current_slide(&ctx);
+            let timer_before = core.slide_timer;
+            let changed = view::draw_text_panel(
+                &ctx,
+                &mut core.show_text_panel,
+                core.state.style(),
+                std::mem::take(&mut core.focus_text),
+                (index, total),
+                &mut core.slide_timer,
+            );
+            if core.slide_timer != timer_before {
+                core.slide_since = Instant::now();
+            }
+            if let Some(style) = changed {
+                core.state.set_style(style);
+                ctx.request_repaint();
+            }
+        }
         if core.show_font_panel {
+            let catalog = core.catalog.as_ref().and_then(|c| c.get());
+            let scroll = core.font_scroll && catalog.is_some();
+            if scroll {
+                core.font_scroll = false;
+            }
             let changed = view::draw_font_panel(
                 &ctx,
                 &mut core.show_font_panel,
-                core.catalog.as_ref().and_then(|c| c.get()),
+                catalog,
                 &mut core.font_search,
                 core.state.style(),
                 std::mem::take(&mut core.font_nav),
+                scroll,
             );
             if let Some(style) = changed {
                 core.state.set_style(style);
