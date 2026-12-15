@@ -166,12 +166,12 @@ impl AppState {
     /// Vídeos da pasta que ainda não foram analisados.
     pub fn unanalyzed_count(&self) -> usize {
         match &self.analysis {
-            None => self.videos.len(),
             Some(a) => self
                 .videos
                 .iter()
                 .filter(|v| !a.videos.contains_key(*v))
                 .count(),
+            None => self.videos.len(),
         }
     }
 

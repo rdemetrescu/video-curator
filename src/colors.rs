@@ -18,8 +18,16 @@ pub const ANALYSIS_FILE: &str = "analise.json";
 const FRAMES: usize = 8;
 const FRAME_W: usize = 96;
 const FRAME_H: usize = 54;
-/// Cores na paleta de cada vídeo.
-const PALETTE: usize = 5;
+/// Máximo de cores (fora o fundo) na paleta de cada vídeo.
+const PALETTE_COLORS: usize = 5;
+/// Fração das partes coloridas abaixo da qual uma família não entra na paleta.
+const PALETTE_MIN_SHARE: f32 = 0.05;
+/// Fatia máxima da faixa ocupada pelo fundo (preto/cinza), para as cores
+/// continuarem visíveis num vídeo quase todo escuro.
+const BACKGROUND_MAX_WIDTH: f32 = 0.4;
+/// Nome dos blocos de fundo na paleta.
+const BACKGROUND_DARK: &str = "Fundo escuro";
+const BACKGROUND_LIGHT: &str = "Fundo claro";
 /// Croma (OKLab) abaixo do qual o pixel é considerado cinza/preto.
 const MIN_CHROMA: f32 = 0.03;
 /// Croma médio abaixo do qual o vídeo todo é "Sem cor".
@@ -45,8 +53,13 @@ pub const NEUTRAL: &str = "Sem cor";
 pub struct Swatch {
     /// "#rrggbb"
     pub cor: String,
-    /// Fração dos pixels (0–1).
+    /// Largura na faixa da paleta (0–1; a soma dá 1).
     pub peso: f32,
+    /// Família ("Azul"...) ou "Fundo escuro"/"Fundo claro".
+    pub nome: String,
+    /// Fração que representa: das partes coloridas (cores) ou da imagem
+    /// (fundo).
+    pub parte: f32,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -57,7 +70,8 @@ pub struct VideoColors {
     pub brilho: f32,
     /// Croma médio (quanto o vídeo é colorido).
     pub saturacao: f32,
-    /// Cores principais, da mais presente para a menos.
+    /// Fundo (se houver) e depois as cores que aparecem, da mais presente
+    /// para a menos.
     pub paleta: Vec<Swatch>,
     /// Tamanho do arquivo analisado: se mudar, o vídeo é analisado de novo.
     pub bytes: u64,
@@ -165,64 +179,96 @@ fn round3(x: f32) -> f32 {
     (x * 1000.0).round() / 1000.0
 }
 
-/// Cores principais por k-means em OKLab (início determinístico: pixels
-/// espalhados pela ordem de brilho).
-fn palette(pixels: &[[u8; 3]], labs: &[[f32; 3]]) -> Vec<Swatch> {
-    if labs.is_empty() {
-        return Vec::new();
-    }
-    let mut order: Vec<usize> = (0..labs.len()).collect();
-    order.sort_by(|a, b| labs[*a][0].total_cmp(&labs[*b][0]));
-    let mut centers: Vec<[f32; 3]> = (0..PALETTE)
-        .map(|k| labs[order[(2 * k + 1) * order.len() / (2 * PALETTE)]])
-        .collect();
-    let dist = |a: &[f32; 3], b: &[f32; 3]| {
-        (a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)
-    };
-    let mut assign = vec![0usize; labs.len()];
-    for _ in 0..12 {
-        for (i, l) in labs.iter().enumerate() {
-            assign[i] = (0..centers.len())
-                .min_by(|a, b| dist(l, &centers[*a]).total_cmp(&dist(l, &centers[*b])))
-                .unwrap_or(0);
-        }
-        let mut sum = vec![[0f32; 3]; centers.len()];
-        let mut count = vec![0usize; centers.len()];
-        for (i, l) in labs.iter().enumerate() {
-            let k = assign[i];
-            for d in 0..3 {
-                sum[k][d] += l[d];
-            }
-            count[k] += 1;
-        }
-        for k in 0..centers.len() {
-            if count[k] > 0 {
-                centers[k] = sum[k].map(|s| s / count[k] as f32);
-            }
-        }
-    }
-    // Cor de cada grupo = média em RGB dos seus pixels
-    let mut rgb_sum = vec![[0u64; 3]; centers.len()];
-    let mut count = vec![0u64; centers.len()];
-    for (i, p) in pixels.iter().enumerate() {
-        let k = assign[i];
+fn hex(rgb: [u8; 3]) -> String {
+    format!("#{:02x}{:02x}{:02x}", rgb[0], rgb[1], rgb[2])
+}
+
+/// Média RGB dos pixels escolhidos.
+fn mean_rgb<'a>(pixels: impl Iterator<Item = &'a [u8; 3]>) -> [u8; 3] {
+    let (mut sum, mut n) = ([0u64; 3], 0u64);
+    for p in pixels {
         for d in 0..3 {
-            rgb_sum[k][d] += p[d] as u64;
+            sum[d] += p[d] as u64;
         }
-        count[k] += 1;
+        n += 1;
     }
-    let total = pixels.len() as f32;
-    let mut swatches: Vec<Swatch> = (0..centers.len())
-        .filter(|k| count[*k] > 0)
-        .map(|k| {
-            let c = rgb_sum[k].map(|s| (s / count[k]) as u8);
-            Swatch {
-                cor: format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2]),
-                peso: round3(count[k] as f32 / total),
-            }
-        })
+    sum.map(|s| (s / n.max(1)) as u8)
+}
+
+/// Paleta pensada para mostrar quais cores aparecem, não quanto espaço
+/// ocupam: o fundo (pixels sem cor, em até dois tons) fica com uma fatia
+/// limitada da faixa, e cada família de cor com pelo menos 5% das partes
+/// coloridas ganha um bloco, na cor dos seus pixels mais vivos. Assim um
+/// pouco de vermelho num vídeo escuro e azul ainda aparece.
+fn palette(pixels: &[[u8; 3]], labs: &[[f32; 3]]) -> Vec<Swatch> {
+    let total = pixels.len().max(1) as f32;
+    let chroma = |l: &[f32; 3]| (l[1] * l[1] + l[2] * l[2]).sqrt();
+
+    // Pixels coloridos por família: (índice, croma)
+    let mut families: BTreeMap<&str, Vec<(usize, f32)>> = BTreeMap::new();
+    let mut neutral = Vec::new();
+    for (i, l) in labs.iter().enumerate() {
+        let c = chroma(l);
+        if c >= MIN_CHROMA {
+            let hue = l[2].atan2(l[1]).to_degrees();
+            families.entry(family_of_hue(hue)).or_default().push((i, c));
+        } else {
+            neutral.push(i);
+        }
+    }
+    let mass = |v: &Vec<(usize, f32)>| v.iter().map(|(_, c)| c).sum::<f32>();
+    let colored_mass: f32 = families.values().map(mass).sum();
+    // (família, fração das partes coloridas, pixels)
+    type FamilyPixels<'a> = (&'a str, f32, Vec<(usize, f32)>);
+    let mut colors: Vec<FamilyPixels> = families
+        .into_iter()
+        .map(|(f, v)| (f, mass(&v) / colored_mass.max(1e-6), v))
+        .filter(|(_, share, _)| *share >= PALETTE_MIN_SHARE)
         .collect();
-    swatches.sort_by(|a, b| b.peso.total_cmp(&a.peso));
+    colors.sort_by(|a, b| b.1.total_cmp(&a.1));
+    colors.truncate(PALETTE_COLORS);
+
+    // Fundo: tons escuro e claro (cada um só se tiver pelo menos 10% do fundo)
+    let (dark, light): (Vec<usize>, Vec<usize>) = neutral.iter().partition(|i| labs[**i][0] < 0.6);
+    let backgrounds: Vec<(&str, Vec<usize>)> = [(BACKGROUND_DARK, dark), (BACKGROUND_LIGHT, light)]
+        .into_iter()
+        .filter(|(_, v)| !v.is_empty() && v.len() as f32 >= 0.1 * neutral.len() as f32)
+        .collect();
+    let background_area = neutral.len() as f32 / total;
+    let background_width = if colors.is_empty() {
+        1.0
+    } else {
+        background_area.min(BACKGROUND_MAX_WIDTH)
+    };
+    let kept_neutral: usize = backgrounds.iter().map(|(_, v)| v.len()).sum();
+
+    let mut swatches = Vec::new();
+    for (name, v) in &backgrounds {
+        let part = v.len() as f32 / kept_neutral.max(1) as f32;
+        swatches.push(Swatch {
+            cor: hex(mean_rgb(v.iter().map(|i| &pixels[*i]))),
+            peso: round3(background_width * part),
+            nome: name.to_string(),
+            parte: round3(v.len() as f32 / total),
+        });
+    }
+    let colors_width = if backgrounds.is_empty() {
+        1.0
+    } else {
+        1.0 - background_width
+    };
+    let kept_share: f32 = colors.iter().map(|(_, s, _)| s).sum();
+    for (name, share, mut v) in colors {
+        // A cor do bloco: média do quarto mais vivo dos pixels da família
+        v.sort_by(|a, b| b.1.total_cmp(&a.1));
+        let top = v.len().div_ceil(4);
+        swatches.push(Swatch {
+            cor: hex(mean_rgb(v[..top].iter().map(|(i, _)| &pixels[*i]))),
+            peso: round3(colors_width * share / kept_share),
+            nome: name.to_string(),
+            parte: round3(share),
+        });
+    }
     swatches
 }
 
@@ -533,5 +579,27 @@ mod tests {
         // Só cinzas: neutro
         let v = analyze_pixels(&vec![[40u8, 40, 40]; 1000], 0);
         assert_eq!(v.familia, NEUTRAL);
+        assert_eq!(v.paleta.len(), 1);
+        assert_eq!(v.paleta[0].nome, BACKGROUND_DARK);
+        assert_eq!(v.paleta[0].peso, 1.0);
+    }
+
+    #[test]
+    fn paleta_mostra_cor_minoritaria_num_video_escuro() {
+        // 80% fundo escuro, 15% azul, 5% vermelho escuro (como faíscas)
+        let mut px = vec![[20u8, 20, 26]; 800];
+        px.extend(vec![[40u8, 90, 220]; 150]);
+        px.extend(vec![[150u8, 20, 20]; 50]);
+        let v = analyze_pixels(&px, 0);
+        assert_eq!(v.familia, "Azul");
+        let names: Vec<&str> = v.paleta.iter().map(|s| s.nome.as_str()).collect();
+        assert_eq!(names, [BACKGROUND_DARK, "Azul", "Vermelho"]);
+        // O fundo fica limitado; as larguras somam 1
+        assert!((v.paleta[0].peso - BACKGROUND_MAX_WIDTH).abs() < 1e-3);
+        let sum: f32 = v.paleta.iter().map(|s| s.peso).sum();
+        assert!((sum - 1.0).abs() < 0.01);
+        // O bloco vermelho é vermelho (não a média com o fundo)
+        assert_eq!(v.paleta[2].cor, "#961414");
+        assert!(v.paleta[2].parte > 0.1);
     }
 }

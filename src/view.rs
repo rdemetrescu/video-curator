@@ -362,11 +362,27 @@ fn draw_palette(ui: &mut egui::Ui, colors: &crate::colors::VideoColors) {
         Stroke::new(1.0, Color32::from_white_alpha(80)),
         egui::StrokeKind::Inside,
     );
-    response.on_hover_text(format!(
-        "{} · brilho {:.0}%",
-        colors.familia,
-        colors.brilho * 100.0
-    ));
+    response.on_hover_ui(|ui| {
+        ui.strong(format!(
+            "{} · brilho {:.0}%",
+            colors.familia,
+            colors.brilho * 100.0
+        ));
+        for sw in &colors.paleta {
+            ui.horizontal(|ui| {
+                let (r, _) = ui.allocate_exact_size(Vec2::new(12.0, 12.0), egui::Sense::hover());
+                if let Ok(c) = Color32::from_hex(&sw.cor) {
+                    ui.painter().rect_filled(r, 2.0, c);
+                }
+                let of = if sw.nome.starts_with("Fundo") {
+                    "da imagem"
+                } else {
+                    "das cores"
+                };
+                ui.label(format!("{} · {:.0}% {}", sw.nome, sw.parte * 100.0, of));
+            });
+        }
+    });
 }
 
 pub fn draw_hud(
