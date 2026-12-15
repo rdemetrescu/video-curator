@@ -435,16 +435,16 @@ async fn index_html() -> Html<&'static str> {
       <span id="summary" class="summary"></span>
     </div>
     <div class="row">
-      <div class="group">
-        <button id="selBtn" class="btn sel" onclick="setStatus('selecionado')"><kbd>F</kbd>☆ Selecionar</button>
-        <button id="delBtn" class="btn del" onclick="setStatus('excluir')"><kbd>X</kbd>Excluir</button>
-        <span id="tags" class="group"></span>
-      </div>
       <div>
         <kbd>←</kbd> <kbd>→</kbd> Trocar &nbsp;|&nbsp;
         <kbd>C</kbd> Letra Branca/Preta &nbsp;|&nbsp;
         <kbd>D</kbd> Escurecer (prévia) &nbsp;|&nbsp;
         <kbd>H</kbd> Ocultar Barra
+      </div>
+      <div class="group">
+        <button id="selBtn" class="btn sel" onclick="setStatus('selecionado')"><kbd>F</kbd>☆ Selecionar</button>
+        <button id="delBtn" class="btn del" onclick="setStatus('excluir')"><kbd>X</kbd>Excluir</button>
+        <span id="tags" class="group"></span>
       </div>
     </div>
   </div>
