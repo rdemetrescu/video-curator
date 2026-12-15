@@ -41,6 +41,8 @@ struct Core {
     /// A janela principal foi minimizada por estar sob a projeção.
     root_minimized: bool,
     show_font_panel: bool,
+    /// Janela dos grupos de cor (G).
+    show_color_panel: bool,
     font_search: String,
     /// Passos pendentes na lista de fontes (↑ ↓), aplicados pela janela.
     font_nav: isize,
@@ -145,6 +147,21 @@ impl Core {
                 let size = self.state.style().size_percent();
                 self.toast(ctx, format!("Tamanho da letra: {}%", size));
             }
+            if matches!(
+                action,
+                Action::NextColorGroup | Action::PrevColorGroup | Action::ClearColorFilter
+            ) {
+                let msg = if !self.state.has_analysis() {
+                    "Cores não analisadas: rode com --analisar".to_string()
+                } else {
+                    let (_, total) = self.state.position();
+                    match self.state.color_filter() {
+                        Some(g) => format!("Cor: {} ({} vídeos)", g, total),
+                        None => format!("Todas as cores ({} vídeos)", total),
+                    }
+                };
+                self.toast(ctx, msg);
+            }
             return;
         }
         match action {
@@ -163,6 +180,7 @@ impl Core {
             // Esc fecha primeiro a janela aberta (fonte, texto, monitores),
             // depois para a projeção e, por último, encerra o app
             Action::Escape if self.show_font_panel => self.show_font_panel = false,
+            Action::Escape if self.show_color_panel => self.show_color_panel = false,
             Action::Escape if self.show_text_panel => self.show_text_panel = false,
             Action::Escape if self.show_monitor_panel => self.show_monitor_panel = false,
             Action::Escape if self.projecting => self.projecting = false,
@@ -194,8 +212,18 @@ impl Core {
                 self.show_text_panel = !self.show_text_panel;
                 self.focus_text = self.show_text_panel;
             }
+            // As janelas de fonte e de cores usam ↑ ↓: só uma fica aberta
+            Action::ToggleColorPanel => {
+                self.show_color_panel = !self.show_color_panel;
+                if self.show_color_panel {
+                    self.show_font_panel = false;
+                }
+            }
             Action::ToggleFontPanel => {
                 self.show_font_panel = !self.show_font_panel;
+                if self.show_font_panel {
+                    self.show_color_panel = false;
+                }
                 self.font_nav = 0;
                 self.font_scroll = self.show_font_panel;
                 if self.show_font_panel && self.catalog.is_none() {
@@ -204,6 +232,104 @@ impl Core {
             }
             _ => {}
         }
+    }
+
+    /// Para que servem as setas agora (depende da janela aberta).
+    fn arrows(&self) -> view::Arrows {
+        if self.show_font_panel {
+            view::Arrows::Fonts
+        } else if self.show_color_panel {
+            view::Arrows::Colors
+        } else {
+            view::Arrows::Style
+        }
+    }
+
+    /// Janela onde aparecem as janelas de fonte, texto, cores e monitores:
+    /// a principal ou, se ela está minimizada sob a projeção em tela cheia, a
+    /// projeção condutora. Uma só, para não aparecerem em dobro (e os passos
+    /// das setas não se dividirem entre elas).
+    fn panels_host(&self) -> egui::ViewportId {
+        if self.root_minimized {
+            self.driver_id()
+        } else {
+            egui::ViewportId::ROOT
+        }
+    }
+
+    fn any_panel_open(&self) -> bool {
+        self.show_font_panel
+            || self.show_color_panel
+            || self.show_text_panel
+            || self.show_monitor_panel
+    }
+
+    fn repaint_all(&self, ctx: &egui::Context) {
+        ctx.request_repaint();
+        ctx.request_repaint_of(egui::ViewportId::ROOT);
+    }
+
+    /// Desenha as janelas abertas e devolve as ações clicadas nelas.
+    fn draw_panels(&mut self, ctx: &egui::Context) -> Vec<Action> {
+        let mut clicked = Vec::new();
+        if self.show_monitor_panel {
+            clicked.extend(view::draw_monitor_panel(
+                ctx,
+                &mut self.show_monitor_panel,
+                &self.monitors,
+                self.monitor_error.as_deref(),
+                &mut self.selected,
+                self.projecting,
+            ));
+        }
+        if self.show_text_panel {
+            let (_, index, total) = self.current_slide(ctx);
+            let timer_before = self.slide_timer;
+            let changed = view::draw_text_panel(
+                ctx,
+                &mut self.show_text_panel,
+                self.state.style(),
+                std::mem::take(&mut self.focus_text),
+                (index, total),
+                &mut self.slide_timer,
+            );
+            if self.slide_timer != timer_before {
+                self.slide_since = Instant::now();
+            }
+            if let Some(style) = changed {
+                self.state.set_style(style);
+                self.repaint_all(ctx);
+            }
+        }
+        if self.show_font_panel {
+            let catalog = self.catalog.as_ref().and_then(|c| c.get());
+            let scroll = self.font_scroll && catalog.is_some();
+            if scroll {
+                self.font_scroll = false;
+            }
+            let changed = view::draw_font_panel(
+                ctx,
+                &mut self.show_font_panel,
+                catalog,
+                &mut self.font_search,
+                self.state.style(),
+                std::mem::take(&mut self.font_nav),
+                scroll,
+            );
+            if let Some(style) = changed {
+                self.state.set_style(style);
+                self.repaint_all(ctx);
+            }
+        }
+        if self.show_color_panel {
+            if let Some(filter) =
+                view::draw_color_panel(ctx, &mut self.show_color_panel, &self.state)
+            {
+                self.state.set_color_filter(filter);
+                self.repaint_all(ctx);
+            }
+        }
+        clicked
     }
 
     /// Carrega no egui a fonte da letra quando ela muda.
@@ -368,6 +494,7 @@ impl CuratorApp {
             driver,
             root_minimized: false,
             show_font_panel: false,
+            show_color_panel: false,
             font_search: String::new(),
             font_nav: 0,
             font_scroll: false,
@@ -407,8 +534,8 @@ impl CuratorApp {
 /// (vídeo, letra e, conforme o modo do H, barra ou indicadores).
 fn projection_ui(ui: &mut egui::Ui, cell: &CoreCell) {
     let ctx = ui.ctx().clone();
-    let browsing_fonts = cell.lock().show_font_panel;
-    let mut actions = view::input_actions(&ctx, browsing_fonts);
+    let arrows = cell.lock().arrows();
+    let mut actions = view::input_actions(&ctx, arrows);
     if ctx.input(|i| i.viewport().close_requested()) {
         actions.push(Action::StopProjection);
     }
@@ -428,11 +555,16 @@ fn projection_ui(ui: &mut egui::Ui, cell: &CoreCell) {
     }
     // O app serve para escolher os vídeos (não é a projeção do culto): a
     // projeção segue o modo do H, com barra, marcações e borda de excluído.
-    if core.state.display_mode == DisplayMode::VideoOnly {
+    if core.state.display_mode == DisplayMode::VideoOnly && !core.any_panel_open() {
         ctx.set_cursor_icon(egui::CursorIcon::None);
     }
     let fps = core.player.as_ref().and_then(|p| p.fps());
-    let clicked = view::draw_main(ui, &core.state, &scene, fps, None);
+    let mut clicked = view::draw_main(ui, &core.state, &scene, fps, None);
+    // Em tela cheia a principal fica minimizada: as janelas (fonte, texto,
+    // cores, monitores) aparecem aqui
+    if core.panels_host() == ctx.viewport_id() {
+        clicked.extend(core.draw_panels(&ctx));
+    }
     // Avisos rápidos (o temporizador deles corre na janela principal)
     if let Some((text, since)) = &core.toast {
         if since.elapsed() < TOAST_DURATION {
@@ -478,7 +610,7 @@ impl eframe::App for CuratorApp {
         let cell = self.core.clone();
         let mut core = cell.lock();
 
-        let actions = view::input_actions(&ctx, core.show_font_panel);
+        let actions = view::input_actions(&ctx, core.arrows());
         let scene = core.tick(&ctx, actions, Some(frame));
 
         let core = &mut *core;
@@ -491,54 +623,8 @@ impl eframe::App for CuratorApp {
             .or(core.font_error.as_deref());
         let fps = core.player.as_ref().and_then(|p| p.fps());
         let mut clicked = view::draw_main(ui, &core.state, &scene, fps, extra_error);
-        if core.show_monitor_panel {
-            clicked.extend(view::draw_monitor_panel(
-                &ctx,
-                &mut core.show_monitor_panel,
-                &core.monitors,
-                core.monitor_error.as_deref(),
-                &mut core.selected,
-                core.projecting,
-            ));
-        }
-        if core.show_text_panel {
-            let (_, index, total) = core.current_slide(&ctx);
-            let timer_before = core.slide_timer;
-            let changed = view::draw_text_panel(
-                &ctx,
-                &mut core.show_text_panel,
-                core.state.style(),
-                std::mem::take(&mut core.focus_text),
-                (index, total),
-                &mut core.slide_timer,
-            );
-            if core.slide_timer != timer_before {
-                core.slide_since = Instant::now();
-            }
-            if let Some(style) = changed {
-                core.state.set_style(style);
-                ctx.request_repaint();
-            }
-        }
-        if core.show_font_panel {
-            let catalog = core.catalog.as_ref().and_then(|c| c.get());
-            let scroll = core.font_scroll && catalog.is_some();
-            if scroll {
-                core.font_scroll = false;
-            }
-            let changed = view::draw_font_panel(
-                &ctx,
-                &mut core.show_font_panel,
-                catalog,
-                &mut core.font_search,
-                core.state.style(),
-                std::mem::take(&mut core.font_nav),
-                scroll,
-            );
-            if let Some(style) = changed {
-                core.state.set_style(style);
-                ctx.request_repaint();
-            }
+        if core.panels_host() == ctx.viewport_id() {
+            clicked.extend(core.draw_panels(&ctx));
         }
         if let Some((text, since)) = &core.toast {
             match TOAST_DURATION.checked_sub(since.elapsed()) {

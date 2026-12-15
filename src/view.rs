@@ -9,7 +9,7 @@ use crate::state::{Action, AppState, DisplayMode, TAG_CONTADOR, TAG_DEVAGAR, TAG
 use crate::style::{FontChoice, LyricsStyle};
 use eframe::egui::{
     self, text::LayoutJob, Align, Align2, Color32, CornerRadius, FontFamily, FontId, Key, Margin,
-    Pos2, Rect, RichText, Stroke, StrokeKind, TextFormat, Vec2,
+    Pos2, Rect, RichText, Sense, Stroke, StrokeKind, TextFormat, Vec2,
 };
 
 const LYRICS_FAMILY: &str = "letra";
@@ -310,6 +310,7 @@ fn shortcuts(ui: &mut egui::Ui) {
         (&["F"], "Fonte"),
         (&["B"], "Letra Branca/Preta"),
         (&["H"], "Modo de Exibição"),
+        (&["G"], "Cores"),
         (&["F11"], "Projetar"),
         (&["Esc"], "Sair"),
         (&["M"], "Monitores"),
@@ -334,6 +335,38 @@ fn shortcuts(ui: &mut egui::Ui) {
 }
 
 /// Barra inferior completa (modo 1). Devolve as ações dos botões clicados.
+/// Paleta do vídeo: uma faixa com as cores principais, cada uma com largura
+/// proporcional à presença dela no vídeo. Passando o mouse, mostra a família.
+fn draw_palette(ui: &mut egui::Ui, colors: &crate::colors::VideoColors) {
+    let size = Vec2::new(90.0, 16.0);
+    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::hover());
+    let painter = ui.painter_at(rect);
+    let mut x = rect.left();
+    for sw in &colors.paleta {
+        let Ok(color) = Color32::from_hex(&sw.cor) else {
+            continue;
+        };
+        let w = sw.peso * size.x;
+        painter.rect_filled(
+            Rect::from_min_size(Pos2::new(x, rect.top()), Vec2::new(w + 0.5, size.y)),
+            0.0,
+            color,
+        );
+        x += w;
+    }
+    painter.rect_stroke(
+        rect,
+        CornerRadius::same(3),
+        Stroke::new(1.0, Color32::from_white_alpha(80)),
+        egui::StrokeKind::Inside,
+    );
+    response.on_hover_text(format!(
+        "{} · brilho {:.0}%",
+        colors.familia,
+        colors.brilho * 100.0
+    ));
+}
+
 pub fn draw_hud(
     ctx: &egui::Context,
     screen: Rect,
@@ -366,13 +399,31 @@ pub fn draw_hud(
                                 .corner_radius(CornerRadius::same(6))
                                 .inner_margin(Margin::symmetric(10, 4))
                                 .show(ui, |ui| {
-                                    let counter = if state.is_empty() {
+                                    // Com filtro de cor, a posição dentro do grupo
+                                    let (pos, total) = state.position();
+                                    let counter = if total == 0 {
                                         "0 / 0".to_string()
                                     } else {
-                                        format!("{} / {}", state.index() + 1, state.len())
+                                        format!("{} / {}", pos + 1, total)
                                     };
                                     ui.label(RichText::new(counter).strong().color(Color32::WHITE));
                                 });
+                            if let Some(group) = state.color_filter() {
+                                egui::Frame::new()
+                                    .fill(Color32::from_gray(60))
+                                    .corner_radius(CornerRadius::same(6))
+                                    .inner_margin(Margin::symmetric(8, 4))
+                                    .show(ui, |ui| {
+                                        ui.label(
+                                            RichText::new(format!("Cor: {}", group))
+                                                .strong()
+                                                .color(Color32::WHITE),
+                                        );
+                                    });
+                            }
+                            if let Some(colors) = state.current_colors() {
+                                draw_palette(ui, colors);
+                            }
                             let name = state
                                 .current_name()
                                 .unwrap_or("Nenhum vídeo encontrado nesta pasta.");
@@ -869,6 +920,81 @@ pub fn draw_text_panel(
     (new != *style).then_some(new)
 }
 
+/// Cor de amostra de cada grupo na janela de cores.
+fn family_color(name: &str) -> Color32 {
+    let hex = match name {
+        "Rosa" => "#ec4899",
+        "Vermelho" => "#dc2626",
+        "Laranja" => "#ea7a0c",
+        "Amarelo" => "#eab308",
+        "Verde" => "#16a34a",
+        "Ciano" => "#06b6d4",
+        "Azul" => "#2563eb",
+        "Roxo" => "#7c3aed",
+        _ => "#6b7280",
+    };
+    Color32::from_hex(hex).unwrap_or(Color32::GRAY)
+}
+
+/// Janela (tecla G) para filtrar os vídeos por grupo de cor. ↑ ↓ trocam o
+/// grupo (tratados em `input_actions`); um clique também. Devolve o filtro
+/// escolhido com o mouse.
+pub fn draw_color_panel(
+    ctx: &egui::Context,
+    open: &mut bool,
+    state: &AppState,
+) -> Option<Option<String>> {
+    let mut picked = None;
+    egui::Window::new("Cores")
+        .open(open)
+        .collapsible(false)
+        .resizable(false)
+        .default_width(200.0)
+        .default_pos(Pos2::new(20.0, 20.0))
+        .show(ctx, |ui| {
+            if !state.has_analysis() {
+                ui.label("As cores ainda não foram analisadas.");
+                ui.label("Rode o programa com --analisar.");
+                return;
+            }
+            let current = state.color_filter();
+            for (option, count) in state.color_options() {
+                let selected = option.as_deref() == current;
+                let resp = ui
+                    .horizontal(|ui| {
+                        let (rect, _) =
+                            ui.allocate_exact_size(Vec2::new(14.0, 14.0), Sense::hover());
+                        match &option {
+                            Some(g) => {
+                                ui.painter().rect_filled(rect, 3.0, family_color(g));
+                            }
+                            None => {
+                                // "Todas": um arco-íris pequeno
+                                let colors = ["Vermelho", "Amarelo", "Verde", "Azul"];
+                                let w = rect.width() / colors.len() as f32;
+                                for (k, c) in colors.iter().enumerate() {
+                                    let r = Rect::from_min_size(
+                                        rect.min + Vec2::new(w * k as f32, 0.0),
+                                        Vec2::new(w, rect.height()),
+                                    );
+                                    ui.painter().rect_filled(r, 0.0, family_color(c));
+                                }
+                            }
+                        }
+                        let label = format!("{} ({})", option.as_deref().unwrap_or("Todas"), count);
+                        ui.selectable_label(selected, label)
+                    })
+                    .inner;
+                if resp.clicked() && !selected {
+                    picked = Some(option.clone());
+                }
+            }
+            ui.add_space(4.0);
+            ui.weak("↑ ↓ trocam o grupo · Shift+G volta a todas · G ou Esc fecha");
+        });
+    picked
+}
+
 /// Id fixo do campo de busca de fonte (para as setas saberem onde está o foco).
 fn font_search_id() -> egui::Id {
     egui::Id::unique("busca-fonte")
@@ -898,9 +1024,20 @@ pub fn draw_toast(ctx: &egui::Context, text: &str) {
 /// Converte as teclas pressionadas neste quadro em ações. Funciona igual na
 /// janela principal e nas de projeção.
 ///
-/// `browsing_fonts`: com a janela de fontes aberta, ↑ ↓ percorrem as fontes (e
-/// repetem ao segurar), em vez de alternar o estilo da letra.
-pub fn input_actions(ctx: &egui::Context, browsing_fonts: bool) -> Vec<Action> {
+/// Para que servem ↑ ↓ (e, com fontes, ← →) neste momento.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Arrows {
+    /// ↑ ↓ alternam o estilo da letra.
+    Style,
+    /// Janela de fontes aberta: ↑ ↓ percorrem as fontes (e repetem ao segurar)
+    /// e ← → mudam o tamanho da letra.
+    Fonts,
+    /// Janela de cores aberta: ↑ ↓ percorrem os grupos de cor.
+    Colors,
+}
+
+pub fn input_actions(ctx: &egui::Context, arrows: Arrows) -> Vec<Action> {
+    let browsing_fonts = arrows == Arrows::Fonts;
     // Digitando num campo de texto, as teclas são do campo. Só na busca de
     // fonte ↑ ↓ continuam percorrendo as fontes (no texto da letra, elas movem
     // o cursor entre as linhas).
@@ -940,6 +1077,8 @@ pub fn input_actions(ctx: &egui::Context, browsing_fonts: bool) -> Vec<Action> {
                 Key::ArrowUp if browsing_fonts => Some(Action::PrevFont),
                 Key::ArrowDown if browsing_fonts => Some(Action::NextFont),
                 _ if typing => None,
+                Key::ArrowUp if arrows == Arrows::Colors => Some(Action::PrevColorGroup),
+                Key::ArrowDown if arrows == Arrows::Colors => Some(Action::NextColorGroup),
                 // Com a janela de fonte aberta, ← → mudam o tamanho da letra
                 Key::ArrowRight if browsing_fonts => Some(Action::BiggerLyrics),
                 Key::ArrowLeft if browsing_fonts => Some(Action::SmallerLyrics),
@@ -958,6 +1097,8 @@ pub fn input_actions(ctx: &egui::Context, browsing_fonts: bool) -> Vec<Action> {
                 Key::T => Some(Action::NextSlide),
                 Key::B => Some(Action::ToggleLyricsTheme),
                 Key::H => Some(Action::CycleDisplayMode),
+                Key::G if modifiers.shift => Some(Action::ClearColorFilter),
+                Key::G => Some(Action::ToggleColorPanel),
                 Key::M => Some(Action::ToggleMonitorPanel),
                 Key::F11 => Some(Action::ToggleProjection),
                 Key::Escape => Some(Action::Escape),

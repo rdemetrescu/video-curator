@@ -1,6 +1,7 @@
 //! Estado e regras de negócio do curador, sem nenhuma dependência de interface.
 //! A camada de UI (egui) só lê este estado e envia [`Action`]s.
 
+use crate::colors::{Analysis, VideoColors};
 use crate::curation::{self, Curation, Mark, Status};
 use crate::style::{self, LyricsStyle};
 use std::path::PathBuf;
@@ -63,6 +64,14 @@ pub enum Action {
     /// ↑ / ↓ com a janela de fontes aberta: fonte anterior / próxima da lista.
     PrevFont,
     NextFont,
+    /// G: abre/fecha a janela de grupos de cor.
+    ToggleColorPanel,
+    /// ↑ / ↓ com a janela de cores aberta: grupo anterior / próximo da lista
+    /// (que começa por "todas").
+    PrevColorGroup,
+    NextColorGroup,
+    /// Shift+G: desliga o filtro de cor (volta a todas).
+    ClearColorFilter,
 }
 
 pub const TAG_ESCURECER: &str = "escurecer";
@@ -90,6 +99,10 @@ pub struct AppState {
     pub error: Option<String>,
     /// Fonte, borda e sombra da letra (gravados em `style::save`).
     style: LyricsStyle,
+    /// Cores dos vídeos (`--analisar`), se já analisadas.
+    analysis: Option<Analysis>,
+    /// Grupo de cor filtrado (G): ← → só passam pelos vídeos dele.
+    color_filter: Option<String>,
 }
 
 impl AppState {
@@ -108,13 +121,108 @@ impl AppState {
             display_mode: DisplayMode::Full,
             error: None,
             style: LyricsStyle::default(),
+            analysis: None,
+            color_filter: None,
         }
     }
 
-    pub fn is_empty(&self) -> bool {
-        self.videos.is_empty()
+    pub fn with_analysis(mut self, analysis: Option<Analysis>) -> Self {
+        self.analysis = analysis;
+        self
     }
 
+    pub fn has_analysis(&self) -> bool {
+        self.analysis.is_some()
+    }
+
+    pub fn color_filter(&self) -> Option<&str> {
+        self.color_filter.as_deref()
+    }
+
+    /// Cores do vídeo atual, se analisadas.
+    pub fn current_colors(&self) -> Option<&VideoColors> {
+        let name = self.current_name()?;
+        self.analysis.as_ref()?.videos.get(name)
+    }
+
+    fn family_of(&self, i: usize) -> Option<&str> {
+        self.analysis.as_ref()?.family(self.videos.get(i)?)
+    }
+
+    /// O vídeo `i` passa pelo filtro de cor.
+    fn visible(&self, i: usize) -> bool {
+        match &self.color_filter {
+            None => true,
+            Some(f) => self.family_of(i) == Some(f.as_str()),
+        }
+    }
+
+    /// Grupos de cor dos vídeos da pasta, do maior para o menor.
+    pub fn color_groups(&self) -> Vec<(String, usize)> {
+        let mut count: std::collections::BTreeMap<&str, usize> = Default::default();
+        for i in 0..self.videos.len() {
+            if let Some(f) = self.family_of(i) {
+                *count.entry(f).or_default() += 1;
+            }
+        }
+        let mut groups: Vec<(String, usize)> =
+            count.into_iter().map(|(f, n)| (f.to_string(), n)).collect();
+        groups.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+        groups
+    }
+
+    /// Opções da janela de cores: todas (None) e depois os grupos, do maior
+    /// para o menor.
+    pub fn color_options(&self) -> Vec<(Option<String>, usize)> {
+        let mut options = vec![(None, self.videos.len())];
+        options.extend(self.color_groups().into_iter().map(|(g, n)| (Some(g), n)));
+        options
+    }
+
+    /// Filtra pelo grupo de cor (None = todas). Se o vídeo atual não é do
+    /// grupo, vai para o próximo que é.
+    pub fn set_color_filter(&mut self, filter: Option<String>) {
+        self.color_filter = filter;
+        if !self.visible(self.idx) {
+            self.step(1);
+        }
+    }
+
+    /// Anda `dir` posições na lista de opções, sem dar a volta.
+    fn move_color_filter(&mut self, dir: isize) {
+        let options = self.color_options();
+        let cur = options
+            .iter()
+            .position(|(o, _)| *o == self.color_filter)
+            .unwrap_or(0) as isize;
+        let next = (cur + dir).clamp(0, options.len() as isize - 1) as usize;
+        if next as isize != cur {
+            self.set_color_filter(options[next].0.clone());
+        }
+    }
+
+    /// (posição do vídeo atual, total) entre os vídeos que passam pelo filtro.
+    pub fn position(&self) -> (usize, usize) {
+        let visible: Vec<usize> = (0..self.videos.len())
+            .filter(|i| self.visible(*i))
+            .collect();
+        let pos = visible.iter().position(|i| *i == self.idx).unwrap_or(0);
+        (pos, visible.len())
+    }
+
+    /// Anda `dir` (+1/-1) até o próximo vídeo que passa pelo filtro.
+    fn step(&mut self, dir: isize) {
+        let n = self.videos.len() as isize;
+        for k in 1..=n {
+            let i = (self.idx as isize + dir * k).rem_euclid(n) as usize;
+            if self.visible(i) {
+                self.idx = i;
+                return;
+            }
+        }
+    }
+
+    #[cfg(test)]
     pub fn len(&self) -> usize {
         self.videos.len()
     }
@@ -175,20 +283,12 @@ impl AppState {
             })
     }
 
-    pub fn go_to(&mut self, i: isize) {
-        if self.videos.is_empty() {
-            return;
-        }
-        let n = self.videos.len() as isize;
-        self.idx = i.rem_euclid(n) as usize;
-    }
-
     pub fn next(&mut self) {
-        self.go_to(self.idx as isize + 1);
+        self.step(1);
     }
 
     pub fn prev(&mut self) {
-        self.go_to(self.idx as isize - 1);
+        self.step(-1);
     }
 
     /// F / X: liga a marcação; se já estava nela, limpa. Selecionado e excluir
@@ -298,7 +398,11 @@ impl AppState {
             | Action::NextSlide
             | Action::ToggleSlideTimer
             | Action::PrevFont
-            | Action::NextFont => return false,
+            | Action::NextFont
+            | Action::ToggleColorPanel => return false,
+            Action::NextColorGroup => self.move_color_filter(1),
+            Action::PrevColorGroup => self.move_color_filter(-1),
+            Action::ClearColorFilter => self.set_color_filter(None),
         }
         true
     }
@@ -321,6 +425,50 @@ mod tests {
             fs::write(d.join(f), b"").unwrap();
         }
         d
+    }
+
+    #[test]
+    fn filtro_de_cor_limita_a_navegacao() {
+        use crate::colors::{Analysis, VideoColors};
+        let d = temp_dir("cor");
+        let color = |f: &str| VideoColors {
+            familia: f.into(),
+            brilho: 0.1,
+            saturacao: 0.05,
+            paleta: Vec::new(),
+            bytes: 0,
+        };
+        let mut analysis = Analysis::default();
+        analysis.videos.insert("a.mp4".into(), color("Azul"));
+        analysis.videos.insert("b.mov".into(), color("Laranja"));
+        analysis.videos.insert("c.webm".into(), color("Azul"));
+        let mut s = AppState::new(d.clone(), Curation::default()).with_analysis(Some(analysis));
+        assert_eq!(s.color_groups()[0], ("Azul".to_string(), 2));
+
+        s.next(); // b (Laranja)
+        s.apply(Action::NextColorGroup); // Azul: sai do b, vai para o c
+        assert_eq!(s.color_filter(), Some("Azul"));
+        assert_eq!(s.current_name(), Some("c.webm"));
+        assert_eq!(s.position(), (1, 2));
+        s.next(); // pula o b
+        assert_eq!(s.current_name(), Some("a.mp4"));
+
+        s.apply(Action::NextColorGroup); // Laranja
+        assert_eq!(s.current_name(), Some("b.mov"));
+        s.apply(Action::NextColorGroup); // já é o último: fica
+        assert_eq!(s.color_filter(), Some("Laranja"));
+
+        s.apply(Action::PrevColorGroup); // volta: Azul
+        assert_eq!(s.color_filter(), Some("Azul"));
+        s.apply(Action::PrevColorGroup); // todas
+        assert_eq!(s.color_filter(), None);
+        assert_eq!(s.position(), (2, 3));
+        s.apply(Action::PrevColorGroup); // já é o primeiro: fica
+        assert_eq!(s.color_filter(), None);
+
+        s.set_color_filter(Some("Laranja".into()));
+        assert_eq!(s.current_name(), Some("b.mov"));
+        fs::remove_dir_all(d).ok();
     }
 
     #[test]

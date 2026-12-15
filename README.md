@@ -6,7 +6,7 @@ tela cheia nos monitores escolhidos. As marcações ficam em `curadoria.json`,
 dentro da pasta dos vídeos.
 
 ```
-video-curator [PASTA] [--purge [-y]]
+video-curator [PASTA] [--purge [-y] | --analisar]
 ```
 
 | Tecla | Ação |
@@ -20,7 +20,9 @@ video-curator [PASTA] [--purge [-y]]
 | Ctrl+T | Liga/desliga a troca automática dos slides (começa ligada) |
 | F | Fonte da letra (↑ ↓ percorrem as fontes, ← → mudam o tamanho; cada fonte guarda o seu) e estilo |
 | B | Letra branca/preta |
-| H | Modo de exibição: tudo → só indicadores → só vídeo |
+| H | Modo de exibição: tudo → só indicadores → só vídeo (vale também na projeção) |
+| G | Abre/fecha a janela de cores: ↑ ↓ escolhem o grupo (← → só andam dentro dele; os outros atalhos continuam valendo) |
+| Shift+G | Desliga o filtro de cor (volta a todas) |
 | M | Escolher monitores de projeção (padrão: os secundários) |
 | F11 | Projetar / parar projeção em todos os monitores |
 | Esc | Fecha a janela aberta (fonte, texto, monitores); sem janela, para a projeção; sem projeção, encerra o app |
@@ -32,6 +34,16 @@ A lista de fontes mostra as instaladas no sistema (no Windows, as de `C:\Windows
 e as instaladas só para o usuário). Ficam de fora as que não têm as letras do português
 (á, ã, ç…) e as de símbolos; variantes que desenham as letras igual (ex.: as Nerd Fonts
 Mono/Propo) aparecem uma vez só.
+
+## Cores dos vídeos
+
+`video-curator PASTA --analisar` tira 8 quadros de cada vídeo (precisa do `ffmpeg` e do
+`ffprobe` no PATH), calcula o brilho, a paleta e a família de cor (Azul, Roxo, Vermelho,
+Laranja, Amarelo, Verde, Ciano, Rosa ou Sem cor) e grava em `analise.json`, na pasta dos
+vídeos. Rodando de novo, só analisa os vídeos novos ou alterados. A família vem só das
+partes coloridas: uma galáxia escura com estrelas azuladas fica em "Azul"; só os vídeos
+realmente sem cor (pretos, cinzas, brancos) ficam em "Sem cor". No app, o rodapé mostra
+a paleta do vídeo atual e a tecla G abre a janela para filtrar pelos grupos.
 
 ## Build no Linux (Ubuntu)
 

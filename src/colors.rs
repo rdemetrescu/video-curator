@@ -1,0 +1,403 @@
+//! Análise de cores dos vídeos (`--analisar`): tira alguns quadros de cada
+//! vídeo com o ffmpeg, calcula o brilho, as cores principais e a família de
+//! cor, e grava em `analise.json` na pasta dos vídeos.
+//!
+//! A família vem só das partes coloridas: pixels quase pretos ou cinzas não
+//! contam. Assim uma galáxia escura com estrelas azuladas fica em "Azul";
+//! só vídeos realmente sem cor ficam em "Sem cor".
+
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::process::Command;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Mutex;
+
+pub const ANALYSIS_FILE: &str = "analise.json";
+/// Quadros por vídeo, espalhados pela duração.
+const FRAMES: usize = 8;
+const FRAME_W: usize = 96;
+const FRAME_H: usize = 54;
+/// Cores na paleta de cada vídeo.
+const PALETTE: usize = 5;
+/// Croma (OKLab) abaixo do qual o pixel é considerado cinza/preto.
+const MIN_CHROMA: f32 = 0.03;
+/// Croma médio abaixo do qual o vídeo todo é "Sem cor".
+const NEUTRAL_MEAN_CHROMA: f32 = 0.012;
+
+/// Famílias de cor pelo matiz OKLCh (graus): limite superior de cada faixa.
+/// (Referências: vermelho 29°, laranja 53°, amarelo 97°, verde 142°,
+/// ciano 195°, azul 264°, roxo 294°, magenta 328°, rosa-choque 353°.)
+const FAMILIES: &[(f32, &str)] = &[
+    (10.0, "Rosa"),
+    (40.0, "Vermelho"),
+    (75.0, "Laranja"),
+    (120.0, "Amarelo"),
+    (170.0, "Verde"),
+    (225.0, "Ciano"),
+    (280.0, "Azul"),
+    (320.0, "Roxo"),
+    (360.0, "Rosa"),
+];
+pub const NEUTRAL: &str = "Sem cor";
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Swatch {
+    /// "#rrggbb"
+    pub cor: String,
+    /// Fração dos pixels (0–1).
+    pub peso: f32,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct VideoColors {
+    /// Família de cor dominante ("Azul", "Laranja", ..., "Sem cor").
+    pub familia: String,
+    /// Brilho médio (OKLab L, 0 = preto, 1 = branco).
+    pub brilho: f32,
+    /// Croma médio (quanto o vídeo é colorido).
+    pub saturacao: f32,
+    /// Cores principais, da mais presente para a menos.
+    pub paleta: Vec<Swatch>,
+    /// Tamanho do arquivo analisado: se mudar, o vídeo é analisado de novo.
+    pub bytes: u64,
+}
+
+#[derive(Serialize, Deserialize, Default, Debug)]
+pub struct Analysis {
+    pub videos: BTreeMap<String, VideoColors>,
+}
+
+impl Analysis {
+    pub fn load(video_dir: &Path) -> Option<Analysis> {
+        let text = std::fs::read_to_string(video_dir.join(ANALYSIS_FILE)).ok()?;
+        match serde_json::from_str(&text) {
+            Ok(a) => Some(a),
+            Err(e) => {
+                eprintln!("⚠️  {} inválido: {}", ANALYSIS_FILE, e);
+                None
+            }
+        }
+    }
+
+    fn save(&self, video_dir: &Path) -> Result<(), String> {
+        let json = serde_json::to_string_pretty(self).map_err(|e| e.to_string())?;
+        let path = video_dir.join(ANALYSIS_FILE);
+        let tmp = path.with_extension("json.tmp");
+        std::fs::write(&tmp, json).map_err(|e| e.to_string())?;
+        std::fs::rename(&tmp, &path).map_err(|e| e.to_string())
+    }
+
+    pub fn family(&self, video: &str) -> Option<&str> {
+        self.videos.get(video).map(|v| v.familia.as_str())
+    }
+}
+
+// ------------------------------------------------------------ cores
+
+/// sRGB (0–255) → OKLab (L, a, b).
+fn oklab(rgb: [u8; 3]) -> [f32; 3] {
+    let lin = |c: u8| {
+        let c = c as f32 / 255.0;
+        if c <= 0.04045 {
+            c / 12.92
+        } else {
+            ((c + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    let (r, g, b) = (lin(rgb[0]), lin(rgb[1]), lin(rgb[2]));
+    let l = (0.412_221_46 * r + 0.536_332_55 * g + 0.051_445_995 * b).cbrt();
+    let m = (0.211_903_5 * r + 0.680_699_5 * g + 0.107_396_96 * b).cbrt();
+    let s = (0.088_302_46 * r + 0.281_718_85 * g + 0.629_978_7 * b).cbrt();
+    [
+        0.210_454_26 * l + 0.793_617_8 * m - 0.004_072_047 * s,
+        1.977_998_5 * l - 2.428_592_2 * m + 0.450_593_7 * s,
+        0.025_904_037 * l + 0.782_771_77 * m - 0.808_675_77 * s,
+    ]
+}
+
+/// Família pelo matiz OKLCh, em graus.
+fn family_of_hue(hue: f32) -> &'static str {
+    let h = hue.rem_euclid(360.0);
+    FAMILIES
+        .iter()
+        .find(|(max, _)| h < *max)
+        .map(|(_, name)| *name)
+        .unwrap_or("Vermelho")
+}
+
+/// Analisa os pixels (RGB) de todos os quadros de um vídeo.
+fn analyze_pixels(pixels: &[[u8; 3]], bytes: u64) -> VideoColors {
+    let n = pixels.len().max(1) as f32;
+    let labs: Vec<[f32; 3]> = pixels.iter().map(|p| oklab(*p)).collect();
+    let brightness = labs.iter().map(|l| l[0]).sum::<f32>() / n;
+    let chroma = |l: &[f32; 3]| (l[1] * l[1] + l[2] * l[2]).sqrt();
+    let mean_chroma = labs.iter().map(chroma).sum::<f32>() / n;
+
+    // Peso de cada família = soma do croma dos pixels coloridos
+    let mut mass: BTreeMap<&str, f32> = BTreeMap::new();
+    for l in &labs {
+        let c = chroma(l);
+        if c >= MIN_CHROMA {
+            let hue = l[2].atan2(l[1]).to_degrees();
+            *mass.entry(family_of_hue(hue)).or_default() += c;
+        }
+    }
+    let family = if mean_chroma < NEUTRAL_MEAN_CHROMA {
+        NEUTRAL
+    } else {
+        mass.iter()
+            .max_by(|a, b| a.1.total_cmp(b.1))
+            .map(|(f, _)| *f)
+            .unwrap_or(NEUTRAL)
+    };
+
+    VideoColors {
+        familia: family.to_string(),
+        brilho: round3(brightness),
+        saturacao: round3(mean_chroma),
+        paleta: palette(pixels, &labs),
+        bytes,
+    }
+}
+
+fn round3(x: f32) -> f32 {
+    (x * 1000.0).round() / 1000.0
+}
+
+/// Cores principais por k-means em OKLab (início determinístico: pixels
+/// espalhados pela ordem de brilho).
+fn palette(pixels: &[[u8; 3]], labs: &[[f32; 3]]) -> Vec<Swatch> {
+    if labs.is_empty() {
+        return Vec::new();
+    }
+    let mut order: Vec<usize> = (0..labs.len()).collect();
+    order.sort_by(|a, b| labs[*a][0].total_cmp(&labs[*b][0]));
+    let mut centers: Vec<[f32; 3]> = (0..PALETTE)
+        .map(|k| labs[order[(2 * k + 1) * order.len() / (2 * PALETTE)]])
+        .collect();
+    let dist = |a: &[f32; 3], b: &[f32; 3]| {
+        (a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)
+    };
+    let mut assign = vec![0usize; labs.len()];
+    for _ in 0..12 {
+        for (i, l) in labs.iter().enumerate() {
+            assign[i] = (0..centers.len())
+                .min_by(|a, b| dist(l, &centers[*a]).total_cmp(&dist(l, &centers[*b])))
+                .unwrap_or(0);
+        }
+        let mut sum = vec![[0f32; 3]; centers.len()];
+        let mut count = vec![0usize; centers.len()];
+        for (i, l) in labs.iter().enumerate() {
+            let k = assign[i];
+            for d in 0..3 {
+                sum[k][d] += l[d];
+            }
+            count[k] += 1;
+        }
+        for k in 0..centers.len() {
+            if count[k] > 0 {
+                centers[k] = sum[k].map(|s| s / count[k] as f32);
+            }
+        }
+    }
+    // Cor de cada grupo = média em RGB dos seus pixels
+    let mut rgb_sum = vec![[0u64; 3]; centers.len()];
+    let mut count = vec![0u64; centers.len()];
+    for (i, p) in pixels.iter().enumerate() {
+        let k = assign[i];
+        for d in 0..3 {
+            rgb_sum[k][d] += p[d] as u64;
+        }
+        count[k] += 1;
+    }
+    let total = pixels.len() as f32;
+    let mut swatches: Vec<Swatch> = (0..centers.len())
+        .filter(|k| count[*k] > 0)
+        .map(|k| {
+            let c = rgb_sum[k].map(|s| (s / count[k]) as u8);
+            Swatch {
+                cor: format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2]),
+                peso: round3(count[k] as f32 / total),
+            }
+        })
+        .collect();
+    swatches.sort_by(|a, b| b.peso.total_cmp(&a.peso));
+    swatches
+}
+
+// ------------------------------------------------------------ ffmpeg
+
+fn duration_secs(path: &Path) -> Result<f64, String> {
+    let out = Command::new("ffprobe")
+        .args([
+            "-v",
+            "error",
+            "-show_entries",
+            "format=duration",
+            "-of",
+            "csv=p=0",
+        ])
+        .arg(path)
+        .output()
+        .map_err(|e| format!("ffprobe: {}", e))?;
+    String::from_utf8_lossy(&out.stdout)
+        .trim()
+        .parse::<f64>()
+        .map_err(|_| "duração desconhecida".to_string())
+}
+
+/// Um quadro reduzido (FRAME_W×FRAME_H, RGB) no instante `secs`.
+fn frame_at(path: &Path, secs: f64) -> Result<Vec<[u8; 3]>, String> {
+    let out = Command::new("ffmpeg")
+        .args(["-v", "error", "-ss", &format!("{:.3}", secs), "-i"])
+        .arg(path)
+        .args([
+            "-frames:v",
+            "1",
+            "-vf",
+            &format!("scale={}:{}:flags=area", FRAME_W, FRAME_H),
+            "-f",
+            "rawvideo",
+            "-pix_fmt",
+            "rgb24",
+            "-",
+        ])
+        .output()
+        .map_err(|e| format!("ffmpeg: {}", e))?;
+    if out.stdout.len() != FRAME_W * FRAME_H * 3 {
+        return Err(format!(
+            "ffmpeg não devolveu o quadro: {}",
+            String::from_utf8_lossy(&out.stderr).trim()
+        ));
+    }
+    Ok(out.stdout.as_chunks::<3>().0.to_vec())
+}
+
+fn analyze_video(path: &Path, bytes: u64) -> Result<VideoColors, String> {
+    let duration = duration_secs(path)?;
+    let mut pixels = Vec::with_capacity(FRAMES * FRAME_W * FRAME_H);
+    for k in 0..FRAMES {
+        let t = duration * (k as f64 + 0.5) / FRAMES as f64;
+        pixels.extend(frame_at(path, t)?);
+    }
+    Ok(analyze_pixels(&pixels, bytes))
+}
+
+/// `--analisar`: analisa os vídeos novos ou alterados (em paralelo), tira os
+/// que não existem mais e grava `analise.json`. Devolve o código de saída.
+pub fn run_analysis(video_dir: &Path, videos: &[String]) -> i32 {
+    if Command::new("ffmpeg").arg("-version").output().is_err() {
+        eprintln!("❌ Preciso do ffmpeg (e ffprobe) instalado e no PATH para analisar as cores.");
+        return 1;
+    }
+    let mut analysis = Analysis::load(video_dir).unwrap_or_default();
+    analysis.videos.retain(|name, _| videos.contains(name));
+
+    let size = |name: &str| {
+        std::fs::metadata(video_dir.join(name))
+            .map(|m| m.len())
+            .unwrap_or(0)
+    };
+    let todo: Vec<(String, u64)> = videos
+        .iter()
+        .map(|n| (n.clone(), size(n)))
+        .filter(|(n, bytes)| analysis.videos.get(n).map(|v| v.bytes) != Some(*bytes))
+        .collect();
+    println!(
+        "🎨 Analisando cores: {} vídeo(s) novo(s) ou alterado(s), {} já analisado(s)",
+        todo.len(),
+        videos.len() - todo.len()
+    );
+
+    let next = AtomicUsize::new(0);
+    let done = AtomicUsize::new(0);
+    let results = Mutex::new(Vec::new());
+    let workers = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(4)
+        .min(todo.len().max(1));
+    std::thread::scope(|s| {
+        for _ in 0..workers {
+            s.spawn(|| loop {
+                let i = next.fetch_add(1, Ordering::Relaxed);
+                let Some((name, bytes)) = todo.get(i) else {
+                    break;
+                };
+                let result = analyze_video(&video_dir.join(name), *bytes);
+                let n = done.fetch_add(1, Ordering::Relaxed) + 1;
+                match &result {
+                    Ok(v) => println!("  [{}/{}] {} → {}", n, todo.len(), name, v.familia),
+                    Err(e) => eprintln!("  [{}/{}] ⚠️  {}: {}", n, todo.len(), name, e),
+                }
+                results.lock().unwrap().push((name.clone(), result));
+            });
+        }
+    });
+
+    let mut failed = 0;
+    for (name, result) in results.into_inner().unwrap() {
+        match result {
+            Ok(v) => {
+                analysis.videos.insert(name, v);
+            }
+            Err(_) => failed += 1,
+        }
+    }
+    if let Err(e) = analysis.save(video_dir) {
+        eprintln!("❌ Não consegui gravar {}: {}", ANALYSIS_FILE, e);
+        return 1;
+    }
+
+    let mut groups: BTreeMap<&str, usize> = BTreeMap::new();
+    for v in analysis.videos.values() {
+        *groups.entry(v.familia.as_str()).or_default() += 1;
+    }
+    let mut groups: Vec<_> = groups.into_iter().collect();
+    groups.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
+    println!("\n📊 Grupos de cor:");
+    for (family, count) in groups {
+        println!("  {:<10} {}", family, count);
+    }
+    println!("\n📝 Gravado em {:?}", video_dir.join(ANALYSIS_FILE));
+    if failed > 0 {
+        eprintln!("⚠️  {} vídeo(s) não puderam ser analisados", failed);
+        return 1;
+    }
+    0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn family(rgb: [u8; 3]) -> &'static str {
+        let l = oklab(rgb);
+        family_of_hue(l[2].atan2(l[1]).to_degrees())
+    }
+
+    #[test]
+    fn familias_das_cores_basicas() {
+        assert_eq!(family([255, 0, 0]), "Vermelho");
+        assert_eq!(family([255, 128, 0]), "Laranja");
+        assert_eq!(family([255, 220, 0]), "Amarelo");
+        assert_eq!(family([0, 200, 0]), "Verde");
+        assert_eq!(family([0, 220, 220]), "Ciano");
+        assert_eq!(family([0, 0, 255]), "Azul");
+        assert_eq!(family([128, 0, 255]), "Roxo");
+        assert_eq!(family([255, 0, 160]), "Rosa");
+    }
+
+    #[test]
+    fn fundo_preto_com_pontos_azuis_e_azul() {
+        // 95% preto + 5% de "estrelas" azuladas: a cor vem das estrelas
+        let mut px = vec![[3u8, 3, 8]; 950];
+        px.extend(vec![[90u8, 140, 255]; 50]);
+        let v = analyze_pixels(&px, 0);
+        assert_eq!(v.familia, "Azul");
+        assert!(v.brilho < 0.2);
+        // Só cinzas: neutro
+        let v = analyze_pixels(&vec![[40u8, 40, 40]; 1000], 0);
+        assert_eq!(v.familia, NEUTRAL);
+    }
+}
