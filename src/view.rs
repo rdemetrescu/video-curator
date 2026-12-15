@@ -3,8 +3,10 @@
 //! Só lê o estado; mudanças voltam como [`Action`].
 
 use crate::curation::Status;
+use crate::fonts::FontCatalog;
 use crate::monitors::Monitor;
 use crate::state::{Action, AppState, DisplayMode, TAG_CONTADOR, TAG_DEVAGAR, TAG_ESCURECER};
+use crate::style::{FontChoice, LyricsStyle};
 use eframe::egui::{
     self, text::LayoutJob, Align, Align2, Color32, CornerRadius, FontFamily, FontId, Key, Margin,
     Pos2, Rect, RichText, Stroke, StrokeKind, TextFormat, Vec2,
@@ -33,6 +35,8 @@ pub struct Scene {
     pub dimmed: bool,
     pub show_lyrics: bool,
     pub lyrics_white: bool,
+    pub outline: bool,
+    pub shadow: bool,
 }
 
 impl Scene {
@@ -42,16 +46,21 @@ impl Scene {
             dimmed: state.is_dimmed(),
             show_lyrics: state.shows_lyrics(),
             lyrics_white: state.lyrics_white,
+            outline: state.style().outline,
+            shadow: state.style().shadow,
         }
     }
 }
 
 // ---------------------------------------------------------------- fontes
 
-/// Usa uma fonte em negrito do sistema para a letra (como o `font-weight: 800`
-/// da versão web) e uma fonte do sistema como reserva para símbolos que a fonte
-/// padrão do egui não tem (★ ☆ ✕). Sem elas, cai na fonte padrão do egui.
-pub fn setup_fonts(ctx: &egui::Context) {
+/// Fonte da letra: a escolhida pelo usuário (`font`) ou, sem escolha, uma fonte
+/// em negrito do sistema (como o `font-weight: 800` da versão web). Também usa
+/// uma fonte do sistema como reserva para símbolos que a fonte padrão do egui
+/// não tem (★ ☆ ✕). Sem elas, cai na fonte padrão do egui.
+///
+/// Se a fonte escolhida não puder ser lida, usa a padrão e devolve o erro.
+pub fn setup_fonts(ctx: &egui::Context, font: Option<&FontChoice>) -> Result<(), String> {
     const SYMBOL_CANDIDATES: &[&str] = &[
         "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
         "/usr/share/fonts/truetype/noto/NotoSansSymbols2-Regular.ttf",
@@ -67,6 +76,30 @@ pub fn setup_fonts(ctx: &egui::Context) {
     ];
     let mut fonts = egui::FontDefinitions::default();
     let mut family: Vec<String> = Vec::new();
+    let mut result = Ok(());
+    if let Some(f) = font {
+        match std::fs::read(&f.path) {
+            Ok(bytes) => {
+                fonts.font_data.insert(
+                    "letra-escolhida".into(),
+                    std::sync::Arc::new(egui::FontData {
+                        index: f.index,
+                        ..egui::FontData::from_owned(bytes)
+                    }),
+                );
+                family.push("letra-escolhida".into());
+            }
+            Err(e) => {
+                result = Err(format!(
+                    "Fonte \"{}\" ({}): {}",
+                    f.family,
+                    f.path.display(),
+                    e
+                ))
+            }
+        }
+    }
+    // A padrão entra também como reserva para letras que a escolhida não tem
     if let Some(bytes) = CANDIDATES.iter().find_map(|p| std::fs::read(p).ok()) {
         fonts.font_data.insert(
             "letra-negrito".into(),
@@ -96,6 +129,7 @@ pub fn setup_fonts(ctx: &egui::Context) {
         .families
         .insert(FontFamily::Name(LYRICS_FAMILY.into()), family);
     ctx.set_fonts(fonts);
+    result
 }
 
 // ---------------------------------------------------------------- cena
@@ -113,7 +147,7 @@ pub fn draw_scene(painter: &egui::Painter, rect: Rect, scene: &Scene) {
         painter.rect_filled(rect, 0.0, Color32::from_black_alpha(102));
     }
     if scene.show_lyrics {
-        draw_lyrics(painter, rect, scene.lyrics_white);
+        draw_lyrics(painter, rect, scene);
     }
 }
 
@@ -140,7 +174,8 @@ pub fn cover_uv(area: Vec2, video: Vec2) -> Rect {
     }
 }
 
-fn draw_lyrics(painter: &egui::Painter, rect: Rect, white: bool) {
+fn draw_lyrics(painter: &egui::Painter, rect: Rect, scene: &Scene) {
+    let white = scene.lyrics_white;
     // font-size: clamp(2rem, 4.5vw, 5rem); padding: 5vw; line-height: 1.3
     let size = (rect.width() * 0.045).clamp(32.0, 80.0);
     let padding = rect.width() * 0.05;
@@ -171,22 +206,35 @@ fn draw_lyrics(painter: &egui::Painter, rect: Rect, white: bool) {
     let galley = painter.layout_job(job);
     let pos = Pos2::new(rect.center().x, rect.center().y - galley.size().y / 2.0);
 
-    // Sombra difusa aproximada (o egui não tem text-shadow com blur):
-    // cópias deslocadas, translúcidas, em dois anéis + deslocamento vertical.
-    let offset_y = if white { 4.0 } else { 2.0 };
-    for (radius, alpha, dy) in [
-        (6.0, 22u8, offset_y),
-        (3.0, 40, offset_y / 2.0),
-        (1.5, 90, 0.0),
-    ] {
-        for k in 0..12 {
-            let a = k as f32 / 12.0 * std::f32::consts::TAU;
+    // Cópias do texto em volta da posição: é como o egui consegue contorno e
+    // sombra (não tem text-shadow nem stroke de texto).
+    let ring = |radius: f32, dy: f32, copies: usize, c: Color32| {
+        for k in 0..copies {
+            let a = k as f32 / copies as f32 * std::f32::consts::TAU;
             let d = Vec2::new(a.cos() * radius, a.sin() * radius + dy);
             painter.add(
-                egui::epaint::TextShape::new(pos + d, galley.clone(), shadow)
-                    .with_override_text_color(shadow.gamma_multiply_u8(alpha)),
+                egui::epaint::TextShape::new(pos + d, galley.clone(), c)
+                    .with_override_text_color(c),
             );
         }
+    };
+
+    if scene.shadow {
+        // Sombra difusa aproximada: anéis translúcidos + deslocamento vertical.
+        let offset_y = if white { 4.0 } else { 2.0 };
+        for (radius, alpha, dy) in [
+            (6.0, 22u8, offset_y),
+            (3.0, 40, offset_y / 2.0),
+            (1.5, 90, 0.0),
+        ] {
+            ring(radius, dy, 12, shadow.gamma_multiply_u8(alpha));
+        }
+    }
+    if scene.outline {
+        // Contorno sólido proporcional ao tamanho da letra.
+        let width = (size * 0.05).max(2.0);
+        ring(width, 0.0, 24, shadow);
+        ring(width * 0.5, 0.0, 12, shadow);
     }
     painter.galley(pos, galley, color);
 }
@@ -253,6 +301,8 @@ fn shortcuts(ui: &mut egui::Ui) {
     let gray = Color32::from_gray(230);
     let items: &[(&[&str], &str)] = &[
         (&["←", "→"], "Trocar"),
+        (&["↑", "↓"], "Borda/Sombra"),
+        (&["L"], "Fonte"),
         (&["C"], "Letra Branca/Preta"),
         (&["H"], "Modo de Exibição"),
         (&["F11"], "Projetar"),
@@ -602,11 +652,168 @@ pub fn draw_monitor_panel(
     actions
 }
 
+/// Janela (tecla L) para escolher a fonte da letra e ligar borda/sombra.
+/// `nav`: quantas fontes andar na lista (↑ ↓) neste quadro.
+/// Devolve o estilo novo quando algo muda.
+pub fn draw_font_panel(
+    ctx: &egui::Context,
+    open: &mut bool,
+    catalog: Option<&FontCatalog>,
+    search: &mut String,
+    style: &LyricsStyle,
+    nav: isize,
+) -> Option<LyricsStyle> {
+    let mut new = style.clone();
+    egui::Window::new("Fonte da letra")
+        .open(open)
+        .collapsible(false)
+        .resizable(false)
+        .default_width(340.0)
+        .default_pos(Pos2::new(20.0, 20.0))
+        .show(ctx, |ui| {
+            ui.horizontal(|ui| {
+                ui.label("Atual:");
+                match &style.font {
+                    Some(f) => ui.strong(&f.family),
+                    None => ui.strong("Padrão (negrito)"),
+                };
+            });
+            let Some(catalog) = catalog else {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label("Procurando as fontes instaladas…");
+                });
+                return;
+            };
+
+            ui.add(
+                egui::TextEdit::singleline(search)
+                    .hint_text("Buscar fonte…")
+                    .desired_width(f32::INFINITY),
+            );
+            let query = search.to_lowercase();
+            let shown: Vec<_> = catalog
+                .families
+                .iter()
+                .filter(|f| f.name.to_lowercase().contains(&query))
+                .collect();
+            // Mantém o peso/itálico anteriores, se a família nova tiver
+            let (w, it) = style
+                .font
+                .as_ref()
+                .map(|f| (f.weight, f.italic))
+                .unwrap_or((700, false));
+            let pick = |fam: &crate::fonts::Family| Some(fam.closest(w, it).choice(&fam.name));
+            let position = |font: &Option<FontChoice>| {
+                let name = font.as_ref()?.family.as_str();
+                shown.iter().position(|f| f.name.eq_ignore_ascii_case(name))
+            };
+
+            // ↑ ↓: anda na lista (filtrada pela busca) a partir da fonte atual
+            let mut scroll_to = None;
+            if nav != 0 && !shown.is_empty() {
+                let last = shown.len() as isize - 1;
+                let idx = match position(&style.font) {
+                    Some(i) => (i as isize + nav).clamp(0, last),
+                    None if nav > 0 => 0,
+                    None => last,
+                } as usize;
+                new.font = pick(shown[idx]);
+                scroll_to = Some(idx);
+            }
+
+            let row_h = ui.text_style_height(&egui::TextStyle::Body) + 4.0;
+            let list_h = 300.0;
+            let mut area = egui::ScrollArea::vertical()
+                .max_height(list_h)
+                .auto_shrink([false, true]);
+            if let Some(idx) = scroll_to {
+                // Mantém a fonte escolhida no meio da lista visível
+                let pitch = row_h + ui.spacing().item_spacing.y;
+                let offset = idx as f32 * pitch - (list_h - pitch) / 2.0;
+                area = area.vertical_scroll_offset(offset.max(0.0));
+            }
+            let selected_idx = position(&new.font);
+            area.show_rows(ui, row_h, shown.len(), |ui, range| {
+                for i in range {
+                    let fam = shown[i];
+                    if ui
+                        .selectable_label(selected_idx == Some(i), &fam.name)
+                        .clicked()
+                    {
+                        new.font = pick(fam);
+                    }
+                }
+            });
+            if shown.is_empty() {
+                ui.label("Nenhuma fonte encontrada.");
+            }
+
+            if let Some(font) = &style.font {
+                if let Some(fam) = catalog.find(&font.family) {
+                    let current = fam.closest(font.weight, font.italic);
+                    egui::ComboBox::from_label("Peso")
+                        .selected_text(current.label())
+                        .show_ui(ui, |ui| {
+                            for face in &fam.faces {
+                                let sel =
+                                    face.weight == current.weight && face.italic == current.italic;
+                                if ui.selectable_label(sel, face.label()).clicked() {
+                                    new.font = Some(face.choice(&fam.name));
+                                }
+                            }
+                        });
+                }
+            }
+            if ui.button("Usar fonte padrão").clicked() {
+                new.font = None;
+            }
+
+            ui.separator();
+            ui.horizontal(|ui| {
+                ui.checkbox(&mut new.outline, "Borda");
+                ui.checkbox(&mut new.shadow, "Sombra");
+            });
+            ui.weak(
+                "↑ ↓ percorrem as fontes. Feche (L) para ↑ ↓ voltarem a alternar borda/sombra.",
+            );
+        });
+    (new != *style).then_some(new)
+}
+
+/// Aviso rápido no topo da janela (ex.: efeito da letra trocado pelas setas).
+pub fn draw_toast(ctx: &egui::Context, text: &str) {
+    egui::Area::new(egui::Id::unique("aviso"))
+        .anchor(Align2::CENTER_TOP, Vec2::new(0.0, 30.0))
+        .interactable(false)
+        .show(ctx, |ui| {
+            egui::Frame::new()
+                .fill(Color32::from_black_alpha(200))
+                .corner_radius(CornerRadius::same(8))
+                .inner_margin(Margin::symmetric(16, 8))
+                .show(ui, |ui| {
+                    ui.add(
+                        egui::Label::new(RichText::new(text).size(20.0).color(Color32::WHITE))
+                            .wrap_mode(egui::TextWrapMode::Extend),
+                    );
+                });
+        });
+}
+
 // ---------------------------------------------------------------- teclado
 
 /// Converte as teclas pressionadas neste quadro em ações. Funciona igual na
 /// janela principal e nas de projeção.
-pub fn input_actions(ctx: &egui::Context) -> Vec<Action> {
+///
+/// `browsing_fonts`: com a janela de fontes aberta, ↑ ↓ percorrem as fontes (e
+/// repetem ao segurar), em vez de alternar borda/sombra.
+pub fn input_actions(ctx: &egui::Context, browsing_fonts: bool) -> Vec<Action> {
+    // Digitando num campo de texto (busca de fonte), as outras teclas são do
+    // campo; só ↑ ↓ continuam percorrendo as fontes.
+    let typing = ctx.text_edit_focused();
+    if typing && !browsing_fonts {
+        return Vec::new();
+    }
     ctx.input(|i| {
         let mut out = Vec::new();
         for ev in &i.events {
@@ -624,9 +831,15 @@ pub fn input_actions(ctx: &egui::Context) -> Vec<Action> {
                 continue;
             }
             let action = match key {
-                Key::ArrowRight | Key::ArrowDown => Some(Action::Next),
-                Key::ArrowLeft | Key::ArrowUp => Some(Action::Prev),
-                _ if *repeat => None, // só as setas repetem ao segurar
+                Key::ArrowUp if browsing_fonts => Some(Action::PrevFont),
+                Key::ArrowDown if browsing_fonts => Some(Action::NextFont),
+                _ if typing => None,
+                Key::ArrowRight => Some(Action::Next),
+                Key::ArrowLeft => Some(Action::Prev),
+                _ if *repeat => None, // só ← → repetem ao segurar
+                Key::ArrowUp => Some(Action::NextLyricsEffect),
+                Key::ArrowDown => Some(Action::PrevLyricsEffect),
+                Key::L => Some(Action::ToggleFontPanel),
                 Key::C => Some(Action::ToggleLyricsTheme),
                 Key::F => Some(Action::ToggleStatus(Status::Selecionado)),
                 Key::X => Some(Action::ToggleStatus(Status::Excluir)),

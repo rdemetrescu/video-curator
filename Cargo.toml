@@ -8,6 +8,7 @@ edition = "2021"
 # Wayland roda via XWayland): a lista de monitores é lida via RandR na mesma
 # ordem do winit, que é a usada por ViewportBuilder::with_monitor.
 eframe = { version = "0.38", default-features = false, features = ["glow", "x11", "default_fonts"] }
+fontdb = "0.24.0"
 libmpv2 = "7"
 # API de render do mpv chamada direto (o libmpv2 não expõe BLOCK_FOR_TARGET_TIME)
 libmpv2-sys = "4"

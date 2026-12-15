@@ -11,7 +11,9 @@ video-curator [PASTA] [--purge [-y]]
 
 | Tecla | Ação |
 |---|---|
-| ← → (↑ ↓) | Trocar vídeo |
+| ← → | Trocar vídeo |
+| ↑ ↓ | Letra: alterna sem efeito → borda → sombra → borda + sombra (mantém a fonte) |
+| L | Escolher a fonte da letra (fontes instaladas no sistema) |
 | F / X | Selecionar / marcar para excluir |
 | 1–9 | Tags (`escurecer`, `devagar`, `contador`, …) |
 | C | Letra branca/preta |
@@ -19,6 +21,9 @@ video-curator [PASTA] [--purge [-y]]
 | M | Escolher monitores de projeção (padrão: os secundários) |
 | F11 | Projetar / parar projeção em todos os monitores |
 | Esc | Projetando: para a projeção. Sem projeção: encerra o app |
+
+A fonte, a borda e a sombra da letra ficam gravadas em
+`~/.config/video-curator/estilo.json` (no Windows, `%APPDATA%\video-curator\estilo.json`).
 
 ## Build no Linux (Ubuntu)
 

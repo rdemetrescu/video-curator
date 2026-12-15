@@ -2,6 +2,7 @@
 //! A camada de UI (egui) só lê este estado e envia [`Action`]s.
 
 use crate::curation::{self, Curation, Mark, Status};
+use crate::style::{self, LyricsStyle};
 use std::path::PathBuf;
 
 /// Modos de exibição alternados pela tecla H.
@@ -43,6 +44,14 @@ pub enum Action {
     Escape,
     /// Mostra/esconde a janela de escolha de monitores (M).
     ToggleMonitorPanel,
+    /// ↑ / ↓: próxima / anterior combinação de borda e sombra da letra.
+    NextLyricsEffect,
+    PrevLyricsEffect,
+    /// Mostra/esconde a janela de escolha da fonte da letra (L).
+    ToggleFontPanel,
+    /// ↑ / ↓ com a janela de fontes aberta: fonte anterior / próxima da lista.
+    PrevFont,
+    NextFont,
 }
 
 pub const TAG_ESCURECER: &str = "escurecer";
@@ -57,6 +66,8 @@ pub struct AppState {
     pub lyrics_white: bool,
     pub display_mode: DisplayMode,
     pub error: Option<String>,
+    /// Fonte, borda e sombra da letra (gravados em `style::save`).
+    style: LyricsStyle,
 }
 
 impl AppState {
@@ -74,6 +85,7 @@ impl AppState {
             lyrics_white: true,
             display_mode: DisplayMode::Full,
             error: None,
+            style: LyricsStyle::default(),
         }
     }
 
@@ -182,6 +194,34 @@ impl AppState {
         self.save_mark(mark);
     }
 
+    pub fn style(&self) -> &LyricsStyle {
+        &self.style
+    }
+
+    /// Define o estilo sem gravar (ex.: o carregado na inicialização).
+    pub fn with_style(mut self, style: LyricsStyle) -> Self {
+        self.style = style;
+        self
+    }
+
+    /// Troca o estilo da letra e grava a preferência. O estilo vale mesmo se a
+    /// gravação falhar (só não é lembrado na próxima execução).
+    pub fn set_style(&mut self, style: LyricsStyle) {
+        if style == self.style {
+            return;
+        }
+        self.style = style;
+        if let Err(e) = style::save(&self.style) {
+            self.error = Some(format!("Erro ao salvar o estilo da letra: {}", e));
+        }
+    }
+
+    fn cycle_effect(&mut self, step: isize) {
+        let mut s = self.style.clone();
+        s.cycle_effect(step);
+        self.set_style(s);
+    }
+
     /// Só altera o estado em memória se conseguiu gravar no disco.
     fn save_mark(&mut self, mark: Mark) {
         let Some(name) = self.current_name().map(str::to_string) else {
@@ -210,10 +250,15 @@ impl AppState {
             Action::ToggleStatus(s) => self.toggle_status(s),
             Action::ToggleTag(i) => self.toggle_tag(i),
             Action::CycleDisplayMode => self.display_mode = self.display_mode.next(),
+            Action::NextLyricsEffect => self.cycle_effect(1),
+            Action::PrevLyricsEffect => self.cycle_effect(-1),
             Action::ToggleProjection
             | Action::StopProjection
             | Action::Escape
-            | Action::ToggleMonitorPanel => return false,
+            | Action::ToggleMonitorPanel
+            | Action::ToggleFontPanel
+            | Action::PrevFont
+            | Action::NextFont => return false,
         }
         true
     }

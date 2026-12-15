@@ -8,16 +8,21 @@
 //! (e que, redesenhada junto, dividiria o vsync com a projeção). Durante a
 //! projeção a janela principal vira uma prévia redesenhada ~10x por segundo.
 
+use crate::fonts::LazyCatalog;
 use crate::monitors::{self, Monitor};
 use crate::player::Player;
 use crate::state::{Action, AppState};
+use crate::style::FontChoice;
 use crate::view::{self, Scene};
 use eframe::egui;
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// Intervalo de redesenho da janela principal enquanto projeta.
 const PREVIEW_INTERVAL: Duration = Duration::from_millis(100);
+
+/// Tempo que o aviso de troca de borda/sombra fica na tela.
+const TOAST_DURATION: Duration = Duration::from_millis(1500);
 
 /// Estado do app compartilhado entre a janela principal e as de projeção.
 struct Core {
@@ -35,6 +40,17 @@ struct Core {
     driver: Arc<Mutex<egui::ViewportId>>,
     /// A janela principal foi minimizada por estar sob a projeção.
     root_minimized: bool,
+    show_font_panel: bool,
+    font_search: String,
+    /// Passos pendentes na lista de fontes (↑ ↓), aplicados pela janela.
+    font_nav: isize,
+    /// Fontes do sistema, procuradas na primeira vez que a janela abre.
+    catalog: Option<LazyCatalog>,
+    /// Fonte já carregada no egui (para recarregar só quando muda).
+    applied_font: Option<FontChoice>,
+    font_error: Option<String>,
+    /// Aviso rápido na janela principal e quando apareceu.
+    toast: Option<(String, Instant)>,
 }
 
 /// O `Core` guarda recursos OpenGL e do mpv que não são `Send`. As closures das
@@ -109,6 +125,11 @@ impl Core {
 
     fn handle(&mut self, ctx: &egui::Context, action: Action) {
         if self.state.apply(action) {
+            if matches!(action, Action::NextLyricsEffect | Action::PrevLyricsEffect) {
+                let label = self.state.style().effect_label();
+                self.toast = Some((format!("Letra: {}", label), Instant::now()));
+                ctx.request_repaint_of(egui::ViewportId::ROOT);
+            }
             return;
         }
         match action {
@@ -129,7 +150,25 @@ impl Core {
                 ctx.send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::Close)
             }
             Action::ToggleMonitorPanel => self.show_monitor_panel = !self.show_monitor_panel,
+            Action::PrevFont => self.font_nav -= 1,
+            Action::NextFont => self.font_nav += 1,
+            Action::ToggleFontPanel => {
+                self.show_font_panel = !self.show_font_panel;
+                self.font_nav = 0;
+                if self.show_font_panel && self.catalog.is_none() {
+                    self.catalog = Some(LazyCatalog::start(ctx));
+                }
+            }
             _ => {}
+        }
+    }
+
+    /// Carrega no egui a fonte da letra quando ela muda.
+    fn sync_fonts(&mut self, ctx: &egui::Context) {
+        let font = &self.state.style().font;
+        if *font != self.applied_font {
+            self.font_error = view::setup_fonts(ctx, font.as_ref()).err();
+            self.applied_font = font.clone();
         }
     }
 
@@ -159,6 +198,7 @@ impl Core {
         for a in actions {
             self.handle(ctx, a);
         }
+        self.sync_fonts(ctx);
         self.sync_player();
 
         let driver = self.driver_id();
@@ -199,7 +239,11 @@ pub struct CuratorApp {
 
 impl CuratorApp {
     pub fn new(cc: &eframe::CreationContext<'_>, state: AppState) -> Self {
-        view::setup_fonts(&cc.egui_ctx);
+        let applied_font = state.style().font.clone();
+        let font_error = view::setup_fonts(&cc.egui_ctx, applied_font.as_ref()).err();
+        if let Some(e) = &font_error {
+            eprintln!("⚠️  {}", e);
+        }
 
         let driver = Arc::new(Mutex::new(egui::ViewportId::ROOT));
         let (player, player_error) = match (cc.gl.clone(), cc.get_proc_address.clone()) {
@@ -240,6 +284,13 @@ impl CuratorApp {
             projection_error: None,
             driver,
             root_minimized: false,
+            show_font_panel: false,
+            font_search: String::new(),
+            font_nav: 0,
+            catalog: None,
+            applied_font,
+            font_error,
+            toast: None,
         };
         CuratorApp {
             core: Arc::new(CoreCell(Mutex::new(core))),
@@ -265,7 +316,8 @@ impl CuratorApp {
 /// Conteúdo de cada janela de projeção: só vídeo, escurecimento e letra.
 fn projection_ui(ui: &mut egui::Ui, cell: &CoreCell) {
     let ctx = ui.ctx().clone();
-    let mut actions = view::input_actions(&ctx);
+    let browsing_fonts = cell.lock().show_font_panel;
+    let mut actions = view::input_actions(&ctx, browsing_fonts);
     if ctx.input(|i| i.viewport().close_requested()) {
         actions.push(Action::StopProjection);
     }
@@ -317,7 +369,7 @@ impl eframe::App for CuratorApp {
         let cell = self.core.clone();
         let mut core = cell.lock();
 
-        let actions = view::input_actions(&ctx);
+        let actions = view::input_actions(&ctx, core.show_font_panel);
         let scene = core.tick(&ctx, actions, Some(frame));
 
         let core = &mut *core;
@@ -326,7 +378,8 @@ impl eframe::App for CuratorApp {
             .player_error
             .as_deref()
             .or(playback_error.as_deref())
-            .or(core.projection_error.as_deref());
+            .or(core.projection_error.as_deref())
+            .or(core.font_error.as_deref());
         let fps = core.player.as_ref().and_then(|p| p.fps());
         let mut clicked = view::draw_main(ui, &core.state, &scene, fps, extra_error);
         if core.show_monitor_panel {
@@ -338,6 +391,29 @@ impl eframe::App for CuratorApp {
                 &mut core.selected,
                 core.projecting,
             ));
+        }
+        if core.show_font_panel {
+            let changed = view::draw_font_panel(
+                &ctx,
+                &mut core.show_font_panel,
+                core.catalog.as_ref().and_then(|c| c.get()),
+                &mut core.font_search,
+                core.state.style(),
+                std::mem::take(&mut core.font_nav),
+            );
+            if let Some(style) = changed {
+                core.state.set_style(style);
+                ctx.request_repaint();
+            }
+        }
+        if let Some((text, since)) = &core.toast {
+            match TOAST_DURATION.checked_sub(since.elapsed()) {
+                Some(left) => {
+                    view::draw_toast(&ctx, text);
+                    ctx.request_repaint_after(left);
+                }
+                None => core.toast = None,
+            }
         }
         if !clicked.is_empty() {
             for a in clicked {

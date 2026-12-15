@@ -1,8 +1,10 @@
 mod app;
 mod curation;
+mod fonts;
 mod monitors;
 mod player;
 mod state;
+mod style;
 mod view;
 
 use std::{env, path::PathBuf, process};
@@ -15,6 +17,7 @@ Sem opções, abre o curador numa janela nativa.
 
 Teclas:
   ← →  Trocar vídeo        F    Selecionar         X  Marcar para excluir
+  ↑ ↓  Borda/sombra da letra                     L  Escolher a fonte da letra
   1-9  Tags                C    Letra branca/preta H  Modo de exibição
   F11  Projetar/parar      M    Escolher monitores
   Esc  Parar projeção (se projetando) / sair do app
@@ -81,7 +84,7 @@ fn main() {
         video_dir.join(curation::CURATION_FILE)
     );
 
-    let state = state::AppState::new(video_dir, curation);
+    let state = state::AppState::new(video_dir, curation).with_style(style::load());
     let options = eframe::NativeOptions {
         renderer: eframe::Renderer::Glow,
         viewport: eframe::egui::ViewportBuilder::default()
