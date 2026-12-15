@@ -314,6 +314,8 @@ fn shortcuts(ui: &mut egui::Ui) {
         (&["F11"], "Projetar"),
         (&["Esc"], "Sair"),
         (&["M"], "Monitores"),
+        (&["Shift+X"], "Apagar excluídos"),
+        (&["P"], "Pasta"),
     ];
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = Vec2::new(0.0, 4.0);
@@ -936,63 +938,183 @@ fn family_color(name: &str) -> Color32 {
     Color32::from_hex(hex).unwrap_or(Color32::GRAY)
 }
 
+/// O que foi clicado na janela de cores.
+pub enum ColorPanelEvent {
+    /// Filtrar pelo grupo (None = todas).
+    Pick(Option<String>),
+    /// Analisar as cores (os vídeos ainda não analisados).
+    Analyze,
+}
+
 /// Janela (tecla G) para filtrar os vídeos por grupo de cor. ↑ ↓ trocam o
-/// grupo (tratados em `input_actions`); um clique também. Devolve o filtro
-/// escolhido com o mouse.
+/// grupo (tratados em `input_actions`); um clique também. Sem análise, ou com
+/// vídeos novos, oferece analisar; `analyzing` é o andamento (feitos, total).
 pub fn draw_color_panel(
     ctx: &egui::Context,
     open: &mut bool,
     state: &AppState,
-) -> Option<Option<String>> {
-    let mut picked = None;
+    analyzing: Option<(usize, usize)>,
+    analysis_error: Option<&str>,
+) -> Option<ColorPanelEvent> {
+    let mut event = None;
     egui::Window::new("Cores")
         .open(open)
         .collapsible(false)
         .resizable(false)
-        .default_width(200.0)
+        .default_width(240.0)
         .default_pos(Pos2::new(20.0, 20.0))
         .show(ctx, |ui| {
-            if !state.has_analysis() {
-                ui.label("As cores ainda não foram analisadas.");
-                ui.label("Rode o programa com --analisar.");
-                return;
-            }
-            let current = state.color_filter();
-            for (option, count) in state.color_options() {
-                let selected = option.as_deref() == current;
-                let resp = ui
-                    .horizontal(|ui| {
-                        let (rect, _) =
-                            ui.allocate_exact_size(Vec2::new(14.0, 14.0), Sense::hover());
-                        match &option {
-                            Some(g) => {
-                                ui.painter().rect_filled(rect, 3.0, family_color(g));
-                            }
-                            None => {
-                                // "Todas": um arco-íris pequeno
-                                let colors = ["Vermelho", "Amarelo", "Verde", "Azul"];
-                                let w = rect.width() / colors.len() as f32;
-                                for (k, c) in colors.iter().enumerate() {
-                                    let r = Rect::from_min_size(
-                                        rect.min + Vec2::new(w * k as f32, 0.0),
-                                        Vec2::new(w, rect.height()),
-                                    );
-                                    ui.painter().rect_filled(r, 0.0, family_color(c));
+            ui.set_max_width(260.0);
+            if state.has_analysis() {
+                let current = state.color_filter();
+                for (option, count) in state.color_options() {
+                    let selected = option.as_deref() == current;
+                    let resp = ui
+                        .horizontal(|ui| {
+                            let (rect, _) =
+                                ui.allocate_exact_size(Vec2::new(14.0, 14.0), Sense::hover());
+                            match &option {
+                                Some(g) => {
+                                    ui.painter().rect_filled(rect, 3.0, family_color(g));
+                                }
+                                None => {
+                                    // "Todas": um arco-íris pequeno
+                                    let colors = ["Vermelho", "Amarelo", "Verde", "Azul"];
+                                    let w = rect.width() / colors.len() as f32;
+                                    for (k, c) in colors.iter().enumerate() {
+                                        let r = Rect::from_min_size(
+                                            rect.min + Vec2::new(w * k as f32, 0.0),
+                                            Vec2::new(w, rect.height()),
+                                        );
+                                        ui.painter().rect_filled(r, 0.0, family_color(c));
+                                    }
                                 }
                             }
-                        }
-                        let label = format!("{} ({})", option.as_deref().unwrap_or("Todas"), count);
-                        ui.selectable_label(selected, label)
-                    })
-                    .inner;
-                if resp.clicked() && !selected {
-                    picked = Some(option.clone());
+                            let label =
+                                format!("{} ({})", option.as_deref().unwrap_or("Todas"), count);
+                            ui.selectable_label(selected, label)
+                        })
+                        .inner;
+                    if resp.clicked() && !selected {
+                        event = Some(ColorPanelEvent::Pick(option.clone()));
+                    }
                 }
+                ui.add_space(4.0);
+                ui.weak("↑ ↓ trocam o grupo · Shift+G volta a todas · G ou Esc fecha");
+                ui.separator();
+            } else {
+                ui.label("As cores dos vídeos desta pasta ainda não foram analisadas.");
+                ui.add_space(4.0);
             }
-            ui.add_space(4.0);
-            ui.weak("↑ ↓ trocam o grupo · Shift+G volta a todas · G ou Esc fecha");
+
+            let pending = state.unanalyzed_count();
+            match analyzing {
+                Some((done, total)) => {
+                    let frac = if total == 0 {
+                        0.0
+                    } else {
+                        done as f32 / total as f32
+                    };
+                    ui.label("Analisando as cores…");
+                    ui.add(
+                        egui::ProgressBar::new(frac)
+                            .text(format!("{} de {}", done, total))
+                            .desired_width(220.0),
+                    );
+                    ui.weak("Dá para continuar usando o app enquanto isso.");
+                }
+                None if pending > 0 => {
+                    let label = if state.has_analysis() {
+                        format!("Analisar {} vídeo(s) novo(s)", pending)
+                    } else {
+                        "Analisar as cores".to_string()
+                    };
+                    if ui.button(label).clicked() {
+                        event = Some(ColorPanelEvent::Analyze);
+                    }
+                    if !state.has_analysis() {
+                        ui.weak("Leva alguns segundos por vídeo.");
+                    }
+                }
+                None => {}
+            }
+            if let Some(e) = analysis_error {
+                ui.colored_label(ERROR_RED, e);
+            }
         });
-    picked
+    event
+}
+
+/// Janela (Shift+X) que confirma e manda para a lixeira os vídeos marcados
+/// para excluir. Devolve true quando o usuário confirma.
+pub fn draw_purge_panel(
+    ctx: &egui::Context,
+    open: &mut bool,
+    plan: &crate::curation::PurgePlan,
+) -> bool {
+    use crate::curation::human_size;
+    let mut confirmed = false;
+    let mut cancel = false;
+    egui::Window::new("Apagar excluídos")
+        .open(open)
+        .collapsible(false)
+        .resizable(false)
+        .default_width(380.0)
+        .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
+        .show(ctx, |ui| {
+            if plan.is_empty() {
+                ui.label("Nenhum vídeo marcado para excluir (X).");
+                return;
+            }
+            let n = plan.to_delete.len();
+            if n > 0 {
+                ui.label(format!(
+                    "{} vídeo(s) marcado(s) com X ({}) vão para a lixeira:",
+                    n,
+                    human_size(plan.total_bytes())
+                ));
+                egui::ScrollArea::vertical()
+                    .max_height(220.0)
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| {
+                        for (name, size) in &plan.to_delete {
+                            ui.horizontal(|ui| {
+                                ui.label(name);
+                                ui.weak(human_size(*size));
+                            });
+                        }
+                    });
+            }
+            if !plan.orphans.is_empty() {
+                ui.add_space(4.0);
+                ui.weak(format!(
+                    "Também tira do {} {} marcação(ões) de vídeos que não existem mais.",
+                    crate::curation::CURATION_FILE,
+                    plan.orphans.len()
+                ));
+            }
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                let label = if n > 0 {
+                    format!("Mover {} para a lixeira", n)
+                } else {
+                    "Limpar as marcações".to_string()
+                };
+                let button =
+                    egui::Button::new(RichText::new(label).color(Color32::WHITE)).fill(RED);
+                if ui.add(button).clicked() {
+                    confirmed = true;
+                }
+                if ui.button("Cancelar").clicked() {
+                    cancel = true;
+                }
+            });
+            ui.weak("Dá para recuperar os vídeos pela lixeira do sistema.");
+        });
+    if cancel {
+        *open = false;
+    }
+    confirmed
 }
 
 /// Id fixo do campo de busca de fonte (para as setas saberem onde está o foco).
@@ -1088,6 +1210,7 @@ pub fn input_actions(ctx: &egui::Context, arrows: Arrows) -> Vec<Action> {
                 Key::ArrowUp => Some(Action::NextLyricsEffect),
                 Key::ArrowDown => Some(Action::PrevLyricsEffect),
                 Key::Space => Some(Action::ToggleStatus(Status::Selecionado)),
+                Key::X if modifiers.shift => Some(Action::TogglePurgePanel),
                 Key::X => Some(Action::ToggleStatus(Status::Excluir)),
                 Key::E => Some(Action::ToggleTagNamed(TAG_ESCURECER)),
                 Key::D => Some(Action::ToggleTagNamed(TAG_DEVAGAR)),
@@ -1100,6 +1223,7 @@ pub fn input_actions(ctx: &egui::Context, arrows: Arrows) -> Vec<Action> {
                 Key::G if modifiers.shift => Some(Action::ClearColorFilter),
                 Key::G => Some(Action::ToggleColorPanel),
                 Key::M => Some(Action::ToggleMonitorPanel),
+                Key::P => Some(Action::ChangeFolder),
                 Key::F11 => Some(Action::ToggleProjection),
                 Key::Escape => Some(Action::Escape),
                 _ => None,

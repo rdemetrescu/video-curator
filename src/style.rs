@@ -8,10 +8,19 @@ use std::path::PathBuf;
 const CONFIG_FILE: &str = "estilo.json";
 
 /// Texto de exemplo exibido sobre o vídeo.
-pub const SAMPLE_LYRICS: &str = "Santo, Santo, Santo\n\
-É o Senhor Deus Todo-Poderoso\n\
-Que era, que é e que há de vir\n\
-A Ele toda a glória";
+pub const SAMPLE_LYRICS: &str = "Santo, Santo, Santo
+Santo, Santo, Santo
+Santo é o Senhor
+Poderoso
+
+Digno de toda glória
+Digno de toda honra
+E de receber, hoje, o louvor
+
+Louve
+Louve e exalte ao Senhor
+Louve
+Seu nome para sempre";
 
 /// Fonte do sistema escolhida para a letra.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -162,7 +171,7 @@ pub fn split_slides(text: &str) -> Vec<String> {
 
 /// `~/.config/video-curator` (ou `$XDG_CONFIG_HOME`); no Windows,
 /// `%APPDATA%\video-curator`.
-fn config_dir() -> Option<PathBuf> {
+pub fn config_dir() -> Option<PathBuf> {
     let base = if cfg!(windows) {
         std::env::var_os("APPDATA").map(PathBuf::from)
     } else {
@@ -275,7 +284,7 @@ mod tests {
             split_slides(text),
             vec!["Linha 1\nLinha 2", "Linha 3", "Linha 4"]
         );
-        assert_eq!(split_slides(SAMPLE_LYRICS).len(), 1);
+        assert_eq!(split_slides(SAMPLE_LYRICS).len(), 3);
         assert!(split_slides("\n  \n").is_empty());
     }
 

@@ -327,6 +327,14 @@ impl Player {
         }
     }
 
+    /// Para o vídeo e fecha o arquivo (no Windows, um arquivo aberto não pode
+    /// ir para a lixeira).
+    pub fn stop(&mut self) {
+        let mut args = [c"stop".as_ptr(), std::ptr::null()];
+        // SAFETY: argumentos válidos durante a chamada (o mpv os copia).
+        unsafe { sys::mpv_command(self.handle(), args.as_mut_ptr()) };
+    }
+
     pub fn set_speed(&mut self, speed: f64) {
         if (self.speed - speed).abs() > f64::EPSILON && self.set_double(c"speed", speed) {
             self.speed = speed;

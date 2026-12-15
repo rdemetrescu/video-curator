@@ -1,60 +1,171 @@
-# video-curator
+# Curador de Vídeos - Louvor
 
-Curador de vídeos de fundo para o louvor: janela nativa (eframe/egui + OpenGL)
-com o vídeo tocando via libmpv, a letra de exemplo por cima e projeção em
-tela cheia nos monitores escolhidos. As marcações ficam em `curadoria.json`,
-dentro da pasta dos vídeos.
+Ferramenta para **escolher os vídeos de fundo** que vão para o Holyrics (ou outro
+software de projeção do culto).
+
+Quem baixa pacotes de fundos acaba com dezenas de vídeos parecidos e precisa
+decidir quais valem a pena. O curador mostra um vídeo de cada vez, já com um
+trecho de letra por cima (na fonte, no tamanho e no estilo que você usa). Assim
+dá para ver se o texto fica legível, e você marca cada vídeo com algumas teclas:
+favorito, excluir, "precisa escurecer", "deixar mais devagar"...
+
+> **Não é um substituto do Holyrics.** Ele não monta cultos, não tem
+> repertório nem controla a projeção no domingo. Serve só para fazer a triagem
+> dos vídeos antes de importá-los no Holyrics. A projeção em tela cheia existe
+> para ver como o vídeo fica no telão ou na TV de verdade.
+
+## O que ele faz
+
+- Toca os vídeos da pasta, um por vez (← →), com a letra de exemplo por cima.
+- Marca cada vídeo como **selecionado** ou **excluir**, e com as tags
+  **escurecer**, **devagar** e **contador**.
+- Simula a letra: fonte, tamanho, sombra ou borda, letra branca ou preta, e
+  texto em slides que passam sozinhos.
+- Projeta em tela cheia no monitor ou projetor escolhido (F11).
+- Agrupa os vídeos pela cor dominante (Azul, Roxo, Vermelho...) e filtra por
+  grupo.
+- Apaga de uma vez os vídeos marcados para excluir.
+
+As marcações ficam num arquivo `curadoria.json` **dentro da pasta dos vídeos**.
+Os vídeos em si nunca são alterados. Eles só são apagados quando você pede (Shift+X),
+e ainda assim vão para a lixeira do sistema.
+
+## Como abrir
+
+### Windows
+
+Deixe `video-curator.exe` e `libmpv-2.dll` juntos na mesma pasta e dê dois
+cliques no `video-curator.exe`.
+
+### Linux
+
+Rode `video-curator` (pelo menu, por um atalho ou pelo terminal). Funciona no
+Ubuntu (GNOME), no KDE e em outros ambientes.
+
+### Escolhendo a pasta dos vídeos
+
+Na primeira vez, o app abre a janela do sistema para você escolher a pasta onde
+estão os vídeos. Nas vezes seguintes, ele abre direto na última pasta usada.
+
+Para trocar de pasta com o app aberto, aperte **P**.
+
+Quem prefere o terminal também pode passar a pasta direto:
 
 ```
-video-curator [PASTA] [--purge [-y] | --analisar]
+video-curator "C:\Users\Fulano\Videos\Fundos"
+video-curator ~/Vídeos/fundos
 ```
+
+## Teclas
 
 | Tecla | Ação |
 |---|---|
 | ← → | Trocar vídeo |
-| ↑ ↓ | Estilo da letra: normal → sombra → borda (mantém a fonte) |
 | Espaço / X | Selecionar / marcar para excluir |
+| Shift+X | Apagar os vídeos marcados com X: mostra a lista e, se você confirmar, manda para a lixeira |
 | E / D / C | Tags `escurecer` / `devagar` / `contador` |
-| Shift+T | Editar o texto da letra. Blocos separados por linha em branco viram slides; o intervalo (padrão 5 s) é configurado na mesma janela |
-| t | Próximo slide |
+| ↑ ↓ | Estilo da letra: normal → sombra → borda |
+| F | Fonte da letra (↑ ↓ percorrem as fontes, ← → mudam o tamanho; cada fonte guarda o seu tamanho) |
+| B | Letra branca / preta |
+| Shift+T | Editar o texto da letra. Blocos separados por uma linha em branco viram slides; o intervalo (padrão 5 s) é configurado na mesma janela |
+| T | Próximo slide |
 | Ctrl+T | Liga/desliga a troca automática dos slides (começa ligada) |
-| F | Fonte da letra (↑ ↓ percorrem as fontes, ← → mudam o tamanho; cada fonte guarda o seu) e estilo |
-| B | Letra branca/preta |
 | H | Modo de exibição: tudo → só indicadores → só vídeo (vale também na projeção) |
-| G | Abre/fecha a janela de cores: ↑ ↓ escolhem o grupo (← → só andam dentro dele; os outros atalhos continuam valendo) |
+| G | Janela de cores: analisa as cores (na primeira vez) e filtra por grupo; ↑ ↓ escolhem o grupo (← → só andam dentro dele; os outros atalhos continuam valendo) |
 | Shift+G | Desliga o filtro de cor (volta a todas) |
-| M | Escolher monitores de projeção (padrão: os secundários) |
-| F11 | Projetar / parar projeção em todos os monitores |
-| Esc | Fecha a janela aberta (fonte, texto, monitores); sem janela, para a projeção; sem projeção, encerra o app |
+| P | Trocar a pasta dos vídeos |
+| M | Escolher os monitores da projeção (padrão: os secundários) |
+| F11 | Projetar / parar a projeção |
+| Esc | Fecha a janela aberta (fonte, texto, cores, monitores, apagar). Sem janela aberta, para a projeção. Sem projeção, fecha o app |
 
-O texto, a fonte, o tamanho e o estilo da letra ficam gravados em
-`~/.config/video-curator/estilo.json` (no Windows, `%APPDATA%\video-curator\estilo.json`).
+As janelas de fonte, texto, cores e monitores também aparecem na projeção em
+tela cheia.
 
-A lista de fontes mostra as instaladas no sistema (no Windows, as de `C:\Windows\Fonts`
-e as instaladas só para o usuário). Ficam de fora as que não têm as letras do português
-(á, ã, ç…) e as de símbolos; variantes que desenham as letras igual (ex.: as Nerd Fonts
-Mono/Propo) aparecem uma vez só.
+## Fluxo sugerido
+
+1. Abra a pasta com os vídeos baixados.
+2. Passe por eles com ← →. Aperte Espaço nos que você quer e X nos que não
+   servem. Use E, D e C para lembrar de ajustes que vai fazer no Holyrics.
+3. Se quiser, agrupe os vídeos por cor (G) e compare os parecidos.
+4. Aperte Shift+X para mandar para a lixeira os vídeos marcados com X.
+5. Importe no Holyrics os vídeos que você selecionou.
 
 ## Cores dos vídeos
 
-`video-curator PASTA --analisar` tira 8 quadros de cada vídeo (precisa do `ffmpeg` e do
-`ffprobe` no PATH), calcula o brilho, a paleta e a família de cor (Azul, Roxo, Vermelho,
-Laranja, Amarelo, Verde, Ciano, Rosa ou Sem cor) e grava em `analise.json`, na pasta dos
-vídeos. Rodando de novo, só analisa os vídeos novos ou alterados. A família vem só das
-partes coloridas: uma galáxia escura com estrelas azuladas fica em "Azul"; só os vídeos
-realmente sem cor (pretos, cinzas, brancos) ficam em "Sem cor". No app, o rodapé mostra
-a paleta do vídeo atual e a tecla G abre a janela para filtrar pelos grupos.
+Aperte **G** e clique em **Analisar as cores**. O app tira 8 quadros de cada
+vídeo e calcula o brilho, a paleta e a família de cor: Azul, Roxo, Vermelho,
+Laranja, Amarelo, Verde, Ciano, Rosa ou Sem cor. Leva alguns segundos por
+vídeo, e dá para continuar usando o app enquanto isso. O resultado fica em
+`analise.json`, na pasta dos vídeos. Quando aparecerem vídeos novos na pasta,
+a mesma janela oferece analisar só eles.
 
-## Build no Linux (Ubuntu)
+A família de cor vem só das partes coloridas do vídeo. Uma galáxia escura com
+estrelas azuladas fica em "Azul". Em "Sem cor" ficam só os vídeos realmente sem
+cor (pretos, cinzas ou brancos). No app, o rodapé mostra a paleta do vídeo
+atual.
+
+A análise precisa do **ffmpeg**:
+
+- **Windows:** baixe o ffmpeg (por exemplo, o "release essentials" de
+  gyan.dev) e copie o `ffmpeg.exe` e o `ffprobe.exe` da pasta `bin` para a
+  mesma pasta do `video-curator.exe`. Se o ffmpeg já estiver instalado
+  (`winget install ffmpeg`), também funciona.
+- **Ubuntu:** `sudo apt install ffmpeg`.
+
+## Apagar os excluídos
+
+**Shift+X** abre uma janela com a lista dos vídeos marcados com X e o espaço que
+eles ocupam. Se você confirmar, eles vão para a **lixeira** do sistema, de onde
+ainda dá para recuperar. A mesma limpeza tira do `curadoria.json` as marcações
+de vídeos que não existem mais.
+
+## Linha de comando (opcional)
+
+Tudo também funciona pelo terminal, o que é útil para automatizar:
+
+```
+video-curator [PASTA] --analisar     analisa as cores dos vídeos
+video-curator [PASTA] --purge [-y]   apaga os vídeos marcados com X
+video-curator --help                 mostra a ajuda
+```
+
+Sem PASTA, as opções usam a última pasta aberta. Atenção: o `--purge` apaga **de
+vez**, sem passar pela lixeira. Ele mostra a lista e pede confirmação antes; com
+`-y`, não pergunta.
+
+## Onde ficam as coisas
+
+| Arquivo | Onde | O que guarda |
+|---|---|---|
+| `curadoria.json` | na pasta dos vídeos | marcações (selecionado, excluir, tags) |
+| `analise.json` | na pasta dos vídeos | cores de cada vídeo |
+| `estilo.json` | `~/.config/video-curator/` (Windows: `%APPDATA%\video-curator\`) | texto, fonte, tamanho e estilo da letra |
+| `pasta.txt` | mesma pasta do `estilo.json` | última pasta de vídeos aberta |
+
+A lista de fontes mostra as fontes instaladas no sistema. No Windows, isso
+inclui as de `C:\Windows\Fonts` e as instaladas só para o seu usuário. Ficam de
+fora as fontes sem as letras do português (á, ã, ç...) e as de símbolos.
+Variantes que desenham as letras do mesmo jeito (por exemplo, as Nerd Fonts
+Mono/Propo) aparecem uma vez só.
+
+---
+
+## Para desenvolvedores
+
+O app é nativo, feito em Rust com eframe/egui sobre OpenGL. Os vídeos tocam pelo
+libmpv.
+
+### Build no Linux
 
 ```bash
 sudo apt install libmpv-dev
 cargo build --release
 ```
 
-No Linux o app usa X11. Em sessões Wayland ele roda via XWayland.
+No Linux, o app usa X11. Em sessões Wayland, ele roda via XWayland. A janela de
+escolher pasta usa o xdg-desktop-portal, que já vem no GNOME e no KDE.
 
-## Cross-compiling para Windows
+### Gerar o .exe para Windows (a partir do Linux)
 
 ```bash
 rustup target add x86_64-pc-windows-gnu
@@ -62,13 +173,18 @@ sudo apt install mingw-w64
 ```
 
 Baixe um pacote **mpv-dev x86_64** (por exemplo, os builds de
-shinchiro/mpv-winbuild-cmake) e extraia numa pasta. Ela precisa conter
-`libmpv.dll.a` e `libmpv-2.dll`. Depois:
+shinchiro/mpv-winbuild-cmake) e extraia numa pasta. Ela precisa conter os
+arquivos `libmpv.dll.a` e `libmpv-2.dll`. Depois:
 
 ```bash
 MPV_LIB_DIR=/caminho/mpv-dev cargo build --release --target x86_64-pc-windows-gnu
 ```
 
-Para distribuir, copie juntos:
+Para distribuir, entregue estes arquivos juntos, na mesma pasta:
+
 - `target/x86_64-pc-windows-gnu/release/video-curator.exe`
 - `libmpv-2.dll`
+- opcional, para a análise de cores: `ffmpeg.exe` e `ffprobe.exe`
+
+No Windows, o `.exe` abre sem a janela preta do console. Quando é chamado pelo
+terminal com opções, ele escreve a saída nesse terminal.

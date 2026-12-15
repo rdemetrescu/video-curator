@@ -166,7 +166,7 @@ pub fn save_curation(video_dir: &Path, c: &Curation) -> io::Result<()> {
     fs::rename(&tmp, &path)
 }
 
-fn human_size(bytes: u64) -> String {
+pub fn human_size(bytes: u64) -> String {
     let mb = bytes as f64 / (1024.0 * 1024.0);
     if mb >= 1024.0 {
         format!("{:.1} GB", mb / 1024.0)
@@ -177,16 +177,33 @@ fn human_size(bytes: u64) -> String {
 
 /// `--purge`: apaga do disco os vídeos marcados com "excluir" e remove do JSON as
 /// entradas cujo arquivo não existe mais. Retorna o código de saída do processo.
-pub fn run_purge(video_dir: &Path, mut c: Curation, yes: bool) -> i32 {
+/// O que o purge faria: vídeos marcados para excluir que existem no disco
+/// (com o tamanho) e entradas do JSON cujo arquivo não existe mais.
+#[derive(Debug, Default, PartialEq)]
+pub struct PurgePlan {
+    pub to_delete: Vec<(String, u64)>,
+    pub orphans: Vec<String>,
+}
+
+impl PurgePlan {
+    pub fn is_empty(&self) -> bool {
+        self.to_delete.is_empty() && self.orphans.is_empty()
+    }
+
+    pub fn total_bytes(&self) -> u64 {
+        self.to_delete.iter().map(|(_, s)| s).sum()
+    }
+}
+
+pub fn plan_purge(video_dir: &Path, c: &Curation) -> PurgePlan {
     // Entradas cujo arquivo já não existe (apagado à mão, renomeado, etc.)
-    let orphans: Vec<String> = c
+    let orphans = c
         .videos
         .keys()
         .filter(|n| !video_dir.join(n).is_file())
         .cloned()
         .collect();
-
-    let to_delete: Vec<(String, u64)> = c
+    let to_delete = c
         .videos
         .iter()
         .filter(|(n, m)| m.status == Some(Status::Excluir) && video_dir.join(n).is_file())
@@ -197,30 +214,59 @@ pub fn run_purge(video_dir: &Path, mut c: Curation, yes: bool) -> i32 {
             (n.clone(), size)
         })
         .collect();
+    PurgePlan { to_delete, orphans }
+}
 
-    if orphans.is_empty() && to_delete.is_empty() {
+/// Executa o plano: `remove` apaga cada vídeo (de vez ou para a lixeira),
+/// tira do JSON as entradas dos apagados e as órfãs, e grava. Devolve as
+/// falhas (vídeo, erro); `Err` se não conseguiu gravar o JSON.
+pub fn execute_purge(
+    video_dir: &Path,
+    c: &mut Curation,
+    plan: &PurgePlan,
+    remove: impl Fn(&Path) -> Result<(), String>,
+) -> Result<Vec<(String, String)>, String> {
+    for n in &plan.orphans {
+        c.videos.remove(n);
+    }
+    let mut failures = Vec::new();
+    for (n, _) in &plan.to_delete {
+        match remove(&video_dir.join(n)) {
+            Ok(()) => {
+                c.videos.remove(n);
+            }
+            Err(e) => failures.push((n.clone(), e)),
+        }
+    }
+    save_curation(video_dir, c).map_err(|e| format!("Falha ao salvar {}: {}", CURATION_FILE, e))?;
+    Ok(failures)
+}
+
+/// `--purge` no terminal: mostra o plano, confirma e apaga de vez.
+pub fn run_purge(video_dir: &Path, mut c: Curation, yes: bool) -> i32 {
+    let plan = plan_purge(video_dir, &c);
+    if plan.is_empty() {
         println!("✅ Nada a fazer: nenhum vídeo marcado para excluir e nenhuma entrada órfã.");
         return 0;
     }
 
-    if !orphans.is_empty() {
+    if !plan.orphans.is_empty() {
         println!(
             "🧹 {} entrada(s) no {} sem arquivo correspondente (serão removidas do JSON):",
-            orphans.len(),
+            plan.orphans.len(),
             CURATION_FILE
         );
-        for n in &orphans {
+        for n in &plan.orphans {
             println!("   - {}", n);
         }
     }
-    if !to_delete.is_empty() {
-        let total: u64 = to_delete.iter().map(|(_, s)| s).sum();
+    if !plan.to_delete.is_empty() {
         println!(
             "🗑️  {} vídeo(s) marcados para excluir ({}) serão APAGADOS do disco:",
-            to_delete.len(),
-            human_size(total)
+            plan.to_delete.len(),
+            human_size(plan.total_bytes())
         );
-        for (n, s) in &to_delete {
+        for (n, s) in &plan.to_delete {
             println!("   - {}  ({})", n, human_size(*s));
         }
     }
@@ -239,46 +285,89 @@ pub fn run_purge(video_dir: &Path, mut c: Curation, yes: bool) -> i32 {
         }
     }
 
-    for n in &orphans {
-        c.videos.remove(n);
-    }
-    let mut failed = 0;
-    for (n, _) in &to_delete {
-        match fs::remove_file(video_dir.join(n)) {
-            Ok(()) => {
-                c.videos.remove(n);
-            }
-            Err(e) => {
-                failed += 1;
-                eprintln!("⚠️  Falha ao apagar {}: {}", n, e);
-            }
+    let failures = match execute_purge(video_dir, &mut c, &plan, |p| {
+        fs::remove_file(p).map_err(|e| e.to_string())
+    }) {
+        Ok(f) => f,
+        Err(e) => {
+            eprintln!("⚠️  {}", e);
+            return 1;
         }
-    }
-
-    if let Err(e) = save_curation(video_dir, &c) {
-        eprintln!("⚠️  Falha ao salvar {}: {}", CURATION_FILE, e);
-        return 1;
+    };
+    for (n, e) in &failures {
+        eprintln!("⚠️  Falha ao apagar {}: {}", n, e);
     }
     println!(
         "✅ Pronto: {} vídeo(s) apagado(s), {} entrada(s) órfã(s) removida(s){}.",
-        to_delete.len() - failed,
-        orphans.len(),
-        if failed > 0 {
-            format!(", {} falha(s)", failed)
-        } else {
+        plan.to_delete.len() - failures.len(),
+        plan.orphans.len(),
+        if failures.is_empty() {
             String::new()
+        } else {
+            format!(", {} falha(s)", failures.len())
         }
     );
-    if failed > 0 {
-        1
-    } else {
+    if failures.is_empty() {
         0
+    } else {
+        1
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn purge_tira_os_excluidos_e_as_orfas() {
+        let dir = std::env::temp_dir().join(format!("vc-purge-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        for f in ["fica.mp4", "sai.mp4", "trava.mp4"] {
+            fs::write(dir.join(f), b"123").unwrap();
+        }
+        let mut c = Curation::default();
+        let excluir = Mark {
+            status: Some(Status::Excluir),
+            tags: vec![],
+        };
+        c.set_mark("sai.mp4", excluir.clone()).unwrap();
+        c.set_mark("trava.mp4", excluir.clone()).unwrap();
+        c.set_mark("sumiu.mp4", excluir).unwrap();
+        c.set_mark(
+            "fica.mp4",
+            Mark {
+                status: Some(Status::Selecionado),
+                tags: vec![],
+            },
+        )
+        .unwrap();
+
+        let plan = plan_purge(&dir, &c);
+        let mut names: Vec<_> = plan.to_delete.iter().map(|(n, _)| n.as_str()).collect();
+        names.sort();
+        assert_eq!(names, ["sai.mp4", "trava.mp4"]);
+        assert_eq!(plan.orphans, ["sumiu.mp4"]);
+        assert_eq!(plan.total_bytes(), 6);
+
+        // "trava.mp4" falha ao apagar: continua no disco e marcado
+        let failures = execute_purge(&dir, &mut c, &plan, |p| {
+            if p.ends_with("trava.mp4") {
+                Err("em uso".into())
+            } else {
+                fs::remove_file(p).map_err(|e| e.to_string())
+            }
+        })
+        .unwrap();
+        assert_eq!(failures, [("trava.mp4".to_string(), "em uso".to_string())]);
+        assert!(!dir.join("sai.mp4").exists());
+        assert!(dir.join("trava.mp4").exists());
+        let saved = load_curation(&dir).unwrap();
+        assert_eq!(saved.mark("trava.mp4").status, Some(Status::Excluir));
+        assert_eq!(saved.mark("fica.mp4").status, Some(Status::Selecionado));
+        assert!(!saved.videos.contains_key("sai.mp4"));
+        assert!(!saved.videos.contains_key("sumiu.mp4"));
+        fs::remove_dir_all(dir).ok();
+    }
 
     #[test]
     fn set_mark_normaliza_tags_e_remove_vazias() {

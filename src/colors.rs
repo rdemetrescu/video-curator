@@ -8,10 +8,10 @@
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 pub const ANALYSIS_FILE: &str = "analise.json";
 /// Quadros por vídeo, espalhados pela duração.
@@ -228,8 +228,37 @@ fn palette(pixels: &[[u8; 3]], labs: &[[f32; 3]]) -> Vec<Swatch> {
 
 // ------------------------------------------------------------ ffmpeg
 
+/// `ffmpeg`/`ffprobe`: o que estiver ao lado do executável do app (assim dá
+/// para distribuir junto no Windows); senão, o do PATH. No Windows, sem abrir
+/// uma janela de console a cada chamada.
+fn tool(name: &str) -> Command {
+    let beside = std::env::current_exe().ok().and_then(|exe| {
+        let p = exe
+            .parent()?
+            .join(name)
+            .with_extension(std::env::consts::EXE_EXTENSION);
+        p.is_file().then_some(p)
+    });
+    #[allow(unused_mut)]
+    let mut cmd = Command::new(beside.unwrap_or_else(|| PathBuf::from(name)));
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    cmd
+}
+
+/// O ffmpeg e o ffprobe podem ser executados.
+pub fn ffmpeg_available() -> bool {
+    ["ffmpeg", "ffprobe"]
+        .iter()
+        .all(|t| tool(t).arg("-version").output().is_ok())
+}
+
 fn duration_secs(path: &Path) -> Result<f64, String> {
-    let out = Command::new("ffprobe")
+    let out = tool("ffprobe")
         .args([
             "-v",
             "error",
@@ -249,7 +278,7 @@ fn duration_secs(path: &Path) -> Result<f64, String> {
 
 /// Um quadro reduzido (FRAME_W×FRAME_H, RGB) no instante `secs`.
 fn frame_at(path: &Path, secs: f64) -> Result<Vec<[u8; 3]>, String> {
-    let out = Command::new("ffmpeg")
+    let out = tool("ffmpeg")
         .args(["-v", "error", "-ss", &format!("{:.3}", secs), "-i"])
         .arg(path)
         .args([
@@ -284,12 +313,37 @@ fn analyze_video(path: &Path, bytes: u64) -> Result<VideoColors, String> {
     Ok(analyze_pixels(&pixels, bytes))
 }
 
-/// `--analisar`: analisa os vídeos novos ou alterados (em paralelo), tira os
-/// que não existem mais e grava `analise.json`. Devolve o código de saída.
-pub fn run_analysis(video_dir: &Path, videos: &[String]) -> i32 {
-    if Command::new("ffmpeg").arg("-version").output().is_err() {
-        eprintln!("❌ Preciso do ffmpeg (e ffprobe) instalado e no PATH para analisar as cores.");
-        return 1;
+/// Andamento da análise.
+pub enum Progress<'a> {
+    /// `todo` vídeos a analisar; `skipped` já estavam analisados.
+    Start { todo: usize, skipped: usize },
+    /// Um vídeo terminou (`done` de `todo`).
+    Video {
+        done: usize,
+        todo: usize,
+        name: &'a str,
+        result: &'a Result<VideoColors, String>,
+    },
+}
+
+/// Analisa os vídeos novos ou alterados (em paralelo), tira os que não
+/// existem mais e grava `analise.json`. Devolve a análise e quantos falharam.
+pub fn analyze_folder(
+    video_dir: &Path,
+    videos: &[String],
+    on_progress: &(dyn Fn(Progress) + Sync),
+) -> Result<(Analysis, usize), String> {
+    if !ffmpeg_available() {
+        let hint = if cfg!(windows) {
+            "Coloque o ffmpeg.exe e o ffprobe.exe na mesma pasta do video-curator.exe \
+             (ou instale o ffmpeg)."
+        } else {
+            "Instale o ffmpeg (no Ubuntu: sudo apt install ffmpeg)."
+        };
+        return Err(format!(
+            "Preciso do ffmpeg para analisar as cores. {}",
+            hint
+        ));
     }
     let mut analysis = Analysis::load(video_dir).unwrap_or_default();
     analysis.videos.retain(|name, _| videos.contains(name));
@@ -304,11 +358,10 @@ pub fn run_analysis(video_dir: &Path, videos: &[String]) -> i32 {
         .map(|n| (n.clone(), size(n)))
         .filter(|(n, bytes)| analysis.videos.get(n).map(|v| v.bytes) != Some(*bytes))
         .collect();
-    println!(
-        "🎨 Analisando cores: {} vídeo(s) novo(s) ou alterado(s), {} já analisado(s)",
-        todo.len(),
-        videos.len() - todo.len()
-    );
+    on_progress(Progress::Start {
+        todo: todo.len(),
+        skipped: videos.len() - todo.len(),
+    });
 
     let next = AtomicUsize::new(0);
     let done = AtomicUsize::new(0);
@@ -326,10 +379,12 @@ pub fn run_analysis(video_dir: &Path, videos: &[String]) -> i32 {
                 };
                 let result = analyze_video(&video_dir.join(name), *bytes);
                 let n = done.fetch_add(1, Ordering::Relaxed) + 1;
-                match &result {
-                    Ok(v) => println!("  [{}/{}] {} → {}", n, todo.len(), name, v.familia),
-                    Err(e) => eprintln!("  [{}/{}] ⚠️  {}: {}", n, todo.len(), name, e),
-                }
+                on_progress(Progress::Video {
+                    done: n,
+                    todo: todo.len(),
+                    name,
+                    result: &result,
+                });
                 results.lock().unwrap().push((name.clone(), result));
             });
         }
@@ -344,19 +399,49 @@ pub fn run_analysis(video_dir: &Path, videos: &[String]) -> i32 {
             Err(_) => failed += 1,
         }
     }
-    if let Err(e) = analysis.save(video_dir) {
-        eprintln!("❌ Não consegui gravar {}: {}", ANALYSIS_FILE, e);
-        return 1;
-    }
+    analysis
+        .save(video_dir)
+        .map_err(|e| format!("Não consegui gravar {}: {}", ANALYSIS_FILE, e))?;
+    Ok((analysis, failed))
+}
 
+/// Grupos de cor da análise, do maior para o menor.
+pub fn group_counts(analysis: &Analysis) -> Vec<(&str, usize)> {
     let mut groups: BTreeMap<&str, usize> = BTreeMap::new();
     for v in analysis.videos.values() {
         *groups.entry(v.familia.as_str()).or_default() += 1;
     }
     let mut groups: Vec<_> = groups.into_iter().collect();
     groups.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
+    groups
+}
+
+/// `--analisar` no terminal. Devolve o código de saída.
+pub fn run_analysis(video_dir: &Path, videos: &[String]) -> i32 {
+    let print = |p: Progress| match p {
+        Progress::Start { todo, skipped } => println!(
+            "🎨 Analisando cores: {} vídeo(s) novo(s) ou alterado(s), {} já analisado(s)",
+            todo, skipped
+        ),
+        Progress::Video {
+            done,
+            todo,
+            name,
+            result,
+        } => match result {
+            Ok(v) => println!("  [{}/{}] {} → {}", done, todo, name, v.familia),
+            Err(e) => eprintln!("  [{}/{}] ⚠️  {}: {}", done, todo, name, e),
+        },
+    };
+    let (analysis, failed) = match analyze_folder(video_dir, videos, &print) {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("❌ {}", e);
+            return 1;
+        }
+    };
     println!("\n📊 Grupos de cor:");
-    for (family, count) in groups {
+    for (family, count) in group_counts(&analysis) {
         println!("  {:<10} {}", family, count);
     }
     println!("\n📝 Gravado em {:?}", video_dir.join(ANALYSIS_FILE));
@@ -365,6 +450,55 @@ pub fn run_analysis(video_dir: &Path, videos: &[String]) -> i32 {
         return 1;
     }
     0
+}
+
+/// Análise rodando em segundo plano (pela janela de cores).
+pub struct AnalysisJob {
+    pub dir: PathBuf,
+    shared: Arc<Mutex<JobState>>,
+}
+
+#[derive(Default)]
+struct JobState {
+    done: usize,
+    todo: usize,
+    result: Option<Result<(Analysis, usize), String>>,
+}
+
+impl AnalysisJob {
+    /// Começa a analisar `dir`; `wake` é chamado a cada vídeo (para a tela
+    /// redesenhar).
+    pub fn start(dir: PathBuf, wake: impl Fn() + Send + Sync + 'static) -> Self {
+        let shared = Arc::new(Mutex::new(JobState::default()));
+        let (thread_dir, thread_shared) = (dir.clone(), shared.clone());
+        std::thread::spawn(move || {
+            let videos = crate::curation::list_video_names(&thread_dir);
+            let progress = |p: Progress| {
+                let mut st = thread_shared.lock().unwrap();
+                match p {
+                    Progress::Start { todo, .. } => st.todo = todo,
+                    Progress::Video { done, .. } => st.done = done,
+                }
+                drop(st);
+                wake();
+            };
+            let result = analyze_folder(&thread_dir, &videos, &progress);
+            thread_shared.lock().unwrap().result = Some(result);
+            wake();
+        });
+        AnalysisJob { dir, shared }
+    }
+
+    /// (feitos, total) até agora.
+    pub fn progress(&self) -> (usize, usize) {
+        let st = self.shared.lock().unwrap();
+        (st.done, st.todo)
+    }
+
+    /// O resultado, quando terminar.
+    pub fn take_result(&self) -> Option<Result<(Analysis, usize), String>> {
+        self.shared.lock().unwrap().result.take()
+    }
 }
 
 #[cfg(test)]

@@ -15,7 +15,8 @@ use crate::state::{Action, AppState, DisplayMode};
 use crate::style::FontChoice;
 use crate::view::{self, Scene};
 use eframe::egui;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::path::PathBuf;
+use std::sync::{mpsc, Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 /// Intervalo de redesenho da janela principal enquanto projeta.
@@ -65,6 +66,13 @@ struct Core {
     font_error: Option<String>,
     /// Aviso rápido na janela principal e quando apareceu.
     toast: Option<(String, Instant)>,
+    /// Análise de cores rodando (pela janela de cores) e o último erro dela.
+    analysis_job: Option<crate::colors::AnalysisJob>,
+    analysis_error: Option<String>,
+    /// Janela de apagar os excluídos (Shift+X).
+    show_purge_panel: bool,
+    /// Janela de escolher pasta aberta (P): a resposta chega por aqui.
+    folder_pick: Option<mpsc::Receiver<Option<PathBuf>>>,
 }
 
 /// O `Core` guarda recursos OpenGL e do mpv que não são `Send`. As closures das
@@ -152,7 +160,7 @@ impl Core {
                 Action::NextColorGroup | Action::PrevColorGroup | Action::ClearColorFilter
             ) {
                 let msg = if !self.state.has_analysis() {
-                    "Cores não analisadas: rode com --analisar".to_string()
+                    "Cores não analisadas: use o botão da janela de cores (G)".to_string()
                 } else {
                     let (_, total) = self.state.position();
                     match self.state.color_filter() {
@@ -181,6 +189,7 @@ impl Core {
             // depois para a projeção e, por último, encerra o app
             Action::Escape if self.show_font_panel => self.show_font_panel = false,
             Action::Escape if self.show_color_panel => self.show_color_panel = false,
+            Action::Escape if self.show_purge_panel => self.show_purge_panel = false,
             Action::Escape if self.show_text_panel => self.show_text_panel = false,
             Action::Escape if self.show_monitor_panel => self.show_monitor_panel = false,
             Action::Escape if self.projecting => self.projecting = false,
@@ -211,6 +220,19 @@ impl Core {
             Action::ToggleTextPanel => {
                 self.show_text_panel = !self.show_text_panel;
                 self.focus_text = self.show_text_panel;
+            }
+            Action::TogglePurgePanel => self.show_purge_panel = !self.show_purge_panel,
+            Action::ChangeFolder if self.folder_pick.is_none() => {
+                // A janela do sistema bloqueia até ser fechada: roda em outra
+                // thread para o vídeo continuar
+                let (tx, rx) = mpsc::channel();
+                let start = self.state.video_dir().to_path_buf();
+                let ctx = ctx.clone();
+                std::thread::spawn(move || {
+                    let _ = tx.send(crate::folder::pick(Some(&start)));
+                    ctx.request_repaint_of(egui::ViewportId::ROOT);
+                });
+                self.folder_pick = Some(rx);
             }
             // As janelas de fonte e de cores usam ↑ ↓: só uma fica aberta
             Action::ToggleColorPanel => {
@@ -262,6 +284,101 @@ impl Core {
             || self.show_color_panel
             || self.show_text_panel
             || self.show_monitor_panel
+            || self.show_purge_panel
+    }
+
+    fn start_analysis(&mut self, ctx: &egui::Context) {
+        if self.analysis_job.is_some() {
+            return;
+        }
+        self.analysis_error = None;
+        let ctx = ctx.clone();
+        self.analysis_job = Some(crate::colors::AnalysisJob::start(
+            self.state.video_dir().to_path_buf(),
+            move || ctx.request_repaint_of(egui::ViewportId::ROOT),
+        ));
+    }
+
+    /// Recebe o resultado da análise de cores, quando terminar.
+    fn poll_analysis(&mut self, ctx: &egui::Context) {
+        let Some(job) = &self.analysis_job else {
+            return;
+        };
+        let Some(result) = job.take_result() else {
+            return;
+        };
+        let same_folder = job.dir == self.state.video_dir();
+        self.analysis_job = None;
+        match result {
+            // Se a pasta foi trocada no meio, a análise já está gravada na
+            // pasta antiga e é carregada quando ela for aberta de novo
+            Ok(_) if !same_folder => {}
+            Ok((analysis, failed)) => {
+                let groups = crate::colors::group_counts(&analysis).len();
+                self.state.set_analysis(analysis);
+                let msg = if failed > 0 {
+                    format!(
+                        "Cores analisadas: {} grupos ({} vídeo(s) com erro)",
+                        groups, failed
+                    )
+                } else {
+                    format!("Cores analisadas: {} grupos", groups)
+                };
+                self.toast(ctx, msg);
+            }
+            Err(e) => self.analysis_error = Some(e),
+        }
+        self.repaint_all(ctx);
+    }
+
+    /// Manda para a lixeira os vídeos marcados para excluir e recarrega a
+    /// pasta, ficando no vídeo atual se ele continuar existindo.
+    fn purge(&mut self, ctx: &egui::Context, plan: &crate::curation::PurgePlan) {
+        let dir = self.state.video_dir().to_path_buf();
+        let current = self.state.current_name().map(str::to_string);
+        let filter = self.state.color_filter().map(str::to_string);
+        // O mpv segura o arquivo aberto (no Windows, aberto não vai para a
+        // lixeira)
+        if let Some(player) = self.player.as_mut() {
+            player.stop();
+        }
+        let mut curation = self.state.curation().clone();
+        let result = crate::curation::execute_purge(&dir, &mut curation, plan, |path| {
+            // O mpv fecha o arquivo logo depois do stop: tenta mais algumas vezes
+            let mut last = String::new();
+            for _ in 0..10 {
+                match trash::delete(path) {
+                    Ok(()) => return Ok(()),
+                    Err(e) => last = e.to_string(),
+                }
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            Err(last)
+        });
+        self.open_folder(ctx, dir);
+        if filter
+            .as_ref()
+            .is_some_and(|f| self.state.color_groups().iter().any(|(g, _)| g == f))
+        {
+            self.state.set_color_filter(filter);
+        }
+        if let Some(name) = current {
+            self.state.select_name(&name);
+        }
+        let msg = match result {
+            Ok(failures) if failures.is_empty() => {
+                format!("{} vídeo(s) foram para a lixeira", plan.to_delete.len())
+            }
+            Ok(failures) => format!(
+                "{} vídeo(s) foram para a lixeira; {} falharam (ex.: {}: {})",
+                plan.to_delete.len() - failures.len(),
+                failures.len(),
+                failures[0].0,
+                failures[0].1
+            ),
+            Err(e) => e,
+        };
+        self.toast(ctx, msg);
     }
 
     fn repaint_all(&self, ctx: &egui::Context) {
@@ -322,14 +439,69 @@ impl Core {
             }
         }
         if self.show_color_panel {
-            if let Some(filter) =
-                view::draw_color_panel(ctx, &mut self.show_color_panel, &self.state)
-            {
-                self.state.set_color_filter(filter);
-                self.repaint_all(ctx);
+            let analyzing = self.analysis_job.as_ref().map(|j| j.progress());
+            let event = view::draw_color_panel(
+                ctx,
+                &mut self.show_color_panel,
+                &self.state,
+                analyzing,
+                self.analysis_error.as_deref(),
+            );
+            match event {
+                Some(view::ColorPanelEvent::Pick(filter)) => {
+                    self.state.set_color_filter(filter);
+                    self.repaint_all(ctx);
+                }
+                Some(view::ColorPanelEvent::Analyze) => self.start_analysis(ctx),
+                None => {}
+            }
+        }
+        if self.show_purge_panel {
+            let plan = crate::curation::plan_purge(self.state.video_dir(), self.state.curation());
+            if view::draw_purge_panel(ctx, &mut self.show_purge_panel, &plan) {
+                self.show_purge_panel = false;
+                self.purge(ctx, &plan);
             }
         }
         clicked
+    }
+
+    /// Recebe a pasta escolhida na janela do sistema, se já houver resposta.
+    fn poll_folder_pick(&mut self, ctx: &egui::Context) {
+        let Some(rx) = &self.folder_pick else {
+            return;
+        };
+        match rx.try_recv() {
+            Ok(Some(dir)) => {
+                self.folder_pick = None;
+                self.open_folder(ctx, dir);
+            }
+            Ok(None) | Err(mpsc::TryRecvError::Disconnected) => self.folder_pick = None,
+            Err(mpsc::TryRecvError::Empty) => {}
+        }
+    }
+
+    /// Troca a pasta dos vídeos, mantendo a letra e o modo de exibição.
+    fn open_folder(&mut self, ctx: &egui::Context, dir: PathBuf) {
+        let curation = match crate::curation::load_curation(&dir) {
+            Ok(c) => c,
+            Err(e) => {
+                self.toast(ctx, e);
+                return;
+            }
+        };
+        let analysis = crate::colors::Analysis::load(&dir);
+        let mut state = AppState::new(dir.clone(), curation)
+            .with_style(self.state.style().clone())
+            .with_analysis(analysis);
+        state.display_mode = self.state.display_mode;
+        state.lyrics_white = self.state.lyrics_white;
+        self.state = state;
+        self.loaded = None;
+        crate::folder::remember(&dir);
+        let name = dir.file_name().unwrap_or(dir.as_os_str()).to_string_lossy();
+        let (_, total) = self.state.position();
+        self.toast(ctx, format!("Pasta: {} ({} vídeos)", name, total));
     }
 
     /// Carrega no egui a fonte da letra quando ela muda.
@@ -405,6 +577,8 @@ impl Core {
         for a in actions {
             self.handle(ctx, a);
         }
+        self.poll_folder_pick(ctx);
+        self.poll_analysis(ctx);
         self.sync_fonts(ctx);
         self.sync_player();
 
@@ -508,6 +682,10 @@ impl CuratorApp {
             applied_font,
             font_error,
             toast: None,
+            folder_pick: None,
+            analysis_job: None,
+            analysis_error: None,
+            show_purge_panel: false,
         };
         CuratorApp {
             core: Arc::new(CoreCell(Mutex::new(core))),

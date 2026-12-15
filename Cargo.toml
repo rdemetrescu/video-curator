@@ -16,9 +16,14 @@ libmpv2 = "7"
 libmpv2-sys = "4"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# Janela nativa para escolher a pasta dos vídeos (no Linux via xdg-desktop-portal:
+# GNOME, KDE...)
+rfd = "0.18"
+# Apagar pela interface manda os vídeos para a lixeira (Windows e Linux)
+trash = "5.4.2"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Graphics_Gdi"] }
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_Console"] }
 
 [target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
 x11rb = { version = "0.13", features = ["randr"] }

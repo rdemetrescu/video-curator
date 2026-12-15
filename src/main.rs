@@ -1,6 +1,11 @@
+// No Windows o app abre sem a janela preta do console (é usado com dois
+// cliques); quem roda pelo terminal com opções reaproveita o console de lá.
+#![cfg_attr(windows, windows_subsystem = "windows")]
+
 mod app;
 mod colors;
 mod curation;
+mod folder;
 mod fonts;
 mod monitors;
 mod player;
@@ -14,7 +19,8 @@ fn print_help() {
     println!(
         "Uso: video-curator [PASTA] [opções]
 
-Sem opções, abre o curador numa janela nativa.
+Sem opções, abre o curador numa janela nativa. Sem PASTA, usa a última pasta
+aberta ou pergunta qual é (P troca a pasta com o app aberto).
 
 Teclas:
   ← →     Trocar vídeo           Espaço  Selecionar      X  Marcar para excluir
@@ -22,13 +28,15 @@ Teclas:
   ↑ ↓     Estilo da letra        F       Fonte da letra  B  Letra branca/preta
   Shift+T Editar o texto (slides)  t  Próximo slide  Ctrl+T  Liga/desliga o temporizador
   H       Modo de exibição       M       Monitores       F11  Projetar/parar
-  G       Janela de cores: ↑ ↓ filtram por grupo (depois de --analisar)
+  P       Trocar a pasta dos vídeos
+  G       Janela de cores: analisa as cores e filtra por grupo (↑ ↓)
   Shift+G Desliga o filtro de cor
-  Esc  Fecha a janela aberta (fonte/texto/monitores); senão para a projeção; senão sai do app
+  Shift+X Apagar os excluídos (vão para a lixeira)
+  Esc  Fecha a janela aberta (fonte/texto/cores/monitores/apagar); senão para a projeção; senão sai do app
   Na janela de fonte (F): ↑ ↓ percorrem as fontes, ← → tamanho da letra
 
 Opções:
-  --purge     Apaga do disco os vídeos marcados com \"excluir\" e remove do
+  --purge     Apaga DE VEZ os vídeos marcados com \"excluir\" e remove do
               {f} as entradas de vídeos que não existem mais
   -y, --yes   Não pede confirmação (usar com --purge)
   --analisar  Analisa as cores dos vídeos (precisa do ffmpeg) e grava em
@@ -39,7 +47,21 @@ Opções:
     );
 }
 
+/// No Windows, liga a saída de texto ao console de quem chamou (cmd ou
+/// PowerShell), para --help, --purge e --analisar mostrarem o progresso.
+#[cfg(windows)]
+fn attach_console() {
+    use windows_sys::Win32::System::Console::{AttachConsole, ATTACH_PARENT_PROCESS};
+    unsafe {
+        AttachConsole(ATTACH_PARENT_PROCESS);
+    }
+}
+
 fn main() {
+    #[cfg(windows)]
+    if env::args().len() > 1 {
+        attach_console();
+    }
     let mut dir_arg: Option<String> = None;
     let mut purge = false;
     let mut analyze = false;
@@ -67,11 +89,23 @@ fn main() {
         }
     }
 
-    let dir_arg = dir_arg.unwrap_or_else(|| ".".to_string());
-    let video_dir = match PathBuf::from(&dir_arg).canonicalize() {
-        Ok(d) => d,
-        Err(e) => {
-            eprintln!("Pasta de vídeos inválida ({}): {}", dir_arg, e);
+    // Pasta: a do argumento; senão a última usada; senão pergunta
+    let chosen = match &dir_arg {
+        Some(d) => PathBuf::from(d),
+        None => match folder::remembered().or_else(|| folder::pick(None)) {
+            Some(d) => d,
+            None => {
+                eprintln!("Nenhuma pasta de vídeos escolhida.");
+                return;
+            }
+        },
+    };
+    // absolute (e não canonicalize): no Windows, canonicalize devolve
+    // caminhos \\?\C:\... que atrapalham a exibição e o mpv
+    let video_dir = match std::path::absolute(&chosen) {
+        Ok(d) if d.is_dir() => d,
+        _ => {
+            eprintln!("Pasta de vídeos inválida: {}", chosen.display());
             process::exit(2);
         }
     };
@@ -92,6 +126,7 @@ fn main() {
         process::exit(colors::run_analysis(&video_dir, &videos));
     }
 
+    folder::remember(&video_dir);
     println!("📂 Lendo vídeos de: {:?}", video_dir);
     println!(
         "📝 Marcações em: {:?}",

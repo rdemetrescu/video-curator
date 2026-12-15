@@ -72,6 +72,10 @@ pub enum Action {
     NextColorGroup,
     /// Shift+G: desliga o filtro de cor (volta a todas).
     ClearColorFilter,
+    /// P: escolher outra pasta de vídeos.
+    ChangeFolder,
+    /// Shift+X: janela para apagar os vídeos marcados para excluir.
+    TogglePurgePanel,
 }
 
 pub const TAG_ESCURECER: &str = "escurecer";
@@ -129,6 +133,46 @@ impl AppState {
     pub fn with_analysis(mut self, analysis: Option<Analysis>) -> Self {
         self.analysis = analysis;
         self
+    }
+
+    pub fn video_dir(&self) -> &std::path::Path {
+        &self.video_dir
+    }
+
+    pub fn curation(&self) -> &Curation {
+        &self.curation
+    }
+
+    /// Troca a análise de cores (ex.: terminou de analisar pela janela de
+    /// cores). Um filtro que não existe mais é desligado.
+    pub fn set_analysis(&mut self, analysis: Analysis) {
+        self.analysis = Some(analysis);
+        let filter = self.color_filter.take();
+        let still = filter
+            .as_ref()
+            .is_some_and(|f| self.color_groups().iter().any(|(g, _)| g == f));
+        self.set_color_filter(if still { filter } else { None });
+    }
+
+    /// Vai para o vídeo `name`, se existir (e o filtro deixar).
+    pub fn select_name(&mut self, name: &str) {
+        if let Some(i) = self.videos.iter().position(|v| v == name) {
+            if self.visible(i) {
+                self.idx = i;
+            }
+        }
+    }
+
+    /// Vídeos da pasta que ainda não foram analisados.
+    pub fn unanalyzed_count(&self) -> usize {
+        match &self.analysis {
+            None => self.videos.len(),
+            Some(a) => self
+                .videos
+                .iter()
+                .filter(|v| !a.videos.contains_key(*v))
+                .count(),
+        }
     }
 
     pub fn has_analysis(&self) -> bool {
@@ -399,7 +443,9 @@ impl AppState {
             | Action::ToggleSlideTimer
             | Action::PrevFont
             | Action::NextFont
-            | Action::ToggleColorPanel => return false,
+            | Action::ToggleColorPanel
+            | Action::ChangeFolder
+            | Action::TogglePurgePanel => return false,
             Action::NextColorGroup => self.move_color_filter(1),
             Action::PrevColorGroup => self.move_color_filter(-1),
             Action::ClearColorFilter => self.set_color_filter(None),
