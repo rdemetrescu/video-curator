@@ -303,7 +303,7 @@ fn shortcuts(ui: &mut egui::Ui) {
     let gray = Color32::from_gray(230);
     let items: &[(&[&str], &str)] = &[
         (&["←", "→"], "Trocar"),
-        (&["↑", "↓"], "Borda/Sombra"),
+        (&["↑", "↓"], "Estilo da letra"),
         (&["Shift+T"], "Texto"),
         (&["T"], "Próximo slide"),
         (&["Ctrl+T"], "Temporizador"),
@@ -653,7 +653,7 @@ pub fn draw_monitor_panel(
     actions
 }
 
-/// Janela (tecla L) para escolher a fonte da letra e ligar borda/sombra.
+/// Janela (tecla F) para escolher a fonte da letra, o estilo e o tamanho.
 /// `nav`: quantas fontes andar na lista (↑ ↓) neste quadro.
 /// Devolve o estilo novo quando algo muda.
 pub fn draw_font_panel(
@@ -779,8 +779,11 @@ pub fn draw_font_panel(
 
             ui.separator();
             ui.horizontal(|ui| {
-                ui.checkbox(&mut new.outline, "Borda");
-                ui.checkbox(&mut new.shadow, "Sombra");
+                let mut effect = new.effect();
+                for (i, label) in ["Normal", "Sombra", "Borda"].iter().enumerate() {
+                    ui.radio_value(&mut effect, i, *label);
+                }
+                new.set_effect(effect);
             });
             ui.horizontal(|ui| {
                 // Tamanho da fonte que está escolhida (cada uma guarda o seu)
@@ -799,7 +802,7 @@ pub fn draw_font_panel(
             });
             ui.weak(
                 "↑ ↓ percorrem as fontes, ← → mudam o tamanho. Feche (F) para as setas \
-                 voltarem a trocar vídeo e borda/sombra.",
+                 voltarem a trocar vídeo e estilo.",
             );
         });
     (new != *style).then_some(new)
@@ -861,7 +864,7 @@ pub fn draw_text_panel(
                 );
                 ui.weak("(Ctrl+T)");
             });
-            ui.weak("t: próximo slide · Esc sai do campo de texto · Shift+T fecha a janela");
+            ui.weak("t: próximo slide · Esc sai do campo de texto; de novo, fecha a janela");
         });
     (new != *style).then_some(new)
 }
@@ -896,7 +899,7 @@ pub fn draw_toast(ctx: &egui::Context, text: &str) {
 /// janela principal e nas de projeção.
 ///
 /// `browsing_fonts`: com a janela de fontes aberta, ↑ ↓ percorrem as fontes (e
-/// repetem ao segurar), em vez de alternar borda/sombra.
+/// repetem ao segurar), em vez de alternar o estilo da letra.
 pub fn input_actions(ctx: &egui::Context, browsing_fonts: bool) -> Vec<Action> {
     // Digitando num campo de texto, as teclas são do campo. Só na busca de
     // fonte ↑ ↓ continuam percorrendo as fontes (no texto da letra, elas movem

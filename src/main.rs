@@ -18,10 +18,10 @@ Sem opções, abre o curador numa janela nativa.
 Teclas:
   ← →     Trocar vídeo           Espaço  Selecionar      X  Marcar para excluir
   E D C   Tags escurecer/devagar/contador
-  ↑ ↓     Borda/sombra da letra  F       Fonte da letra  B  Letra branca/preta
+  ↑ ↓     Estilo da letra        F       Fonte da letra  B  Letra branca/preta
   Shift+T Editar o texto (slides)  t  Próximo slide  Ctrl+T  Liga/desliga o temporizador
   H       Modo de exibição       M       Monitores       F11  Projetar/parar
-  Esc  Parar projeção (se projetando) / sair do app
+  Esc  Fecha a janela aberta (fonte/texto/monitores); senão para a projeção; senão sai do app
   Na janela de fonte (F): ↑ ↓ percorrem as fontes, ← → tamanho da letra
 
 Opções:

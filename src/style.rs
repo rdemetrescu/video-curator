@@ -60,7 +60,9 @@ impl Default for LyricsStyle {
 }
 
 /// Ordem das combinações de efeito percorrida pelas setas ↑ ↓.
-const EFFECTS: [(bool, bool); 4] = [(false, false), (true, false), (false, true), (true, true)];
+/// Estilos da letra, na ordem das setas: (borda, sombra). Borda e sombra
+/// juntas não existem.
+const EFFECTS: [(bool, bool); 3] = [(false, false), (false, true), (true, false)];
 
 impl LyricsStyle {
     fn effect_index(&self) -> usize {
@@ -70,8 +72,8 @@ impl LyricsStyle {
             .unwrap_or(0)
     }
 
-    /// Avança (`step` = 1) ou volta (`step` = -1) entre: nenhum efeito, borda,
-    /// sombra, borda + sombra. A fonte não muda.
+    /// Avança (`step` = 1) ou volta (`step` = -1) entre: normal, sombra,
+    /// borda. A fonte não muda.
     pub fn cycle_effect(&mut self, step: isize) {
         let n = EFFECTS.len() as isize;
         let i = (self.effect_index() as isize + step).rem_euclid(n) as usize;
@@ -113,11 +115,27 @@ impl LyricsStyle {
     /// "Borda + sombra", "Só borda", ...
     pub fn effect_label(&self) -> &'static str {
         match (self.outline, self.shadow) {
-            (false, false) => "Sem borda e sem sombra",
-            (true, false) => "Borda",
+            (false, false) => "Normal",
             (false, true) => "Sombra",
-            (true, true) => "Borda + sombra",
+            (true, _) => "Borda",
         }
+    }
+
+    /// Escolhe um dos estilos pelo índice (0 normal, 1 sombra, 2 borda).
+    pub fn set_effect(&mut self, index: usize) {
+        (self.outline, self.shadow) = EFFECTS[index.min(EFFECTS.len() - 1)];
+    }
+
+    pub fn effect(&self) -> usize {
+        self.effect_index()
+    }
+
+    /// Arquivos antigos podiam ter borda e sombra juntas: fica só a sombra.
+    fn normalized(mut self) -> Self {
+        if self.outline && self.shadow {
+            self.outline = false;
+        }
+        self
     }
 }
 
@@ -162,10 +180,12 @@ pub fn load() -> LyricsStyle {
         return LyricsStyle::default();
     };
     match std::fs::read_to_string(&path) {
-        Ok(text) => serde_json::from_str(&text).unwrap_or_else(|e| {
-            eprintln!("⚠️  {} inválido, usando o padrão: {}", path.display(), e);
-            LyricsStyle::default()
-        }),
+        Ok(text) => serde_json::from_str::<LyricsStyle>(&text)
+            .map(LyricsStyle::normalized)
+            .unwrap_or_else(|e| {
+                eprintln!("⚠️  {} inválido, usando o padrão: {}", path.display(), e);
+                LyricsStyle::default()
+            }),
         Err(_) => LyricsStyle::default(),
     }
 }
@@ -230,14 +250,22 @@ mod tests {
             font: Some(font.clone()),
             ..Default::default()
         };
-        assert_eq!((s.outline, s.shadow), (false, true));
+        assert_eq!(s.effect_label(), "Sombra");
         s.cycle_effect(1);
-        assert_eq!((s.outline, s.shadow), (true, true));
+        assert_eq!(s.effect_label(), "Borda");
+        assert_eq!((s.outline, s.shadow), (true, false));
         s.cycle_effect(1);
-        assert_eq!((s.outline, s.shadow), (false, false));
+        assert_eq!(s.effect_label(), "Normal");
         s.cycle_effect(-1);
-        assert_eq!((s.outline, s.shadow), (true, true));
+        assert_eq!(s.effect_label(), "Borda");
         assert_eq!(s.font, Some(font));
+        // Borda + sombra de um arquivo antigo vira só sombra
+        let old = LyricsStyle {
+            outline: true,
+            shadow: true,
+            ..Default::default()
+        };
+        assert_eq!(old.normalized().effect_label(), "Sombra");
     }
 
     #[test]

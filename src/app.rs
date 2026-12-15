@@ -11,7 +11,7 @@
 use crate::fonts::LazyCatalog;
 use crate::monitors::{self, Monitor};
 use crate::player::Player;
-use crate::state::{Action, AppState};
+use crate::state::{Action, AppState, DisplayMode};
 use crate::style::FontChoice;
 use crate::view::{self, Scene};
 use eframe::egui;
@@ -21,7 +21,7 @@ use std::time::{Duration, Instant};
 /// Intervalo de redesenho da janela principal enquanto projeta.
 const PREVIEW_INTERVAL: Duration = Duration::from_millis(100);
 
-/// Tempo que o aviso de troca de borda/sombra fica na tela.
+/// Tempo que os avisos rápidos (estilo, tamanho, slide…) ficam na tela.
 const TOAST_DURATION: Duration = Duration::from_millis(1500);
 
 /// Estado do app compartilhado entre a janela principal e as de projeção.
@@ -160,6 +160,11 @@ impl Core {
                 }
             }
             Action::StopProjection => self.projecting = false,
+            // Esc fecha primeiro a janela aberta (fonte, texto, monitores),
+            // depois para a projeção e, por último, encerra o app
+            Action::Escape if self.show_font_panel => self.show_font_panel = false,
+            Action::Escape if self.show_text_panel => self.show_text_panel = false,
+            Action::Escape if self.show_monitor_panel => self.show_monitor_panel = false,
             Action::Escape if self.projecting => self.projecting = false,
             Action::Escape => {
                 ctx.send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::Close)
@@ -398,7 +403,8 @@ impl CuratorApp {
     }
 }
 
-/// Conteúdo de cada janela de projeção: só vídeo, escurecimento e letra.
+/// Conteúdo de cada janela de projeção: a mesma tela da janela principal
+/// (vídeo, letra e, conforme o modo do H, barra ou indicadores).
 fn projection_ui(ui: &mut egui::Ui, cell: &CoreCell) {
     let ctx = ui.ctx().clone();
     let browsing_fonts = cell.lock().show_font_panel;
@@ -411,6 +417,7 @@ fn projection_ui(ui: &mut egui::Ui, cell: &CoreCell) {
         ctx.request_repaint_of(egui::ViewportId::ROOT);
     }
     let mut core = cell.lock();
+    let core = &mut *core;
     let scene = core.tick(&ctx, actions, None);
     if ctx.viewport_id() == core.driver_id() {
         // A janela condutora da projeção redesenha a cada vsync do projetor: é o
@@ -419,9 +426,26 @@ fn projection_ui(ui: &mut egui::Ui, cell: &CoreCell) {
         // para janelas deferred.
         ctx.request_repaint();
     }
-    drop(core);
-    ctx.set_cursor_icon(egui::CursorIcon::None);
-    view::draw_scene(ui.painter(), ui.max_rect(), &scene);
+    // O app serve para escolher os vídeos (não é a projeção do culto): a
+    // projeção segue o modo do H, com barra, marcações e borda de excluído.
+    if core.state.display_mode == DisplayMode::VideoOnly {
+        ctx.set_cursor_icon(egui::CursorIcon::None);
+    }
+    let fps = core.player.as_ref().and_then(|p| p.fps());
+    let clicked = view::draw_main(ui, &core.state, &scene, fps, None);
+    // Avisos rápidos (o temporizador deles corre na janela principal)
+    if let Some((text, since)) = &core.toast {
+        if since.elapsed() < TOAST_DURATION {
+            view::draw_toast(&ctx, text);
+        }
+    }
+    if !clicked.is_empty() {
+        for a in clicked {
+            core.handle(&ctx, a);
+        }
+        ctx.request_repaint_of(egui::ViewportId::ROOT);
+        ctx.request_repaint();
+    }
 }
 
 impl eframe::App for CuratorApp {

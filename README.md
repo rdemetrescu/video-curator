@@ -12,20 +12,20 @@ video-curator [PASTA] [--purge [-y]]
 | Tecla | Ação |
 |---|---|
 | ← → | Trocar vídeo |
-| ↑ ↓ | Letra: alterna sem efeito → borda → sombra → borda + sombra (mantém a fonte) |
+| ↑ ↓ | Estilo da letra: normal → sombra → borda (mantém a fonte) |
 | Espaço / X | Selecionar / marcar para excluir |
 | E / D / C | Tags `escurecer` / `devagar` / `contador` |
 | Shift+T | Editar o texto da letra. Blocos separados por linha em branco viram slides; o intervalo (padrão 5 s) é configurado na mesma janela |
 | t | Próximo slide |
 | Ctrl+T | Liga/desliga a troca automática dos slides (começa ligada) |
-| F | Fonte da letra (↑ ↓ percorrem as fontes, ← → mudam o tamanho; cada fonte guarda o seu), borda e sombra |
+| F | Fonte da letra (↑ ↓ percorrem as fontes, ← → mudam o tamanho; cada fonte guarda o seu) e estilo |
 | B | Letra branca/preta |
 | H | Modo de exibição: tudo → só indicadores → só vídeo |
 | M | Escolher monitores de projeção (padrão: os secundários) |
 | F11 | Projetar / parar projeção em todos os monitores |
-| Esc | Projetando: para a projeção. Sem projeção: encerra o app |
+| Esc | Fecha a janela aberta (fonte, texto, monitores); sem janela, para a projeção; sem projeção, encerra o app |
 
-O texto, a fonte, o tamanho, a borda e a sombra da letra ficam gravados em
+O texto, a fonte, o tamanho e o estilo da letra ficam gravados em
 `~/.config/video-curator/estilo.json` (no Windows, `%APPDATA%\video-curator\estilo.json`).
 
 A lista de fontes mostra as instaladas no sistema (no Windows, as de `C:\Windows\Fonts`
