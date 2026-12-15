@@ -4,9 +4,18 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-axum = "0.7"
-tokio = { version = "1", features = ["full"] }
-tower-http = { version = "0.5", features = ["fs"] }
+# GUI nativa só com OpenGL (glow, sem wgpu/Vulkan). No Linux só X11 (em sessões
+# Wayland roda via XWayland): a lista de monitores é lida via RandR na mesma
+# ordem do winit, que é a usada por ViewportBuilder::with_monitor.
+eframe = { version = "0.38", default-features = false, features = ["glow", "x11", "default_fonts"] }
+libmpv2 = "7"
+# API de render do mpv chamada direto (o libmpv2 não expõe BLOCK_FOR_TARGET_TIME)
+libmpv2-sys = "4"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Graphics_Gdi"] }
+
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+x11rb = { version = "0.13", features = ["randr"] }

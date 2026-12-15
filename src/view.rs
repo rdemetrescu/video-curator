@@ -1,0 +1,728 @@
+//! Desenho com egui: cena (vídeo + escurecimento + letra), HUD, indicadores,
+//! borda de exclusão, painel de monitores e mapeamento de teclas.
+//! Só lê o estado; mudanças voltam como [`Action`].
+
+use crate::curation::Status;
+use crate::monitors::Monitor;
+use crate::state::{Action, AppState, DisplayMode, TAG_CONTADOR, TAG_DEVAGAR, TAG_ESCURECER};
+use eframe::egui::{
+    self, text::LayoutJob, Align, Align2, Color32, CornerRadius, FontFamily, FontId, Key, Margin,
+    Pos2, Rect, RichText, Stroke, StrokeKind, TextFormat, Vec2,
+};
+
+pub const LYRICS: &str = "Santo, Santo, Santo\n\
+É o Senhor Deus Todo-Poderoso\n\
+Que era, que é e que há de vir\n\
+A Ele toda a glória";
+
+const LYRICS_FAMILY: &str = "letra";
+
+const BLUE: Color32 = Color32::from_rgb(0x25, 0x63, 0xeb);
+const YELLOW: Color32 = Color32::from_rgb(0xea, 0xb3, 0x08);
+const RED: Color32 = Color32::from_rgb(0xdc, 0x26, 0x26);
+const TEAL: Color32 = Color32::from_rgb(0x0d, 0x94, 0x88);
+const ERROR_RED: Color32 = Color32::from_rgb(0xf8, 0x71, 0x71);
+const KBD_BG: Color32 = Color32::from_rgb(0x33, 0x33, 0x33);
+const BORDER_GRAY: Color32 = Color32::from_rgb(0x55, 0x55, 0x55);
+
+/// O que as janelas de projeção precisam para desenhar o mesmo quadro.
+#[derive(Clone, Default)]
+pub struct Scene {
+    /// Textura do vídeo e tamanho do vídeo em pixels.
+    pub video: Option<(egui::TextureId, Vec2)>,
+    pub dimmed: bool,
+    pub show_lyrics: bool,
+    pub lyrics_white: bool,
+}
+
+impl Scene {
+    pub fn from_state(state: &AppState, video: Option<(egui::TextureId, Vec2)>) -> Self {
+        Scene {
+            video,
+            dimmed: state.is_dimmed(),
+            show_lyrics: state.shows_lyrics(),
+            lyrics_white: state.lyrics_white,
+        }
+    }
+}
+
+// ---------------------------------------------------------------- fontes
+
+/// Usa uma fonte em negrito do sistema para a letra (como o `font-weight: 800`
+/// da versão web) e uma fonte do sistema como reserva para símbolos que a fonte
+/// padrão do egui não tem (★ ☆ ✕). Sem elas, cai na fonte padrão do egui.
+pub fn setup_fonts(ctx: &egui::Context) {
+    const SYMBOL_CANDIDATES: &[&str] = &[
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/truetype/noto/NotoSansSymbols2-Regular.ttf",
+        r"C:\Windows\Fonts\seguisym.ttf",
+    ];
+    const CANDIDATES: &[&str] = &[
+        "/usr/share/fonts/truetype/ubuntu/Ubuntu-B.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+        "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf",
+        r"C:\Windows\Fonts\segoeuib.ttf",
+        r"C:\Windows\Fonts\arialbd.ttf",
+    ];
+    let mut fonts = egui::FontDefinitions::default();
+    let mut family: Vec<String> = Vec::new();
+    if let Some(bytes) = CANDIDATES.iter().find_map(|p| std::fs::read(p).ok()) {
+        fonts.font_data.insert(
+            "letra-negrito".into(),
+            std::sync::Arc::new(egui::FontData::from_owned(bytes)),
+        );
+        family.push("letra-negrito".into());
+    }
+    let symbols = SYMBOL_CANDIDATES.iter().find_map(|p| std::fs::read(p).ok());
+    if let Some(bytes) = symbols {
+        fonts.font_data.insert(
+            "simbolos".into(),
+            std::sync::Arc::new(egui::FontData::from_owned(bytes)),
+        );
+        if let Some(prop) = fonts.families.get_mut(&FontFamily::Proportional) {
+            prop.push("simbolos".into());
+        }
+    }
+    // Fallback (inclui emojis e símbolos) da família proporcional
+    family.extend(
+        fonts
+            .families
+            .get(&FontFamily::Proportional)
+            .cloned()
+            .unwrap_or_default(),
+    );
+    fonts
+        .families
+        .insert(FontFamily::Name(LYRICS_FAMILY.into()), family);
+    ctx.set_fonts(fonts);
+}
+
+// ---------------------------------------------------------------- cena
+
+/// Desenha vídeo (preenchendo a área, como `object-fit: cover`), escurecimento
+/// e letra. Usado pela janela principal e pelas de projeção.
+pub fn draw_scene(painter: &egui::Painter, rect: Rect, scene: &Scene) {
+    painter.rect_filled(rect, 0.0, Color32::BLACK);
+
+    if let Some((texture, size)) = scene.video {
+        painter.image(texture, rect, cover_uv(rect.size(), size), Color32::WHITE);
+    }
+    if scene.dimmed {
+        // equivalente a brightness(0.6)
+        painter.rect_filled(rect, 0.0, Color32::from_black_alpha(102));
+    }
+    if scene.show_lyrics {
+        draw_lyrics(painter, rect, scene.lyrics_white);
+    }
+}
+
+/// Recorte de UV para cobrir `area` mantendo o aspecto do vídeo.
+pub fn cover_uv(area: Vec2, video: Vec2) -> Rect {
+    let full = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
+    if area.x <= 0.0 || area.y <= 0.0 || video.x <= 0.0 || video.y <= 0.0 {
+        return full;
+    }
+    let area_aspect = area.x / area.y;
+    let video_aspect = video.x / video.y;
+    if video_aspect > area_aspect {
+        let f = area_aspect / video_aspect;
+        Rect::from_min_max(
+            Pos2::new((1.0 - f) / 2.0, 0.0),
+            Pos2::new((1.0 + f) / 2.0, 1.0),
+        )
+    } else {
+        let f = video_aspect / area_aspect;
+        Rect::from_min_max(
+            Pos2::new(0.0, (1.0 - f) / 2.0),
+            Pos2::new(1.0, (1.0 + f) / 2.0),
+        )
+    }
+}
+
+fn draw_lyrics(painter: &egui::Painter, rect: Rect, white: bool) {
+    // font-size: clamp(2rem, 4.5vw, 5rem); padding: 5vw; line-height: 1.3
+    let size = (rect.width() * 0.045).clamp(32.0, 80.0);
+    let padding = rect.width() * 0.05;
+    let (color, shadow) = if white {
+        (Color32::WHITE, Color32::BLACK)
+    } else {
+        (Color32::from_rgb(0x11, 0x11, 0x11), Color32::WHITE)
+    };
+
+    let mut job = LayoutJob {
+        halign: Align::Center,
+        wrap: egui::text::TextWrapping {
+            max_width: (rect.width() - 2.0 * padding).max(100.0),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    job.append(
+        &LYRICS.to_uppercase(),
+        0.0,
+        TextFormat {
+            font_id: FontId::new(size, FontFamily::Name(LYRICS_FAMILY.into())),
+            color,
+            line_height: Some(size * 1.3),
+            ..Default::default()
+        },
+    );
+    let galley = painter.layout_job(job);
+    let pos = Pos2::new(rect.center().x, rect.center().y - galley.size().y / 2.0);
+
+    // Sombra difusa aproximada (o egui não tem text-shadow com blur):
+    // cópias deslocadas, translúcidas, em dois anéis + deslocamento vertical.
+    let offset_y = if white { 4.0 } else { 2.0 };
+    for (radius, alpha, dy) in [
+        (6.0, 22u8, offset_y),
+        (3.0, 40, offset_y / 2.0),
+        (1.5, 90, 0.0),
+    ] {
+        for k in 0..12 {
+            let a = k as f32 / 12.0 * std::f32::consts::TAU;
+            let d = Vec2::new(a.cos() * radius, a.sin() * radius + dy);
+            painter.add(
+                egui::epaint::TextShape::new(pos + d, galley.clone(), shadow)
+                    .with_override_text_color(shadow.gamma_multiply_u8(alpha)),
+            );
+        }
+    }
+    painter.galley(pos, galley, color);
+}
+
+/// Borda vermelha de 20px para vídeos marcados para excluir.
+pub fn draw_exclusion_border(painter: &egui::Painter, rect: Rect) {
+    painter.rect_stroke(rect, 0.0, Stroke::new(20.0, RED), StrokeKind::Inside);
+}
+
+// ---------------------------------------------------------------- HUD
+
+fn kbd_job(job: &mut LayoutJob, key: &str) {
+    job.append(
+        &format!(" {} ", key),
+        0.0,
+        TextFormat {
+            font_id: FontId::monospace(12.0),
+            color: Color32::WHITE,
+            background: KBD_BG,
+            ..Default::default()
+        },
+    );
+}
+
+fn text_job(job: &mut LayoutJob, text: &str, color: Color32, leading: f32) {
+    job.append(
+        text,
+        leading,
+        TextFormat {
+            font_id: FontId::proportional(14.0),
+            color,
+            ..Default::default()
+        },
+    );
+}
+
+fn key_button(
+    key: &str,
+    label: &str,
+    active: Option<Color32>,
+    active_text: Color32,
+) -> egui::Button<'static> {
+    let mut job = LayoutJob::default();
+    kbd_job(&mut job, key);
+    let text_color = if active.is_some() {
+        active_text
+    } else {
+        Color32::WHITE
+    };
+    text_job(&mut job, label, text_color, 6.0);
+    let mut b = egui::Button::new(job).corner_radius(6.0);
+    b = match active {
+        Some(c) => b.fill(c).stroke(Stroke::new(1.0, c)),
+        None => b
+            .fill(Color32::TRANSPARENT)
+            .stroke(Stroke::new(1.0, BORDER_GRAY)),
+    };
+    b
+}
+
+/// Dicas de atalho, um item por label para que a quebra de linha (em janelas
+/// estreitas) nunca separe a tecla do nome.
+fn shortcuts(ui: &mut egui::Ui) {
+    let gray = Color32::from_gray(230);
+    let items: &[(&[&str], &str)] = &[
+        (&["←", "→"], "Trocar"),
+        (&["C"], "Letra Branca/Preta"),
+        (&["H"], "Modo de Exibição"),
+        (&["F11"], "Projetar"),
+        (&["Esc"], "Sair"),
+        (&["M"], "Monitores"),
+    ];
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = Vec2::new(0.0, 4.0);
+        for (i, (keys, label)) in items.iter().enumerate() {
+            let mut job = LayoutJob::default();
+            for (k, key) in keys.iter().enumerate() {
+                if k > 0 {
+                    text_job(&mut job, " ", gray, 0.0);
+                }
+                kbd_job(&mut job, key);
+            }
+            text_job(&mut job, label, gray, 6.0);
+            if i + 1 < items.len() {
+                text_job(&mut job, "  |  ", gray, 0.0);
+            }
+            ui.add(egui::Label::new(job).wrap_mode(egui::TextWrapMode::Extend));
+        }
+    });
+}
+
+/// Barra inferior completa (modo 1). Devolve as ações dos botões clicados.
+pub fn draw_hud(
+    ctx: &egui::Context,
+    screen: Rect,
+    state: &AppState,
+    fps: Option<f64>,
+    extra_error: Option<&str>,
+) -> Vec<Action> {
+    let mut actions = Vec::new();
+    let width = (screen.width() - 40.0).max(200.0);
+
+    egui::Area::new(egui::Id::unique("hud"))
+        .anchor(Align2::LEFT_BOTTOM, Vec2::new(20.0, -20.0))
+        .order(egui::Order::Foreground)
+        .show(ctx, |ui| {
+            egui::Frame::new()
+                .fill(Color32::from_rgba_unmultiplied(15, 15, 15, 191))
+                .stroke(Stroke::new(1.0, Color32::from_white_alpha(38)))
+                .corner_radius(CornerRadius::same(12))
+                .inner_margin(Margin::symmetric(20, 12))
+                .show(ui, |ui| {
+                    ui.set_width(width - 40.0);
+                    ui.spacing_mut().item_spacing = Vec2::new(8.0, 10.0);
+
+                    // Linha 1: contador, nome do arquivo, erro | resumo
+                    egui::Sides::new().show(
+                        ui,
+                        |ui| {
+                            egui::Frame::new()
+                                .fill(BLUE)
+                                .corner_radius(CornerRadius::same(6))
+                                .inner_margin(Margin::symmetric(10, 4))
+                                .show(ui, |ui| {
+                                    let counter = if state.is_empty() {
+                                        "0 / 0".to_string()
+                                    } else {
+                                        format!("{} / {}", state.index() + 1, state.len())
+                                    };
+                                    ui.label(RichText::new(counter).strong().color(Color32::WHITE));
+                                });
+                            let name = state
+                                .current_name()
+                                .unwrap_or("Nenhum vídeo encontrado nesta pasta.");
+                            ui.label(
+                                RichText::new(name)
+                                    .strong()
+                                    .size(14.0)
+                                    .color(Color32::WHITE),
+                            );
+                            if let Some(fps) = fps {
+                                ui.label(
+                                    RichText::new(fps_label(fps, state.playback_speed()))
+                                        .size(14.0)
+                                        .color(Color32::from_gray(0xbb)),
+                                );
+                            }
+                            for err in [state.error.as_deref(), extra_error].into_iter().flatten() {
+                                ui.label(RichText::new(err).color(ERROR_RED));
+                            }
+                        },
+                        |ui| {
+                            let (sel, del) = state.counts();
+                            ui.label(
+                                RichText::new(format!(
+                                    "★ {} selecionados · ✕ {} p/ excluir",
+                                    sel, del
+                                ))
+                                .size(14.0)
+                                .color(Color32::from_gray(0xbb)),
+                            );
+                        },
+                    );
+
+                    // Linha 2: atalhos | Selecionar, Excluir e tags
+                    // (em janelas estreitas os atalhos quebram em mais linhas)
+                    egui::Sides::new().shrink_left().wrap().show(
+                        ui,
+                        |ui| {
+                            shortcuts(ui);
+                        },
+                        |ui| {
+                            // Sides desenha o lado direito da direita para a esquerda
+                            let mark = state.current_mark();
+                            for (i, tag) in state.tags().iter().enumerate().rev() {
+                                let key = if i < 9 {
+                                    (i + 1).to_string()
+                                } else {
+                                    String::new()
+                                };
+                                let active = mark.has_tag(tag).then_some(TEAL);
+                                if ui
+                                    .add(key_button(&key, tag, active, Color32::WHITE))
+                                    .clicked()
+                                {
+                                    actions.push(Action::ToggleTag(i));
+                                }
+                            }
+                            let excluir = mark.status == Some(Status::Excluir);
+                            let label = if excluir { "✕ Excluir" } else { "Excluir" };
+                            if ui
+                                .add(key_button(
+                                    "X",
+                                    label,
+                                    excluir.then_some(RED),
+                                    Color32::WHITE,
+                                ))
+                                .clicked()
+                            {
+                                actions.push(Action::ToggleStatus(Status::Excluir));
+                            }
+                            let sel = mark.status == Some(Status::Selecionado);
+                            let label = if sel {
+                                "★ Selecionado"
+                            } else {
+                                "☆ Selecionar"
+                            };
+                            if ui
+                                .add(key_button(
+                                    "F",
+                                    label,
+                                    sel.then_some(YELLOW),
+                                    Color32::BLACK,
+                                ))
+                                .clicked()
+                            {
+                                actions.push(Action::ToggleStatus(Status::Selecionado));
+                            }
+                        },
+                    );
+                });
+        });
+    actions
+}
+
+#[derive(Clone, Copy)]
+enum Indicator {
+    Selected,
+    Dimmed,
+    Slow,
+    Counter,
+}
+
+/// Modo 2: indicadores compactos no canto inferior direito. Os ícones são
+/// desenhados com formas (não dependem de fontes de emoji do sistema).
+pub fn draw_indicators(ctx: &egui::Context, state: &AppState) {
+    let mark = state.current_mark();
+    let mut icons = Vec::new();
+    if mark.status == Some(Status::Selecionado) {
+        icons.push(Indicator::Selected);
+    }
+    if mark.has_tag(TAG_ESCURECER) {
+        icons.push(Indicator::Dimmed);
+    }
+    if mark.has_tag(TAG_DEVAGAR) {
+        icons.push(Indicator::Slow);
+    }
+    if mark.has_tag(TAG_CONTADOR) {
+        icons.push(Indicator::Counter);
+    }
+    if icons.is_empty() {
+        return;
+    }
+    egui::Area::new(egui::Id::unique("indicadores"))
+        .anchor(Align2::RIGHT_BOTTOM, Vec2::new(-20.0, -20.0))
+        .order(egui::Order::Foreground)
+        .interactable(false)
+        .show(ctx, |ui| {
+            egui::Frame::new()
+                .fill(Color32::from_rgba_unmultiplied(15, 15, 15, 153))
+                .corner_radius(CornerRadius::same(12))
+                .inner_margin(Margin::symmetric(14, 8))
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 12.0;
+                        for icon in icons {
+                            let width = if matches!(icon, Indicator::Slow) {
+                                46.0
+                            } else {
+                                30.0
+                            };
+                            let (rect, _) = ui
+                                .allocate_exact_size(Vec2::new(width, 30.0), egui::Sense::hover());
+                            paint_indicator(ui.painter(), rect, icon);
+                        }
+                    });
+                });
+        });
+}
+
+fn paint_indicator(painter: &egui::Painter, rect: Rect, icon: Indicator) {
+    let c = rect.center();
+    let white = Color32::WHITE;
+    match icon {
+        Indicator::Selected => {
+            painter.text(
+                c,
+                Align2::CENTER_CENTER,
+                "★",
+                FontId::proportional(28.0),
+                YELLOW,
+            );
+        }
+        Indicator::Dimmed => paint_crescent(painter, c, 12.0, white),
+        Indicator::Slow => {
+            painter.text(
+                c,
+                Align2::CENTER_CENTER,
+                "0.5×",
+                FontId::proportional(20.0),
+                white,
+            );
+        }
+        Indicator::Counter => {
+            // cronômetro: mostrador, botão em cima e ponteiro
+            let center = c + Vec2::new(0.0, 2.5);
+            let r = 11.0;
+            painter.circle_stroke(center, r, Stroke::new(2.5, white));
+            painter.rect_filled(
+                Rect::from_center_size(
+                    Pos2::new(center.x, center.y - r - 2.5),
+                    Vec2::new(7.0, 3.5),
+                ),
+                1.0,
+                white,
+            );
+            painter.line_segment(
+                [center, center + Vec2::new(4.5, -6.0)],
+                Stroke::new(2.5, white),
+            );
+            painter.circle_filled(center, 2.0, white);
+        }
+    }
+}
+
+/// Lua crescente: região do círculo externo fora de um círculo deslocado.
+fn paint_crescent(painter: &egui::Painter, c: Pos2, r1: f32, color: Color32) {
+    let d = Vec2::new(r1 * 0.55, -r1 * 0.35); // deslocamento do círculo que "morde"
+    let r2 = r1 * 0.9;
+    let dist = d.length();
+    let u = d / dist;
+    let perp = Vec2::new(-u.y, u.x);
+    // interseções dos dois círculos
+    let a = (r1 * r1 - r2 * r2 + dist * dist) / (2.0 * dist);
+    let h = (r1 * r1 - a * a).max(0.0).sqrt();
+    let p_plus = c + u * a + perp * h;
+    let p_minus = c + u * a - perp * h;
+
+    // arco de cada círculo de p+ a p-, passando pela direção oposta a `d`
+    let base = (-u).angle();
+    let wrap = |x: f32| {
+        let tau = std::f32::consts::TAU;
+        (x + std::f32::consts::PI).rem_euclid(tau) - std::f32::consts::PI
+    };
+    let arc = |center: Pos2, radius: f32, n: usize| -> Vec<Pos2> {
+        let d0 = wrap((p_plus - center).angle() - base);
+        let d1 = wrap((p_minus - center).angle() - base);
+        (0..=n)
+            .map(|i| {
+                let t = i as f32 / n as f32;
+                let ang = base + d0 + (d1 - d0) * t;
+                center + Vec2::angled(ang) * radius
+            })
+            .collect()
+    };
+    let n = 32;
+    let outer = arc(c, r1, n);
+    let inner = arc(c + d, r2, n);
+
+    let mut mesh = egui::Mesh::default();
+    for (o, i) in outer.iter().zip(&inner) {
+        mesh.colored_vertex(*o, color);
+        mesh.colored_vertex(*i, color);
+    }
+    for k in 0..n as u32 {
+        let (o0, i0, o1, i1) = (2 * k, 2 * k + 1, 2 * k + 2, 2 * k + 3);
+        mesh.add_triangle(o0, i0, o1);
+        mesh.add_triangle(i0, i1, o1);
+    }
+    painter.add(egui::Shape::mesh(mesh));
+    // contorno fino para suavizar as bordas (antialiasing)
+    let mut outline = outer;
+    outline.extend(inner.into_iter().rev());
+    painter.add(egui::Shape::closed_line(outline, Stroke::new(1.0, color)));
+}
+
+/// Janela (tecla M) para escolher os monitores de projeção.
+pub fn draw_monitor_panel(
+    ctx: &egui::Context,
+    open: &mut bool,
+    monitors: &[Monitor],
+    monitor_error: Option<&str>,
+    selected: &mut [bool],
+    projecting: bool,
+) -> Vec<Action> {
+    let mut actions = Vec::new();
+    egui::Window::new("Monitores de projeção")
+        .open(open)
+        .collapsible(false)
+        .resizable(false)
+        .anchor(Align2::RIGHT_TOP, Vec2::new(-20.0, 20.0))
+        .show(ctx, |ui| {
+            if let Some(e) = monitor_error {
+                ui.colored_label(ERROR_RED, e);
+            }
+            if monitors.is_empty() {
+                ui.label("Nenhum monitor encontrado.");
+            }
+            for (m, sel) in monitors.iter().zip(selected.iter_mut()) {
+                ui.checkbox(sel, m.describe());
+            }
+            ui.separator();
+            ui.horizontal(|ui| {
+                if projecting {
+                    if ui.button("⏹ Parar projeção (Esc)").clicked() {
+                        actions.push(Action::StopProjection);
+                    }
+                } else if ui.button("▶ Projetar (F11)").clicked() {
+                    actions.push(Action::ToggleProjection);
+                }
+            });
+        });
+    actions
+}
+
+// ---------------------------------------------------------------- teclado
+
+/// Converte as teclas pressionadas neste quadro em ações. Funciona igual na
+/// janela principal e nas de projeção.
+pub fn input_actions(ctx: &egui::Context) -> Vec<Action> {
+    ctx.input(|i| {
+        let mut out = Vec::new();
+        for ev in &i.events {
+            let egui::Event::Key {
+                key,
+                pressed: true,
+                repeat,
+                modifiers,
+                ..
+            } = ev
+            else {
+                continue;
+            };
+            if modifiers.ctrl || modifiers.alt || modifiers.command || modifiers.mac_cmd {
+                continue;
+            }
+            let action = match key {
+                Key::ArrowRight | Key::ArrowDown => Some(Action::Next),
+                Key::ArrowLeft | Key::ArrowUp => Some(Action::Prev),
+                _ if *repeat => None, // só as setas repetem ao segurar
+                Key::C => Some(Action::ToggleLyricsTheme),
+                Key::F => Some(Action::ToggleStatus(Status::Selecionado)),
+                Key::X => Some(Action::ToggleStatus(Status::Excluir)),
+                Key::H => Some(Action::CycleDisplayMode),
+                Key::M => Some(Action::ToggleMonitorPanel),
+                Key::F11 => Some(Action::ToggleProjection),
+                Key::Escape => Some(Action::Escape),
+                Key::Num1 => Some(Action::ToggleTag(0)),
+                Key::Num2 => Some(Action::ToggleTag(1)),
+                Key::Num3 => Some(Action::ToggleTag(2)),
+                Key::Num4 => Some(Action::ToggleTag(3)),
+                Key::Num5 => Some(Action::ToggleTag(4)),
+                Key::Num6 => Some(Action::ToggleTag(5)),
+                Key::Num7 => Some(Action::ToggleTag(6)),
+                Key::Num8 => Some(Action::ToggleTag(7)),
+                Key::Num9 => Some(Action::ToggleTag(8)),
+                _ => None,
+            };
+            out.extend(action);
+        }
+        out
+    })
+}
+
+fn fmt_number(x: f64) -> String {
+    if (x - x.round()).abs() < 0.005 {
+        format!("{}", x.round() as i64)
+    } else {
+        format!("{:.2}", x)
+            .trim_end_matches('0')
+            .trim_end_matches('.')
+            .replace('.', ",")
+    }
+}
+
+/// "29,97 fps", ou com a tag devagar "30 fps · 0,5× → 15 fps".
+pub fn fps_label(fps: f64, speed: f64) -> String {
+    if (speed - 1.0).abs() < f64::EPSILON {
+        format!("{} fps", fmt_number(fps))
+    } else {
+        format!(
+            "{} fps · {}× → {} fps",
+            fmt_number(fps),
+            fmt_number(speed),
+            fmt_number(fps * speed)
+        )
+    }
+}
+
+/// Desenha a janela principal conforme o modo de exibição.
+pub fn draw_main(
+    ui: &mut egui::Ui,
+    state: &AppState,
+    scene: &Scene,
+    fps: Option<f64>,
+    extra_error: Option<&str>,
+) -> Vec<Action> {
+    let rect = ui.max_rect();
+    let painter = ui.painter();
+    draw_scene(painter, rect, scene);
+    if state.current_mark().status == Some(Status::Excluir) {
+        draw_exclusion_border(painter, rect);
+    }
+    match state.display_mode {
+        DisplayMode::Full => draw_hud(ui.ctx(), rect, state, fps, extra_error),
+        DisplayMode::Indicators => {
+            draw_indicators(ui.ctx(), state);
+            Vec::new()
+        }
+        DisplayMode::VideoOnly => Vec::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rotulo_de_fps() {
+        assert_eq!(fps_label(30.0, 1.0), "30 fps");
+        assert_eq!(fps_label(29.97002997, 1.0), "29,97 fps");
+        assert_eq!(fps_label(30.0, 0.5), "30 fps · 0,5× → 15 fps");
+        assert_eq!(fps_label(25.0, 0.5), "25 fps · 0,5× → 12,5 fps");
+    }
+
+    #[test]
+    fn cover_corta_laterais_de_video_mais_largo() {
+        let uv = cover_uv(Vec2::new(1000.0, 1000.0), Vec2::new(2000.0, 1000.0));
+        assert!((uv.min.x - 0.25).abs() < 1e-6 && (uv.max.x - 0.75).abs() < 1e-6);
+        assert_eq!((uv.min.y, uv.max.y), (0.0, 1.0));
+    }
+
+    #[test]
+    fn cover_corta_topo_de_video_mais_alto() {
+        let uv = cover_uv(Vec2::new(1920.0, 1080.0), Vec2::new(1080.0, 1920.0));
+        assert_eq!((uv.min.x, uv.max.x), (0.0, 1.0));
+        assert!(uv.min.y > 0.0 && uv.max.y < 1.0);
+    }
+}
