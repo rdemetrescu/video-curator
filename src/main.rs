@@ -392,7 +392,7 @@ async fn index_html() -> Html<&'static str> {
   .theme-white { color: #ffffff; text-shadow: 0 4px 18px rgba(0,0,0,0.85), 0 0 4px rgba(0,0,0,0.9); }
   .theme-black { color: #111111; text-shadow: 0 2px 14px rgba(255,255,255,0.85), 0 0 3px rgba(255,255,255,0.9); }
   .frame { position: fixed; inset: 0; z-index: 2; pointer-events: none; border: 0 solid transparent; transition: border 0.15s; }
-  .frame.excluir { border: 10px solid #dc2626; }
+  .frame.excluir { border: 20px solid #dc2626; }
   .hud {
     position: fixed; bottom: 20px; left: 20px; right: 20px; z-index: 3;
     display: flex; flex-direction: column; gap: 10px;
@@ -400,7 +400,15 @@ async fn index_html() -> Html<&'static str> {
     padding: 12px 20px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.15);
     font-size: 14px; transition: opacity 0.3s;
   }
-  .hud.hidden { opacity: 0; }
+  body:not(.mode-1) .hud { opacity: 0; pointer-events: none; }
+  .marks {
+    position: fixed; bottom: 20px; right: 20px; z-index: 3;
+    display: none; gap: 10px; align-items: center;
+    background: rgba(15, 15, 15, 0.6); backdrop-filter: blur(8px);
+    padding: 8px 14px; border-radius: 12px; font-size: 28px; line-height: 1;
+  }
+  body.mode-2 .marks:not(:empty) { display: flex; }
+  .marks .star { color: #eab308; }
   .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
   .group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .badge { background: #2563eb; padding: 4px 10px; border-radius: 6px; font-weight: bold; }
@@ -414,7 +422,7 @@ async fn index_html() -> Html<&'static str> {
   kbd { background: #333; padding: 2px 6px; border-radius: 4px; font-size: 12px; }
 </style>
 </head>
-<body>
+<body class="mode-1">
   <video id="player" autoplay loop muted playsinline></video>
   <div id="frame" class="frame"></div>
   <div class="overlay">
@@ -425,6 +433,7 @@ async fn index_html() -> Html<&'static str> {
       A Ele toda a glória
     </div>
   </div>
+  <div id="marks" class="marks"></div>
   <div id="hud" class="hud">
     <div class="row">
       <div class="group">
@@ -438,8 +447,7 @@ async fn index_html() -> Html<&'static str> {
       <div>
         <kbd>←</kbd> <kbd>→</kbd> Trocar &nbsp;|&nbsp;
         <kbd>C</kbd> Letra Branca/Preta &nbsp;|&nbsp;
-        <kbd>D</kbd> Escurecer (prévia) &nbsp;|&nbsp;
-        <kbd>H</kbd> Ocultar Barra
+        <kbd>H</kbd> Modo de Exibição
       </div>
       <div class="group">
         <button id="selBtn" class="btn sel" onclick="setStatus('selecionado')"><kbd>F</kbd>☆ Selecionar</button>
@@ -454,7 +462,7 @@ async fn index_html() -> Html<&'static str> {
   let tagList = [];
   let idx = 0;
   let isWhite = true;
-  let darkDim = false;
+  let displayMode = 1;
 
   async function init() {
     const res = await fetch('/api/videos');
@@ -482,7 +490,7 @@ async fn index_html() -> Html<&'static str> {
   function applyPreview() {
     const v = videos[idx];
     const player = document.getElementById('player');
-    const dim = darkDim || hasTag(v, 'escurecer');
+    const dim = hasTag(v, 'escurecer');
     player.style.filter = dim ? 'brightness(0.6)' : 'brightness(1)';
     player.playbackRate = hasTag(v, 'devagar') ? 0.5 : 1;
   }
@@ -501,6 +509,17 @@ async fn index_html() -> Html<&'static str> {
     document.getElementById('frame').className = 'frame' + (v.status === 'excluir' ? ' excluir' : '');
 
     document.querySelectorAll('#tags .btn').forEach(b => b.classList.toggle('active', hasTag(v, b.dataset.tag)));
+
+    // Indicadores compactos do modo 2
+    const marks = [];
+    if (v.status === 'selecionado') marks.push('<span class="star" title="Selecionado">★</span>');
+    if (hasTag(v, 'escurecer')) marks.push('<span title="Escurecido">🌙</span>');
+    if (hasTag(v, 'devagar')) marks.push('<span title="Desacelerado">🐢</span>');
+    if (hasTag(v, 'contador')) marks.push('<span title="Contador">⏱️</span>');
+
+    // Vídeo de contador não leva letra por cima, em nenhum modo
+    document.getElementById('lyrics').style.visibility = hasTag(v, 'contador') ? 'hidden' : 'visible';
+    document.getElementById('marks').innerHTML = marks.join('');
 
     const nSel = videos.filter(x => x.status === 'selecionado').length;
     const nDel = videos.filter(x => x.status === 'excluir').length;
@@ -555,10 +574,13 @@ async fn index_html() -> Html<&'static str> {
       isWhite = !isWhite;
       document.getElementById('lyrics').className = 'lyrics ' + (isWhite ? 'theme-white' : 'theme-black');
     }
-    if (k === 'd') { darkDim = !darkDim; if (videos.length) applyPreview(); }
     if (k === 'f') setStatus('selecionado');
     if (k === 'x') setStatus('excluir');
-    if (k === 'h') document.getElementById('hud').classList.toggle('hidden');
+    if (k === 'h') {
+      // 1: tudo · 2: só indicadores no canto · 3: só o vídeo
+      displayMode = displayMode % 3 + 1;
+      document.body.className = 'mode-' + displayMode;
+    }
     if (/^[1-9]$/.test(e.key) && tagList[+e.key - 1]) toggleTag(tagList[+e.key - 1]);
   });
 
