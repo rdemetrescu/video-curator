@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Monta o pacote do Windows (zip) a partir do Linux: compila o .exe com o mingw
-# e junta o libmpv-2.dll, o ffmpeg (na subpasta ffmpeg\) e o LEIA-ME.
+# e junta o libmpv-2.dll, o ffmpeg (na subpasta ffmpeg\) e o LEIA-ME. Deixa
+# também o .exe sozinho, para quem só quer atualizar o app.
 #
 # Uso: packaging/windows.sh [VERSÃO]     (padrão: a versão do Cargo.toml)
 # Precisa: rustup target add x86_64-pc-windows-gnu, mingw-w64, 7z, curl,
@@ -13,7 +14,10 @@ VERSION="${1:-$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)}"
 WORK=target/pacote-windows
 APP="$WORK/video-curator"
 OUT="target/video-curator-${VERSION}-windows-x86_64.zip"
-rm -rf "$WORK" "$OUT"
+# O .exe avulso leva o nome final: para atualizar, é só substituir o antigo
+EXE="target/pacote-windows-exe/video-curator.exe"
+rm -rf "$WORK" "$OUT" "$(dirname "$EXE")"
+mkdir -p "$(dirname "$EXE")"
 mkdir -p "$WORK/dl" "$WORK/mpv" "$APP/ffmpeg"
 
 # Endereço do arquivo mais novo de uma release do GitHub cujo nome casa com a
@@ -55,6 +59,7 @@ cp "$FF_DIR/LICENSE.txt" "$APP/ffmpeg/LICENSE.txt"
 echo "== compilando o video-curator.exe"
 MPV_LIB_DIR="$PWD/$WORK/mpv" cargo build --release --target x86_64-pc-windows-gnu
 cp target/x86_64-pc-windows-gnu/release/video-curator.exe "$APP/"
+cp target/x86_64-pc-windows-gnu/release/video-curator.exe "$EXE"
 cp "$WORK/mpv/libmpv-2.dll" "$APP/"
 sed 's/$/\r/' LICENSE > "$APP/LICENSE.txt"
 
@@ -66,3 +71,4 @@ sed 's/$/\r/' LICENSE > "$APP/LICENSE.txt"
 
 (cd "$WORK" && zip -qr -9 "$OLDPWD/$OUT" video-curator)
 echo "== pronto: $OUT ($(du -h "$OUT" | cut -f1))"
+echo "== pronto: $EXE ($(du -h "$EXE" | cut -f1))"

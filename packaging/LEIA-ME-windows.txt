@@ -12,6 +12,10 @@ COMO ABRIR
 Mantenha os arquivos juntos: o video-curator.exe precisa do libmpv-2.dll e da
 pasta ffmpeg ao lado dele.
 
+PARA ATUALIZAR: na página de Releases, baixe só o video-curator.exe e
+substitua o antigo nesta pasta. O libmpv-2.dll e a pasta ffmpeg continuam os
+mesmos.
+
 Como o app não é assinado digitalmente, o Windows pode mostrar o aviso
 "O Windows protegeu o computador". Clique em "Mais informações" e depois em
 "Executar assim mesmo".

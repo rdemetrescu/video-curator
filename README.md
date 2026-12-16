@@ -40,13 +40,17 @@ Os pacotes prontos ficam na página de
 
 ### Windows
 
-1. Baixe o `video-curator-<versão>-windows-x86_64.zip`.
+1. Baixe o `video-curator-<versão>-windows-x86_64.zip` (o pacote completo).
 2. Extraia o zip inteiro numa pasta (por exemplo, em Documentos).
 3. Dê dois cliques no `video-curator.exe`.
 
 O zip já traz tudo o que o app precisa: o mpv (`libmpv-2.dll`, que toca os
 vídeos) e o ffmpeg (pasta `ffmpeg`, para as cores e a galeria). Mantenha os
 arquivos juntos.
+
+**Para atualizar**, não precisa baixar o zip de novo: baixe só o
+`video-curator.exe` da versão nova e substitua o antigo na pasta. O mpv e o
+ffmpeg continuam os mesmos.
 
 Como o app não é assinado digitalmente, o Windows pode avisar que "protegeu o
 computador". Clique em **Mais informações** e depois em **Executar assim
