@@ -596,7 +596,6 @@ impl Core {
             .with_analysis(analysis);
         let mut state = state.with_grid_of(&self.state);
         state.display_mode = self.state.display_mode;
-        state.lyrics_white = self.state.lyrics_white;
         state.lyrics_hidden = self.state.lyrics_hidden;
         state.gallery = self.state.gallery;
         self.gallery = None;

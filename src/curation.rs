@@ -11,7 +11,7 @@ use std::{
 
 pub const CURATION_FILE: &str = "curadoria.json";
 const LEGACY_FAV_DIR: &str = "selecionados";
-pub const DEFAULT_TAGS: &[&str] = &["escurecer", "devagar", "contador"];
+pub const DEFAULT_TAGS: &[&str] = &["escurecer", "devagar", "contador", "letra-preta"];
 const VIDEO_EXTS: &[&str] = &["mp4", "webm", "mov", "mkv"];
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]

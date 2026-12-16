@@ -7,7 +7,7 @@ use crate::fonts::FontCatalog;
 use crate::monitors::Monitor;
 use crate::state::{
     Action, AppState, DisplayMode, KindFilter, RatingFilter, TAG_CONTADOR, TAG_DEVAGAR,
-    TAG_ESCURECER,
+    TAG_ESCURECER, TAG_LETRA_PRETA,
 };
 use crate::style::{FontChoice, LyricsStyle};
 use eframe::egui::{
@@ -47,7 +47,7 @@ impl Scene {
             video,
             dimmed: state.is_dimmed(),
             show_lyrics: state.shows_lyrics(),
-            lyrics_white: state.lyrics_white,
+            lyrics_white: state.lyrics_white(),
             outline: state.style().outline,
             shadow: state.style().shadow,
             text: state.style().text.clone(),
@@ -317,7 +317,7 @@ fn shortcuts(ui: &mut egui::Ui) {
         (&["T"], "Próximo slide"),
         (&["Ctrl+T"], "Temporizador"),
         (&["F"], "Fonte"),
-        (&["B"], "Letra Branca/Preta"),
+        (&["B"], "Letra preta neste vídeo"),
         (&["H"], "Modo de Exibição"),
         (&["V"], "Filtros"),
         (&["G"], "Galeria"),
@@ -1375,7 +1375,7 @@ pub fn input_actions(ctx: &egui::Context, arrows: Arrows) -> Vec<Action> {
                 Key::F => Some(Action::ToggleFontPanel),
                 Key::T if modifiers.shift => Some(Action::ToggleTextPanel),
                 Key::T => Some(Action::NextSlide),
-                Key::B => Some(Action::ToggleLyricsTheme),
+                Key::B => Some(Action::ToggleTagNamed(TAG_LETRA_PRETA)),
                 Key::H => Some(Action::CycleDisplayMode),
                 Key::V if modifiers.shift => Some(Action::ClearFilters),
                 Key::A => Some(Action::CycleRatingFilter),
@@ -1552,7 +1552,10 @@ fn draw_gallery(
             p.rect_filled(*cell, 0.0, Color32::from_black_alpha(102));
         }
         if !state.lyrics_hidden && !mark.has_tag(TAG_CONTADOR) {
-            draw_lyrics(&p, *cell, scene, k);
+            // Cada vídeo com a cor de letra dele
+            let mut cell_scene = scene.clone();
+            cell_scene.lyrics_white = !mark.has_tag(TAG_LETRA_PRETA);
+            draw_lyrics(&p, *cell, &cell_scene, k);
         }
         if mark.status == Some(Status::Excluir) {
             p.rect_stroke(

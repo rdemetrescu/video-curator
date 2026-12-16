@@ -19,9 +19,9 @@ favorito, excluir, "precisa escurecer", "deixar mais devagar"...
 - Toca os vídeos da pasta, um por vez (← →), com a letra de exemplo por cima.
 - Mostra vários vídeos ao mesmo tempo numa grade, a galeria (G).
 - Marca cada vídeo como **selecionado** ou **excluir**, e com as tags
-  **escurecer**, **devagar** e **contador**.
-- Simula a letra: fonte, tamanho, sombra ou borda, letra branca ou preta, e
-  texto em slides que passam sozinhos.
+  **escurecer**, **devagar**, **contador** e **letra-preta**.
+- Simula a letra: fonte, tamanho, sombra ou borda, letra preta nos vídeos de
+  fundo claro, e texto em slides que passam sozinhos.
 - Projeta em tela cheia no monitor ou projetor escolhido (F11).
 - Filtra os vídeos pela avaliação (favoritos, excluídos, não avaliados), pelo
   tipo (fundos ou contadores) e pela cor dominante (Azul, Roxo, Vermelho...).
@@ -81,10 +81,10 @@ video-curator ~/Vídeos/fundos
 | ← → | Trocar vídeo |
 | Espaço / X | Selecionar / marcar para excluir |
 | Shift+X | Apagar os vídeos marcados com X: mostra a lista e, se você confirmar, manda para a lixeira |
-| E / D / C | Tags `escurecer` / `devagar` / `contador` |
+| E / D / C / B | Tags `escurecer` / `devagar` / `contador` / `letra-preta` |
 | ↑ ↓ | Estilo da letra: normal → sombra → borda |
 | F | Fonte da letra (↑ ↓ percorrem as fontes, ← → mudam o tamanho; cada fonte guarda o seu tamanho) |
-| B | Letra branca / preta |
+| B | Letra preta (com borda e sombra brancas) só neste vídeo, para fundos claros. É a tag `letra-preta`: fica gravada e vale também na galeria e na projeção |
 | Shift+T | Editar o texto da letra. Blocos separados por uma linha em branco viram slides; o intervalo (padrão 5 s) é configurado na mesma janela |
 | T | Próximo slide |
 | Ctrl+T | Liga/desliga a troca automática dos slides (começa ligada) |
@@ -108,7 +108,8 @@ projeção em tela cheia, em todos os projetores.
 
 1. Abra a pasta com os vídeos baixados.
 2. Passe por eles com ← →. Aperte Espaço nos que você quer e X nos que não
-   servem. Use E, D e C para lembrar de ajustes que vai fazer no Holyrics.
+   servem. Use E, D e C para lembrar de ajustes que vai fazer no Holyrics, e B nos
+   de fundo claro, que pedem letra preta.
 3. Use os filtros (V): "não avaliados" mostra só o que falta, e a cor agrupa
    os parecidos. A galeria (G) ajuda a comparar vários de uma vez.
 4. Aperte Shift+X para mandar para a lixeira os vídeos marcados com X.

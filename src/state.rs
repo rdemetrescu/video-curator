@@ -32,11 +32,10 @@ impl DisplayMode {
 pub enum Action {
     Next,
     Prev,
-    ToggleLyricsTheme,
     ToggleStatus(Status),
     /// Índice na lista de tags (botões do rodapé).
     ToggleTag(usize),
-    /// Tag pelo nome (teclas E, D, C).
+    /// Tag pelo nome (teclas E, D, C, B).
     ToggleTagNamed(&'static str),
     CycleDisplayMode,
     /// Liga/desliga a projeção nos monitores selecionados (F11).
@@ -53,7 +52,7 @@ pub enum Action {
     /// Letra maior / menor (← → com a janela de fonte aberta).
     BiggerLyrics,
     SmallerLyrics,
-    /// Mostra/esconde a janela de escolha da fonte da letra (L).
+    /// Mostra/esconde a janela de escolha da fonte da letra (F).
     ToggleFontPanel,
     /// Mostra/esconde a janela de edição do texto da letra (Shift+T).
     ToggleTextPanel,
@@ -196,6 +195,8 @@ pub struct GalleryPage {
 pub const TAG_ESCURECER: &str = "escurecer";
 pub const TAG_DEVAGAR: &str = "devagar";
 pub const TAG_CONTADOR: &str = "contador";
+/// Letra preta (com borda e sombra brancas) neste vídeo: para fundos claros.
+pub const TAG_LETRA_PRETA: &str = "letra-preta";
 
 /// Tecla de atalho de cada tag padrão. Tags extras (criadas no
 /// curadoria.json) não têm tecla: só o botão no rodapé.
@@ -204,6 +205,7 @@ pub fn tag_key(tag: &str) -> Option<&'static str> {
         TAG_ESCURECER => Some("E"),
         TAG_DEVAGAR => Some("D"),
         TAG_CONTADOR => Some("C"),
+        TAG_LETRA_PRETA => Some("B"),
         _ => None,
     }
 }
@@ -213,7 +215,6 @@ pub struct AppState {
     curation: Curation,
     videos: Vec<String>,
     idx: usize,
-    pub lyrics_white: bool,
     pub display_mode: DisplayMode,
     pub error: Option<String>,
     /// Fonte, borda e sombra da letra (gravados em `style::save`).
@@ -246,7 +247,6 @@ impl AppState {
             curation,
             videos,
             idx: 0,
-            lyrics_white: true,
             display_mode: DisplayMode::Full,
             error: None,
             style: LyricsStyle::default(),
@@ -596,6 +596,11 @@ impl AppState {
         !self.lyrics_hidden && !self.current_has_tag(TAG_CONTADOR)
     }
 
+    /// A letra do vídeo atual é branca (sem a tag letra-preta).
+    pub fn lyrics_white(&self) -> bool {
+        !self.current_has_tag(TAG_LETRA_PRETA)
+    }
+
     /// Marcação de qualquer vídeo da pasta (para os quadrinhos da galeria).
     pub fn mark_of(&self, name: &str) -> Mark {
         self.curation.mark(name)
@@ -705,7 +710,6 @@ impl AppState {
         match action {
             Action::Next => self.next(),
             Action::Prev => self.prev(),
-            Action::ToggleLyricsTheme => self.lyrics_white = !self.lyrics_white,
             Action::ToggleStatus(s) => {
                 self.toggle_status(s);
                 self.snap_to_visible();
@@ -979,6 +983,20 @@ mod tests {
         s.apply(Action::ToggleStatus(Status::Excluir)); // a sai
         assert_eq!(s.current_name(), Some("b.mov"));
         assert_eq!(s.position(), (0, 2));
+        fs::remove_dir_all(d).ok();
+    }
+
+    #[test]
+    fn letra_preta_vale_so_para_o_video_e_grava() {
+        let d = temp_dir("preta");
+        let mut s = AppState::new(d.clone(), Curation::default());
+        assert!(s.lyrics_white());
+        s.apply(Action::ToggleTagNamed(TAG_LETRA_PRETA));
+        assert!(!s.lyrics_white());
+        s.next();
+        assert!(s.lyrics_white()); // os outros continuam com letra branca
+        let saved = curation::load_curation(&d).unwrap();
+        assert_eq!(saved.mark("a.mp4").tags, vec![TAG_LETRA_PRETA]);
         fs::remove_dir_all(d).ok();
     }
 

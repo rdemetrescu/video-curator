@@ -25,8 +25,8 @@ aberta ou pergunta qual é (P troca a pasta com o app aberto).
 
 Teclas:
   ← →     Trocar vídeo           Espaço  Selecionar      X  Marcar para excluir
-  E D C   Tags escurecer/devagar/contador
-  ↑ ↓     Estilo da letra        F       Fonte da letra  B  Letra branca/preta
+  E D C B Tags escurecer/devagar/contador/letra-preta (letra preta neste vídeo)
+  ↑ ↓     Estilo da letra        F       Fonte da letra
   Shift+T Editar o texto (slides)  t  Próximo slide  Ctrl+T  Liga/desliga o temporizador
   H       Modo de exibição       M       Monitores       F11  Projetar/parar
   P       Trocar a pasta dos vídeos
