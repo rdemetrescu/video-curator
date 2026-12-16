@@ -39,7 +39,8 @@ Teclas:
   G       Galeria: grade com vários vídeos (setas escolhem, Enter abre,
           PageUp/PageDown página, + − tamanho da grade, Esc ou G volta)
   L       Esconde/mostra a letra
-  Esc  Fecha a janela aberta (fonte/texto/cores/monitores/apagar); senão para a projeção; senão sai do app
+  Esc  Fecha a janela aberta (fonte/texto/filtros/monitores/apagar); senão sai
+       da galeria (ou volta a ela); senão para a projeção; senão sai do app
   Na janela de fonte (F): ↑ ↓ percorrem as fontes, ← → tamanho da letra
 
 Opções:

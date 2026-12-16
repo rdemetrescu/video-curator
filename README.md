@@ -17,13 +17,14 @@ favorito, excluir, "precisa escurecer", "deixar mais devagar"...
 ## O que ele faz
 
 - Toca os vídeos da pasta, um por vez (← →), com a letra de exemplo por cima.
+- Mostra vários vídeos ao mesmo tempo numa grade, a galeria (G).
 - Marca cada vídeo como **selecionado** ou **excluir**, e com as tags
   **escurecer**, **devagar** e **contador**.
 - Simula a letra: fonte, tamanho, sombra ou borda, letra branca ou preta, e
   texto em slides que passam sozinhos.
 - Projeta em tela cheia no monitor ou projetor escolhido (F11).
-- Agrupa os vídeos pela cor dominante (Azul, Roxo, Vermelho...) e filtra por
-  grupo.
+- Filtra os vídeos pela avaliação (favoritos, excluídos, não avaliados), pelo
+  tipo (fundos ou contadores) e pela cor dominante (Azul, Roxo, Vermelho...).
 - Apaga de uma vez os vídeos marcados para excluir.
 
 As marcações ficam num arquivo `curadoria.json` **dentro da pasta dos vídeos**.
@@ -81,10 +82,10 @@ video-curator ~/Vídeos/fundos
 | P | Trocar a pasta dos vídeos |
 | M | Escolher os monitores da projeção (padrão: os secundários) |
 | F11 | Projetar / parar a projeção |
-| Esc | Fecha a janela aberta (fonte, texto, cores, monitores, apagar). Sem janela aberta, para a projeção. Sem projeção, fecha o app |
+| Esc | Fecha a janela aberta (fonte, texto, filtros, monitores, apagar). Sem janela aberta, sai da galeria (ou volta para ela, se o vídeo foi aberto por lá). Depois, para a projeção. Por último, fecha o app |
 
-As janelas de fonte, texto, cores e monitores também aparecem na projeção em
-tela cheia.
+As janelas de fonte, texto, filtros, monitores e apagar também aparecem na
+projeção em tela cheia, em todos os projetores.
 
 ## Fluxo sugerido
 
@@ -98,10 +99,12 @@ tela cheia.
 
 ## Galeria
 
-Aperte **V** para ver vários vídeos tocando ao mesmo tempo numa grade, já com a
+Aperte **G** para ver vários vídeos tocando ao mesmo tempo numa grade, já com a
 letra em miniatura (do jeito que vai ficar no telão, só que menor), as
 marcações e o efeito de escurecer e devagar em cada quadrinho. Ela segue os
-filtros (V) e aparece também em todos os projetores.
+filtros (V) e aparece também em todos os projetores. As marcações dos
+quadrinhos seguem o modo do H (e o Shift), e o L esconde a letra, como na tela
+normal. Enquanto a galeria está aberta, o vídeo grande fica pausado.
 
 | Tecla | Na galeria |
 |---|---|
@@ -150,7 +153,7 @@ estrelas azuladas fica em "Azul". Em "Sem cor" ficam só os vídeos realmente se
 cor (pretos, cinzas ou brancos). No app, o rodapé mostra a paleta do vídeo
 atual.
 
-A análise precisa do **ffmpeg**:
+A análise de cores e as prévias da galeria precisam do **ffmpeg**:
 
 - **Windows:** baixe o ffmpeg (por exemplo, o "release essentials" de
   gyan.dev) e copie o `ffmpeg.exe` e o `ffprobe.exe` da pasta `bin` para a
@@ -162,7 +165,7 @@ A análise precisa do **ffmpeg**:
 
 **Shift+X** abre uma janela com a lista dos vídeos marcados com X e o espaço que
 eles ocupam. Se você confirmar, eles vão para a **lixeira** do sistema, de onde
-ainda dá para recuperar. A mesma limpeza tira do `curadoria.json` as marcações
+ainda dá para recuperar (as prévias da galeria deles são apagadas). A mesma limpeza tira do `curadoria.json` as marcações
 de vídeos que não existem mais.
 
 ## Onde achar bons vídeos em loop
@@ -196,6 +199,7 @@ vez**, sem passar pela lixeira. Ele mostra a lista e pede confirmação antes; c
 |---|---|---|
 | `curadoria.json` | na pasta dos vídeos | marcações (selecionado, excluir, tags) |
 | `analise.json` | na pasta dos vídeos | cores de cada vídeo |
+| `.previas/` | na pasta dos vídeos (escondida) | prévias da galeria; pode apagar, elas são geradas de novo |
 | `estilo.json` | `~/.config/video-curator/` (Windows: `%APPDATA%\video-curator\`) | texto, fonte, tamanho e estilo da letra |
 | `pasta.txt` | mesma pasta do `estilo.json` | última pasta de vídeos aberta |
 
@@ -246,7 +250,7 @@ Para distribuir, entregue estes arquivos juntos, na mesma pasta:
 
 - `target/x86_64-pc-windows-gnu/release/video-curator.exe`
 - `libmpv-2.dll`
-- opcional, para a análise de cores: `ffmpeg.exe` e `ffprobe.exe`
+- opcional, para a análise de cores e a galeria: `ffmpeg.exe` e `ffprobe.exe`
 
 No Windows, o `.exe` abre sem a janela preta do console. Quando é chamado pelo
 terminal com opções, ele escreve a saída nesse terminal.
