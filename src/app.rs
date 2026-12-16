@@ -80,6 +80,9 @@ struct Core {
     preview_error: Option<String>,
     /// Largura (em pixels) dos quadrinhos na janela condutora.
     gallery_cell_px: f32,
+    /// Shift segurado na janela com o foco (e qual é ela): todas as janelas
+    /// espiam as informações juntas, não só a que recebe o teclado.
+    peek: Option<egui::ViewportId>,
 }
 
 /// O `Core` guarda recursos OpenGL e do mpv que não são `Send`. As closures das
@@ -655,6 +658,28 @@ impl Core {
         (slides[self.slide_index].clone(), self.slide_index, total)
     }
 
+    /// Lê o Shift da janela que tem o foco. Só ela recebe o teclado; as outras
+    /// usam o que ela leu. Se ela perde o foco, o Shift deixa de valer (não
+    /// dá para saber quando ele foi solto).
+    fn sync_peek(&mut self, ctx: &egui::Context) {
+        let id = ctx.viewport_id();
+        let (focused, shift) =
+            ctx.input(|i| (i.viewport().focused.unwrap_or(false), i.modifiers.shift));
+        let peek = focused && shift && !ctx.text_edit_focused();
+        let before = self.peek;
+        if peek {
+            self.peek = Some(id);
+        } else if self.peek == Some(id) || (focused && self.peek.is_some()) {
+            self.peek = None;
+        }
+        if self.peek != before {
+            self.repaint_all(ctx);
+            for p in self.projection_ids() {
+                ctx.request_repaint_of(p);
+            }
+        }
+    }
+
     /// Abre/fecha os quadrinhos da galeria, gera as prévias que faltam e
     /// mantém tocando os da página atual.
     fn sync_gallery(&mut self, ctx: &egui::Context) {
@@ -771,6 +796,7 @@ impl Core {
         for a in actions {
             self.handle(ctx, a);
         }
+        self.sync_peek(ctx);
         self.poll_folder_pick(ctx);
         self.poll_analysis(ctx);
         self.sync_fonts(ctx);
@@ -882,6 +908,7 @@ impl CuratorApp {
             preview_job: None,
             preview_error: None,
             gallery_cell_px: 480.0,
+            peek: None,
             analysis_job: None,
             analysis_error: None,
             show_purge_panel: false,
@@ -944,7 +971,8 @@ fn projection_ui(ui: &mut egui::Ui, cell: &CoreCell) {
         .is_none()
         .then(|| core.player.as_ref().and_then(|p| p.fps()))
         .flatten();
-    let mut clicked = view::draw_main(ui, &core.state, &scene, gallery.as_ref(), fps, None);
+    let peek = core.peek.is_some();
+    let mut clicked = view::draw_main(ui, &core.state, &scene, gallery.as_ref(), peek, fps, None);
     // Em tela cheia a principal fica minimizada: as janelas (fonte, texto,
     // cores, monitores) aparecem aqui
     if let Some(primary) = core.panels_role(ctx.viewport_id()) {
@@ -1011,8 +1039,15 @@ impl eframe::App for CuratorApp {
             .is_none()
             .then(|| core.player.as_ref().and_then(|p| p.fps()))
             .flatten();
-        let mut clicked =
-            view::draw_main(ui, &core.state, &scene, gallery.as_ref(), fps, extra_error);
+        let mut clicked = view::draw_main(
+            ui,
+            &core.state,
+            &scene,
+            gallery.as_ref(),
+            core.peek.is_some(),
+            fps,
+            extra_error,
+        );
         if core.panels_role(ctx.viewport_id()) == Some(true) {
             clicked.extend(core.draw_panels(&ctx, true));
         }

@@ -350,7 +350,12 @@ impl AppState {
         let still = filter
             .as_ref()
             .is_some_and(|f| self.color_groups().iter().any(|(g, _)| g == f));
-        self.set_color_filter(if still { filter } else { None });
+        if still {
+            // O filtro continua o mesmo: fica no vídeo atual
+            self.color_filter = filter;
+        } else if filter.is_some() {
+            self.set_color_filter(None);
+        }
     }
 
     /// Vai para o vídeo `name`, se existir (e o filtro deixar).
@@ -455,12 +460,10 @@ impl AppState {
             .count()
     }
 
-    /// Depois de mudar um filtro: se o vídeo atual saiu, vai para o próximo
-    /// que passa.
+    /// Depois de mudar um filtro: vai para o primeiro vídeo que passa (1/N).
+    /// Sem nenhum, fica onde está.
     fn after_filter_change(&mut self) {
-        if !self.visible(self.idx) {
-            self.step(1);
-        }
+        self.select_position(0);
     }
 
     /// O vídeo atual passa pelos filtros (se não, ele continua na tela até
@@ -830,13 +833,14 @@ mod tests {
         let mut s = AppState::new(d.clone(), Curation::default()).with_analysis(Some(analysis));
         assert_eq!(s.color_groups()[0], ("Azul".to_string(), 2));
 
-        s.next(); // b (Laranja)
-        s.apply(Action::NextColorGroup); // Azul: sai do b, vai para o c
+        s.next();
+        s.next(); // c (Azul)
+        s.apply(Action::NextColorGroup); // Azul: sempre começa no primeiro
         assert_eq!(s.color_filter(), Some("Azul"));
-        assert_eq!(s.current_name(), Some("c.webm"));
-        assert_eq!(s.position(), (1, 2));
-        s.next(); // pula o b
         assert_eq!(s.current_name(), Some("a.mp4"));
+        assert_eq!(s.position(), (0, 2));
+        s.next(); // pula o b
+        assert_eq!(s.current_name(), Some("c.webm"));
 
         s.apply(Action::NextColorGroup); // Laranja
         assert_eq!(s.current_name(), Some("b.mov"));
@@ -847,12 +851,22 @@ mod tests {
         assert_eq!(s.color_filter(), Some("Azul"));
         s.apply(Action::PrevColorGroup); // todas
         assert_eq!(s.color_filter(), None);
-        assert_eq!(s.position(), (2, 3));
+        assert_eq!(s.position(), (0, 3));
         s.apply(Action::PrevColorGroup); // já é o primeiro: fica
         assert_eq!(s.color_filter(), None);
 
         s.set_color_filter(Some("Laranja".into()));
         assert_eq!(s.current_name(), Some("b.mov"));
+
+        // Análise refeita com o mesmo filtro: fica no vídeo atual
+        s.set_color_filter(Some("Azul".into()));
+        s.next(); // c
+        let mut again = Analysis::default();
+        again.videos.insert("a.mp4".into(), color("Azul"));
+        again.videos.insert("b.mov".into(), color("Laranja"));
+        again.videos.insert("c.webm".into(), color("Azul"));
+        s.set_analysis(again);
+        assert_eq!(s.current_name(), Some("c.webm"));
         fs::remove_dir_all(d).ok();
     }
 

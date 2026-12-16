@@ -1503,6 +1503,7 @@ fn draw_gallery(
     state: &AppState,
     scene: &Scene,
     gallery: &GalleryView,
+    peek: bool,
     fps: Option<f64>,
     extra_error: Option<&str>,
 ) -> Vec<Action> {
@@ -1510,7 +1511,6 @@ fn draw_gallery(
     let screen = ui.max_rect();
     let painter = ui.painter().clone();
     painter.rect_filled(screen, 0.0, Color32::BLACK);
-    let peek = ui.input(|i| i.modifiers.shift) && !ui.ctx().text_edit_focused();
     let marks_visible = match state.display_mode {
         DisplayMode::Full | DisplayMode::Indicators => true,
         DisplayMode::VideoOnly => peek,
@@ -1705,16 +1705,20 @@ fn draw_gallery_bar(
 }
 
 /// Desenha a janela principal conforme o modo de exibição (ou a galeria).
+///
+/// `peek`: Shift segurado (em qualquer janela) espia as informações nos modos
+/// mais limpos do H.
 pub fn draw_main(
     ui: &mut egui::Ui,
     state: &AppState,
     scene: &Scene,
     gallery: Option<&GalleryView>,
+    peek: bool,
     fps: Option<f64>,
     extra_error: Option<&str>,
 ) -> Vec<Action> {
     if let Some(gallery) = gallery {
-        return draw_gallery(ui, state, scene, gallery, fps, extra_error);
+        return draw_gallery(ui, state, scene, gallery, peek, fps, extra_error);
     }
     let rect = ui.max_rect();
     let painter = ui.painter();
@@ -1722,9 +1726,6 @@ pub fn draw_main(
     if state.current_mark().status == Some(Status::Excluir) {
         draw_exclusion_border(painter, rect);
     }
-    // Shift segurado espia as informações nos modos mais limpos (menos
-    // enquanto se digita num campo de texto)
-    let peek = ui.input(|i| i.modifiers.shift) && !ui.ctx().text_edit_focused();
     match state.display_mode {
         DisplayMode::Full => return draw_hud(ui.ctx(), rect, state, fps, extra_error),
         DisplayMode::Indicators => draw_indicators(ui.ctx(), state),
