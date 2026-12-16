@@ -73,6 +73,13 @@ struct Core {
     show_purge_panel: bool,
     /// Janela de escolher pasta aberta (P): a resposta chega por aqui.
     folder_pick: Option<mpsc::Receiver<Option<PathBuf>>>,
+    /// Quadrinhos tocando, enquanto a galeria está aberta.
+    gallery: Option<crate::gallery::Gallery>,
+    /// Geração das prévias que faltam e o último erro dela.
+    preview_job: Option<crate::gallery::PreviewJob>,
+    preview_error: Option<String>,
+    /// Largura (em pixels) dos quadrinhos na janela condutora.
+    gallery_cell_px: f32,
 }
 
 /// O `Core` guarda recursos OpenGL e do mpv que não são `Send`. As closures das
@@ -151,6 +158,18 @@ impl Core {
                 let label = self.state.style().effect_label();
                 self.toast(ctx, format!("Letra: {}", label));
             }
+            if let Action::GridZoom(_) = action {
+                let (cols, rows) = self.state.grid();
+                self.toast(ctx, format!("Grade {}x{}", cols, rows));
+            }
+            if action == Action::ToggleLyrics {
+                let msg = if self.state.lyrics_hidden {
+                    "Letra escondida (L mostra)"
+                } else {
+                    "Letra visível"
+                };
+                self.toast(ctx, msg.to_string());
+            }
             if matches!(action, Action::BiggerLyrics | Action::SmallerLyrics) {
                 let size = self.state.style().size_percent();
                 self.toast(ctx, format!("Tamanho da letra: {}%", size));
@@ -192,6 +211,12 @@ impl Core {
             Action::Escape if self.show_purge_panel => self.show_purge_panel = false,
             Action::Escape if self.show_text_panel => self.show_text_panel = false,
             Action::Escape if self.show_monitor_panel => self.show_monitor_panel = false,
+            // Da galeria volta ao vídeo; do vídeo aberto pela galeria, volta a ela
+            Action::Escape if self.state.gallery => self.state.gallery = false,
+            Action::Escape if self.state.from_gallery => {
+                self.state.gallery = true;
+                self.state.from_gallery = false;
+            }
             Action::Escape if self.projecting => self.projecting = false,
             Action::Escape => {
                 ctx.send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::Close)
@@ -262,6 +287,8 @@ impl Core {
             view::Arrows::Fonts
         } else if self.show_color_panel {
             view::Arrows::Colors
+        } else if self.state.gallery {
+            view::Arrows::Gallery
         } else {
             view::Arrows::Style
         }
@@ -356,13 +383,22 @@ impl Core {
         if let Some(player) = self.player.as_mut() {
             player.stop();
         }
+        // Os quadrinhos seguram as prévias abertas
+        self.gallery = None;
         let mut curation = self.state.curation().clone();
         let result = crate::curation::execute_purge(&dir, &mut curation, plan, |path| {
             // O mpv fecha o arquivo logo depois do stop: tenta mais algumas vezes
             let mut last = String::new();
             for _ in 0..10 {
                 match trash::delete(path) {
-                    Ok(()) => return Ok(()),
+                    Ok(()) => {
+                        if let Some(name) = path.file_name() {
+                            let preview =
+                                crate::gallery::preview_path(&dir, &name.to_string_lossy());
+                            let _ = std::fs::remove_file(preview);
+                        }
+                        return Ok(());
+                    }
                     Err(e) => last = e.to_string(),
                 }
                 std::thread::sleep(Duration::from_millis(100));
@@ -525,11 +561,16 @@ impl Core {
             }
         };
         let analysis = crate::colors::Analysis::load(&dir);
-        let mut state = AppState::new(dir.clone(), curation)
+        let state = AppState::new(dir.clone(), curation)
             .with_style(self.state.style().clone())
             .with_analysis(analysis);
+        let mut state = state.with_grid_of(&self.state);
         state.display_mode = self.state.display_mode;
         state.lyrics_white = self.state.lyrics_white;
+        state.lyrics_hidden = self.state.lyrics_hidden;
+        state.gallery = self.state.gallery;
+        self.gallery = None;
+        self.preview_job = None;
         self.state = state;
         self.loaded = None;
         crate::folder::remember(&dir);
@@ -585,11 +626,101 @@ impl Core {
         (slides[self.slide_index].clone(), self.slide_index, total)
     }
 
+    /// Abre/fecha os quadrinhos da galeria, gera as prévias que faltam e
+    /// mantém tocando os da página atual.
+    fn sync_gallery(&mut self, ctx: &egui::Context) {
+        let dir = self.state.video_dir().to_path_buf();
+        if let Some(job) = &self.preview_job {
+            let ready = job.take_ready();
+            if let Some(g) = self.gallery.as_mut().filter(|g| g.dir == job.dir) {
+                for name in ready {
+                    g.mark_ready(name);
+                }
+            }
+            if let Some(failed) = job.finished() {
+                self.preview_error = failed.first().map(|(name, e)| {
+                    if name.is_empty() {
+                        e.clone()
+                    } else {
+                        format!("{} prévia(s) falharam (ex.: {}: {})", failed.len(), name, e)
+                    }
+                });
+                self.preview_job = None;
+            }
+        }
+        if !self.state.gallery {
+            self.gallery = None;
+            return;
+        }
+        if self.gallery.as_ref().is_none_or(|g| g.dir != dir) {
+            let names = self.state.video_names();
+            self.gallery = Some(crate::gallery::Gallery::new(&dir, names));
+            if self.preview_job.is_none() {
+                self.preview_error = None;
+                self.preview_job = crate::gallery::PreviewJob::start_missing(&dir, names);
+            }
+        }
+        // O tamanho dos quadrinhos vem da janela condutora (a do projetor,
+        // ao projetar)
+        if ctx.viewport_id() == self.driver_id() {
+            let screen = ctx.content_rect();
+            let (cols, rows) = self.state.grid();
+            let area = view::gallery_area(screen, self.state.display_mode);
+            if let Some(cell) = view::grid_cells(area, cols, rows).first() {
+                self.gallery_cell_px = cell.width() * ctx.pixels_per_point();
+            }
+        }
+        let wanted: Vec<(String, bool)> = self
+            .state
+            .gallery_page()
+            .items
+            .into_iter()
+            .map(|(_, name)| {
+                let slow = self.state.mark_of(&name).has_tag(crate::state::TAG_DEVAGAR);
+                (name, slow)
+            })
+            .collect();
+        let size = crate::gallery::Gallery::decode_size(self.gallery_cell_px);
+        if let Some(g) = self.gallery.as_mut() {
+            g.sync(ctx, &wanted, size);
+        }
+    }
+
+    /// A página atual da galeria, para desenhar (se ela estiver aberta).
+    fn gallery_view(&self) -> Option<view::GalleryView> {
+        let g = self.gallery.as_ref()?;
+        let page = self.state.gallery_page();
+        let generating = self.preview_job.as_ref().map(|j| j.progress());
+        let cells = page
+            .items
+            .into_iter()
+            .map(|(pos, name)| view::GalleryCell {
+                pos,
+                texture: g.texture(&name),
+                pending: !g.is_ready(&name) && generating.is_some(),
+                name,
+            })
+            .collect();
+        Some(view::GalleryView {
+            cells,
+            page: page.page,
+            pages: page.pages,
+            generating,
+            error: self.preview_error.clone(),
+        })
+    }
+
     /// Mantém o mpv tocando o vídeo atual na velocidade certa.
     fn sync_player(&mut self) {
         let Some(player) = self.player.as_mut() else {
             return;
         };
+        // Com a galeria aberta o vídeo grande fica parado (e não troca de
+        // arquivo a cada passo pela grade)
+        player.set_pause(self.state.gallery);
+        if self.state.gallery {
+            return;
+        }
         if self.loaded != Some(self.state.index()) {
             self.loaded = Some(self.state.index());
             if let Some(path) = self.state.current_path() {
@@ -615,6 +746,7 @@ impl Core {
         self.poll_analysis(ctx);
         self.sync_fonts(ctx);
         self.sync_player();
+        self.sync_gallery(ctx);
 
         let driver = self.driver_id();
         *self.driver.lock().unwrap() = driver;
@@ -717,6 +849,10 @@ impl CuratorApp {
             font_error,
             toast: None,
             folder_pick: None,
+            gallery: None,
+            preview_job: None,
+            preview_error: None,
+            gallery_cell_px: 480.0,
             analysis_job: None,
             analysis_error: None,
             show_purge_panel: false,
@@ -767,11 +903,19 @@ fn projection_ui(ui: &mut egui::Ui, cell: &CoreCell) {
     }
     // O app serve para escolher os vídeos (não é a projeção do culto): a
     // projeção segue o modo do H, com barra, marcações e borda de excluído.
-    if core.state.display_mode == DisplayMode::VideoOnly && !core.any_panel_open() {
+    // (na galeria o mouse escolhe os quadrinhos)
+    if core.state.display_mode == DisplayMode::VideoOnly
+        && !core.any_panel_open()
+        && !core.state.gallery
+    {
         ctx.set_cursor_icon(egui::CursorIcon::None);
     }
-    let fps = core.player.as_ref().and_then(|p| p.fps());
-    let mut clicked = view::draw_main(ui, &core.state, &scene, fps, None);
+    let gallery = core.gallery_view();
+    let fps = gallery
+        .is_none()
+        .then(|| core.player.as_ref().and_then(|p| p.fps()))
+        .flatten();
+    let mut clicked = view::draw_main(ui, &core.state, &scene, gallery.as_ref(), fps, None);
     // Em tela cheia a principal fica minimizada: as janelas (fonte, texto,
     // cores, monitores) aparecem aqui
     if let Some(primary) = core.panels_role(ctx.viewport_id()) {
@@ -833,8 +977,13 @@ impl eframe::App for CuratorApp {
             .or(playback_error.as_deref())
             .or(core.projection_error.as_deref())
             .or(core.font_error.as_deref());
-        let fps = core.player.as_ref().and_then(|p| p.fps());
-        let mut clicked = view::draw_main(ui, &core.state, &scene, fps, extra_error);
+        let gallery = core.gallery_view();
+        let fps = gallery
+            .is_none()
+            .then(|| core.player.as_ref().and_then(|p| p.fps()))
+            .flatten();
+        let mut clicked =
+            view::draw_main(ui, &core.state, &scene, gallery.as_ref(), fps, extra_error);
         if core.panels_role(ctx.viewport_id()) == Some(true) {
             clicked.extend(core.draw_panels(&ctx, true));
         }
@@ -857,6 +1006,9 @@ impl eframe::App for CuratorApp {
         if core.projecting {
             // Prévia: a projeção é que conduz o vídeo
             ctx.request_repaint_after(PREVIEW_INTERVAL);
+        } else if core.state.gallery {
+            // Os quadrinhos chegam sem aviso: redesenha a cada vsync
+            ctx.request_repaint();
         }
         self.show_projections(&ctx, core);
     }

@@ -148,7 +148,7 @@ pub fn draw_scene(painter: &egui::Painter, rect: Rect, scene: &Scene) {
         painter.rect_filled(rect, 0.0, Color32::from_black_alpha(102));
     }
     if scene.show_lyrics {
-        draw_lyrics(painter, rect, scene);
+        draw_lyrics(painter, rect, scene, 1.0);
     }
 }
 
@@ -175,11 +175,14 @@ pub fn cover_uv(area: Vec2, video: Vec2) -> Rect {
     }
 }
 
-fn draw_lyrics(painter: &egui::Painter, rect: Rect, scene: &Scene) {
+/// `k`: escala da miniatura (1 = tela cheia). Na galeria, cada quadrinho é a
+/// tela inteira reduzida: a letra (e borda e sombra) encolhe na mesma
+/// proporção, para mostrar a legibilidade que ela terá no telão.
+fn draw_lyrics(painter: &egui::Painter, rect: Rect, scene: &Scene, k: f32) {
     let white = scene.lyrics_white;
     // font-size: clamp(2rem, 4.5vw, 5rem); padding: 5vw; line-height: 1.3
     // (vezes o tamanho escolhido com ← → na janela de fonte)
-    let size = (rect.width() * 0.045).clamp(32.0, 80.0) * scene.size_scale;
+    let size = (rect.width() / k * 0.045).clamp(32.0, 80.0) * scene.size_scale * k;
     let padding = rect.width() * 0.05;
     let (color, shadow) = if white {
         (Color32::WHITE, Color32::BLACK)
@@ -190,7 +193,7 @@ fn draw_lyrics(painter: &egui::Painter, rect: Rect, scene: &Scene) {
     let mut job = LayoutJob {
         halign: Align::Center,
         wrap: egui::text::TextWrapping {
-            max_width: (rect.width() - 2.0 * padding).max(100.0),
+            max_width: (rect.width() - 2.0 * padding).max(100.0 * k),
             ..Default::default()
         },
         ..Default::default()
@@ -210,9 +213,12 @@ fn draw_lyrics(painter: &egui::Painter, rect: Rect, scene: &Scene) {
 
     // Cópias do texto em volta da posição: é como o egui consegue contorno e
     // sombra (não tem text-shadow nem stroke de texto).
+    // Miniaturas: menos cópias (são muitos quadrinhos e a diferença não se vê)
     let ring = |radius: f32, dy: f32, copies: usize, c: Color32| {
-        for k in 0..copies {
-            let a = k as f32 / copies as f32 * std::f32::consts::TAU;
+        let copies = if k < 0.5 { (copies / 2).max(6) } else { copies };
+        let (radius, dy) = (radius * k, dy * k);
+        for i in 0..copies {
+            let a = i as f32 / copies as f32 * std::f32::consts::TAU;
             let d = Vec2::new(a.cos() * radius, a.sin() * radius + dy);
             painter.add(
                 egui::epaint::TextShape::new(pos + d, galley.clone(), c)
@@ -234,7 +240,7 @@ fn draw_lyrics(painter: &egui::Painter, rect: Rect, scene: &Scene) {
     }
     if scene.outline {
         // Contorno sólido proporcional ao tamanho da letra.
-        let width = (size * 0.05).max(2.0);
+        let width = (size / k * 0.05).max(2.0);
         ring(width, 0.0, 24, shadow);
         ring(width * 0.5, 0.0, 12, shadow);
     }
@@ -311,6 +317,8 @@ fn shortcuts(ui: &mut egui::Ui) {
         (&["B"], "Letra Branca/Preta"),
         (&["H"], "Modo de Exibição"),
         (&["G"], "Cores"),
+        (&["V"], "Galeria"),
+        (&["L"], "Esconder letra"),
         (&["F11"], "Projetar"),
         (&["Esc"], "Sair"),
         (&["M"], "Monitores"),
@@ -566,20 +574,7 @@ enum Indicator {
 /// Modo 2: indicadores compactos no canto inferior direito. Os ícones são
 /// desenhados com formas (não dependem de fontes de emoji do sistema).
 pub fn draw_indicators(ctx: &egui::Context, state: &AppState) {
-    let mark = state.current_mark();
-    let mut icons = Vec::new();
-    if mark.status == Some(Status::Selecionado) {
-        icons.push(Indicator::Selected);
-    }
-    if mark.has_tag(TAG_ESCURECER) {
-        icons.push(Indicator::Dimmed);
-    }
-    if mark.has_tag(TAG_DEVAGAR) {
-        icons.push(Indicator::Slow);
-    }
-    if mark.has_tag(TAG_CONTADOR) {
-        icons.push(Indicator::Counter);
-    }
+    let icons = indicator_icons(&state.current_mark());
     if icons.is_empty() {
         return;
     }
@@ -596,18 +591,41 @@ pub fn draw_indicators(ctx: &egui::Context, state: &AppState) {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 12.0;
                         for icon in icons {
-                            let width = if matches!(icon, Indicator::Slow) {
-                                46.0
-                            } else {
-                                30.0
-                            };
-                            let (rect, _) = ui
-                                .allocate_exact_size(Vec2::new(width, 30.0), egui::Sense::hover());
+                            let (rect, _) = ui.allocate_exact_size(
+                                Vec2::new(indicator_width(icon), 30.0),
+                                egui::Sense::hover(),
+                            );
                             paint_indicator(ui.painter(), rect, icon);
                         }
                     });
                 });
         });
+}
+
+fn indicator_width(icon: Indicator) -> f32 {
+    if matches!(icon, Indicator::Slow) {
+        46.0
+    } else {
+        30.0
+    }
+}
+
+/// Ícones das marcações de um vídeo, na ordem em que aparecem.
+fn indicator_icons(mark: &crate::curation::Mark) -> Vec<Indicator> {
+    let mut icons = Vec::new();
+    if mark.status == Some(Status::Selecionado) {
+        icons.push(Indicator::Selected);
+    }
+    if mark.has_tag(TAG_ESCURECER) {
+        icons.push(Indicator::Dimmed);
+    }
+    if mark.has_tag(TAG_DEVAGAR) {
+        icons.push(Indicator::Slow);
+    }
+    if mark.has_tag(TAG_CONTADOR) {
+        icons.push(Indicator::Counter);
+    }
+    icons
 }
 
 fn paint_indicator(painter: &egui::Painter, rect: Rect, icon: Indicator) {
@@ -1240,10 +1258,14 @@ pub enum Arrows {
     Fonts,
     /// Janela de cores aberta: ↑ ↓ percorrem os grupos de cor.
     Colors,
+    /// Galeria: as setas andam pela grade (e Enter, PageUp/Down, Home/End e
+    /// + − valem).
+    Gallery,
 }
 
 pub fn input_actions(ctx: &egui::Context, arrows: Arrows) -> Vec<Action> {
     let browsing_fonts = arrows == Arrows::Fonts;
+    let grid = arrows == Arrows::Gallery;
     // Digitando num campo de texto, as teclas são do campo. Só na busca de
     // fonte ↑ ↓ continuam percorrendo as fontes (no texto da letra, elas movem
     // o cursor entre as linhas).
@@ -1288,9 +1310,22 @@ pub fn input_actions(ctx: &egui::Context, arrows: Arrows) -> Vec<Action> {
                 // Com a janela de fonte aberta, ← → mudam o tamanho da letra
                 Key::ArrowRight if browsing_fonts => Some(Action::BiggerLyrics),
                 Key::ArrowLeft if browsing_fonts => Some(Action::SmallerLyrics),
+                Key::ArrowRight if grid => Some(Action::GridMove(1, 0)),
+                Key::ArrowLeft if grid => Some(Action::GridMove(-1, 0)),
+                Key::ArrowDown if grid => Some(Action::GridMove(0, 1)),
+                Key::ArrowUp if grid => Some(Action::GridMove(0, -1)),
+                Key::PageDown if grid => Some(Action::GridPage(1)),
+                Key::PageUp if grid => Some(Action::GridPage(-1)),
                 Key::ArrowRight => Some(Action::Next),
                 Key::ArrowLeft => Some(Action::Prev),
-                _ if *repeat => None, // só ← → repetem ao segurar
+                _ if *repeat => None, // só as setas (e PageUp/Down) repetem
+                Key::Home if grid => Some(Action::GridHome),
+                Key::End if grid => Some(Action::GridEnd),
+                Key::Enter if grid => Some(Action::OpenSelected),
+                Key::Plus | Key::Equals if grid => Some(Action::GridZoom(1)),
+                Key::Minus if grid => Some(Action::GridZoom(-1)),
+                Key::V => Some(Action::ToggleGallery),
+                Key::L => Some(Action::ToggleLyrics),
                 Key::ArrowUp => Some(Action::NextLyricsEffect),
                 Key::ArrowDown => Some(Action::PrevLyricsEffect),
                 Key::Space => Some(Action::ToggleStatus(Status::Selecionado)),
@@ -1360,14 +1395,285 @@ pub fn fps_label(fps: f64, speed: f64) -> String {
     }
 }
 
-/// Desenha a janela principal conforme o modo de exibição.
+// ---------------------------------------------------------------- galeria
+
+/// O que a galeria precisa para desenhar a página atual.
+pub struct GalleryView {
+    pub cells: Vec<GalleryCell>,
+    pub page: usize,
+    pub pages: usize,
+    /// Gerando prévias: (feitas, total).
+    pub generating: Option<(usize, usize)>,
+    pub error: Option<String>,
+}
+
+pub struct GalleryCell {
+    /// Posição entre os vídeos filtrados.
+    pub pos: usize,
+    pub name: String,
+    pub texture: Option<(egui::TextureId, Vec2)>,
+    /// A prévia ainda não existe.
+    pub pending: bool,
+}
+
+/// Altura reservada para a barra da galeria no modo completo do H.
+const GALLERY_BAR_H: f32 = 64.0;
+
+/// Retângulos dos quadrinhos (16:9) de uma grade `cols` x `rows` centrada em
+/// `area`, linha por linha.
+pub fn grid_cells(area: Rect, cols: usize, rows: usize) -> Vec<Rect> {
+    let (gap, margin) = (8.0, 16.0);
+    let avail = area.shrink(margin);
+    let (c, r) = (cols as f32, rows as f32);
+    let cw = ((avail.width() - gap * (c - 1.0)) / c).max(1.0);
+    let ch = ((avail.height() - gap * (r - 1.0)) / r).max(1.0);
+    let (w, h) = if cw / ch > 16.0 / 9.0 {
+        (ch * 16.0 / 9.0, ch)
+    } else {
+        (cw, cw * 9.0 / 16.0)
+    };
+    let total = Vec2::new(w * c + gap * (c - 1.0), h * r + gap * (r - 1.0));
+    let origin = avail.center() - total / 2.0;
+    (0..rows)
+        .flat_map(|row| {
+            (0..cols).map(move |col| {
+                Rect::from_min_size(
+                    origin + Vec2::new(col as f32 * (w + gap), row as f32 * (h + gap)),
+                    Vec2::new(w, h),
+                )
+            })
+        })
+        .collect()
+}
+
+/// Área da grade dentro da janela (no modo completo, deixa espaço para a
+/// barra embaixo).
+pub fn gallery_area(screen: Rect, mode: DisplayMode) -> Rect {
+    if mode == DisplayMode::Full {
+        Rect::from_min_max(
+            screen.min,
+            Pos2::new(screen.max.x, screen.max.y - GALLERY_BAR_H),
+        )
+    } else {
+        screen
+    }
+}
+
+fn draw_gallery(
+    ui: &mut egui::Ui,
+    state: &AppState,
+    scene: &Scene,
+    gallery: &GalleryView,
+    fps: Option<f64>,
+    extra_error: Option<&str>,
+) -> Vec<Action> {
+    let mut actions = Vec::new();
+    let screen = ui.max_rect();
+    let painter = ui.painter().clone();
+    painter.rect_filled(screen, 0.0, Color32::BLACK);
+    let peek = ui.input(|i| i.modifiers.shift) && !ui.ctx().text_edit_focused();
+    let marks_visible = match state.display_mode {
+        DisplayMode::Full | DisplayMode::Indicators => true,
+        DisplayMode::VideoOnly => peek,
+    };
+    let full = state.display_mode == DisplayMode::Full;
+    let (cols, rows) = state.grid();
+    let cells = grid_cells(gallery_area(screen, state.display_mode), cols, rows);
+    let selected = state.position().0;
+    // A miniatura é a tela inteira reduzida (para a letra encolher junto)
+    let k = cells
+        .first()
+        .map(|c| c.width() / screen.width())
+        .unwrap_or(1.0);
+
+    for (cell, item) in cells.iter().zip(&gallery.cells) {
+        let mark = state.mark_of(&item.name);
+        let p = painter.with_clip_rect(*cell);
+        p.rect_filled(*cell, 0.0, Color32::from_gray(24));
+        match item.texture {
+            Some((texture, size)) => {
+                p.image(texture, *cell, cover_uv(cell.size(), size), Color32::WHITE);
+            }
+            None => {
+                let msg = if item.pending {
+                    "Gerando prévia…"
+                } else {
+                    "Sem prévia"
+                };
+                p.text(
+                    cell.center(),
+                    Align2::CENTER_CENTER,
+                    msg,
+                    FontId::proportional(13.0),
+                    Color32::from_gray(140),
+                );
+            }
+        }
+        if mark.has_tag(TAG_ESCURECER) {
+            p.rect_filled(*cell, 0.0, Color32::from_black_alpha(102));
+        }
+        if !state.lyrics_hidden && !mark.has_tag(TAG_CONTADOR) {
+            draw_lyrics(&p, *cell, scene, k);
+        }
+        if mark.status == Some(Status::Excluir) {
+            p.rect_stroke(
+                *cell,
+                0.0,
+                Stroke::new((20.0 * k).max(3.0), RED),
+                StrokeKind::Inside,
+            );
+        }
+        if marks_visible {
+            draw_cell_marks(&p, *cell, &mark);
+        }
+        if full {
+            // Nome do vídeo numa faixa no alto do quadrinho
+            let strip = Rect::from_min_size(cell.min, Vec2::new(cell.width(), 20.0));
+            p.rect_filled(strip, 0.0, Color32::from_black_alpha(150));
+            p.text(
+                strip.left_center() + Vec2::new(6.0, 0.0),
+                Align2::LEFT_CENTER,
+                &item.name,
+                FontId::proportional(12.0),
+                Color32::from_gray(220),
+            );
+        }
+        if item.pos == selected {
+            painter.rect_stroke(
+                *cell,
+                2.0,
+                Stroke::new(3.0, Color32::WHITE),
+                StrokeKind::Outside,
+            );
+        }
+        let resp = ui.interact(
+            *cell,
+            egui::Id::unique(("quadrinho", item.pos)),
+            Sense::click(),
+        );
+        if resp.clicked() || resp.double_clicked() {
+            actions.push(Action::SelectPosition(item.pos));
+        }
+        if resp.double_clicked() {
+            actions.push(Action::OpenSelected);
+        }
+    }
+
+    if gallery.cells.is_empty() {
+        painter.text(
+            screen.center(),
+            Align2::CENTER_CENTER,
+            "Nenhum vídeo para mostrar.",
+            FontId::proportional(18.0),
+            Color32::from_gray(160),
+        );
+    }
+    if full || peek {
+        draw_gallery_bar(ui.ctx(), state, gallery, fps, extra_error);
+    }
+    actions
+}
+
+/// Marcações de um quadrinho, num canto embaixo à direita.
+fn draw_cell_marks(painter: &egui::Painter, cell: Rect, mark: &crate::curation::Mark) {
+    let icons = indicator_icons(mark);
+    if icons.is_empty() {
+        return;
+    }
+    let gap = 6.0;
+    let width: f32 =
+        icons.iter().map(|i| indicator_width(*i)).sum::<f32>() + gap * (icons.len() - 1) as f32;
+    let pill = Rect::from_min_size(
+        cell.max - Vec2::new(width + 16.0, 30.0 + 12.0),
+        Vec2::new(width + 12.0, 36.0),
+    );
+    painter.rect_filled(pill, 10.0, Color32::from_rgba_unmultiplied(15, 15, 15, 170));
+    let mut x = pill.left() + 6.0;
+    for icon in icons {
+        let w = indicator_width(icon);
+        let r = Rect::from_min_size(Pos2::new(x, pill.top() + 3.0), Vec2::new(w, 30.0));
+        paint_indicator(painter, r, icon);
+        x += w + gap;
+    }
+}
+
+/// Barra embaixo da galeria: o vídeo selecionado, a página e as teclas.
+fn draw_gallery_bar(
+    ctx: &egui::Context,
+    state: &AppState,
+    gallery: &GalleryView,
+    fps: Option<f64>,
+    extra_error: Option<&str>,
+) {
+    egui::Area::new(egui::Id::unique("barra-galeria"))
+        .anchor(Align2::LEFT_BOTTOM, Vec2::new(16.0, -10.0))
+        .order(egui::Order::Foreground)
+        .show(ctx, |ui| {
+            egui::Frame::new()
+                .fill(Color32::from_rgba_unmultiplied(15, 15, 15, 220))
+                .corner_radius(CornerRadius::same(10))
+                .inner_margin(Margin::symmetric(12, 6))
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        info_row(ui, state, fps);
+                        let gray = Color32::from_gray(0xbb);
+                        let (cols, rows) = state.grid();
+                        ui.label(
+                            RichText::new(format!(
+                                "Página {} de {} · grade {}x{}",
+                                gallery.page + 1,
+                                gallery.pages,
+                                cols,
+                                rows
+                            ))
+                            .size(14.0)
+                            .color(gray),
+                        );
+                        if let Some((done, total)) = gallery.generating {
+                            ui.add(
+                                egui::ProgressBar::new(done as f32 / total.max(1) as f32)
+                                    .text(format!("Prévias {} de {}", done, total))
+                                    .desired_width(160.0),
+                            );
+                        }
+                        let errors = [
+                            gallery.error.as_deref(),
+                            state.error.as_deref(),
+                            extra_error,
+                        ];
+                        for err in errors.into_iter().flatten() {
+                            ui.label(RichText::new(err).color(ERROR_RED));
+                        }
+                        let mut job = LayoutJob::default();
+                        for (keys, label) in [
+                            ("Setas", "Escolher"),
+                            ("Enter", "Abrir"),
+                            ("PgUp PgDn", "Página"),
+                            ("+ −", "Grade"),
+                            ("V", "Voltar"),
+                        ] {
+                            text_job(&mut job, "  ", gray, 0.0);
+                            kbd_job(&mut job, keys);
+                            text_job(&mut job, label, gray, 6.0);
+                        }
+                        ui.add(egui::Label::new(job).wrap_mode(egui::TextWrapMode::Extend));
+                    });
+                });
+        });
+}
+
+/// Desenha a janela principal conforme o modo de exibição (ou a galeria).
 pub fn draw_main(
     ui: &mut egui::Ui,
     state: &AppState,
     scene: &Scene,
+    gallery: Option<&GalleryView>,
     fps: Option<f64>,
     extra_error: Option<&str>,
 ) -> Vec<Action> {
+    if let Some(gallery) = gallery {
+        return draw_gallery(ui, state, scene, gallery, fps, extra_error);
+    }
     let rect = ui.max_rect();
     let painter = ui.painter();
     draw_scene(painter, rect, scene);

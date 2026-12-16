@@ -74,6 +74,8 @@ video-curator ~/Vídeos/fundos
 | Shift (segurado) | Nos modos "só indicadores" e "só vídeo", mostra os indicadores e a linha com contador, paleta, nome e fps enquanto estiver apertado |
 | G | Janela de cores: analisa as cores (na primeira vez) e filtra por grupo; ↑ ↓ escolhem o grupo (← → só andam dentro dele; os outros atalhos continuam valendo) |
 | Shift+G | Desliga o filtro de cor (volta a todas) |
+| V | Galeria: vários vídeos ao mesmo tempo numa grade (veja abaixo) |
+| L | Esconde / mostra a letra (na tela normal e na galeria) |
 | P | Trocar a pasta dos vídeos |
 | M | Escolher os monitores da projeção (padrão: os secundários) |
 | F11 | Projetar / parar a projeção |
@@ -90,6 +92,30 @@ tela cheia.
 3. Se quiser, agrupe os vídeos por cor (G) e compare os parecidos.
 4. Aperte Shift+X para mandar para a lixeira os vídeos marcados com X.
 5. Importe no Holyrics os vídeos que você selecionou.
+
+## Galeria
+
+Aperte **V** para ver vários vídeos tocando ao mesmo tempo numa grade, já com a
+letra em miniatura (do jeito que vai ficar no telão, só que menor), as
+marcações e o efeito de escurecer e devagar em cada quadrinho. Ela segue o
+filtro de cor e aparece também em todos os projetores.
+
+| Tecla | Na galeria |
+|---|---|
+| Setas | Escolhem o vídeo (passando da borda, vira a página) |
+| PageUp / PageDown, Home / End | Página anterior / seguinte, primeiro / último vídeo |
+| + / − | Quadrinhos maiores ou menores: 2x2, 3x2, 4x3 (padrão), 5x4, 6x4, 8x6 |
+| Enter (ou dois cliques) | Abre o vídeo em tamanho real; Esc volta para a grade |
+| Espaço, X, E, D, C | Marcam o vídeo selecionado, como na tela normal |
+| V ou Esc | Volta para a tela normal |
+
+Tocar os vídeos originais em grade seria pesado demais (cada um é decodificado
+inteiro, mesmo aparecendo pequeno). Por isso, na primeira vez, o app gera uma
+**prévia** de cada vídeo: uma cópia de 10 segundos em 480x270, de uns 150 KB,
+na pasta escondida `.previas`, dentro da pasta dos vídeos. Leva cerca de meio
+segundo por vídeo e precisa do ffmpeg (o mesmo da análise de cores). Vídeos
+novos ou alterados ganham prévia quando a galeria é aberta de novo, e apagar os
+excluídos (Shift+X) apaga as prévias deles também.
 
 ## Cores dos vídeos
 

@@ -202,6 +202,7 @@ pub struct Player {
     texture: Option<glow::Texture>,
     speed: f64,
     display_fps: f64,
+    paused: bool,
 }
 
 impl Player {
@@ -303,6 +304,7 @@ impl Player {
             texture: None,
             speed: 1.0,
             display_fps: 0.0,
+            paused: false,
         })
     }
 
@@ -348,6 +350,27 @@ impl Player {
     pub fn set_speed(&mut self, speed: f64) {
         if (self.speed - speed).abs() > f64::EPSILON && self.set_double(c"speed", speed) {
             self.speed = speed;
+        }
+    }
+
+    /// Pausa ou continua (a galeria pausa o vídeo grande enquanto aberta).
+    pub fn set_pause(&mut self, pause: bool) {
+        if self.paused == pause {
+            return;
+        }
+        let mut value: c_int = pause.into();
+        // SAFETY: o mpv copia o valor antes de retornar.
+        let err = unsafe {
+            sys::mpv_set_property_async(
+                self.handle(),
+                0,
+                c"pause".as_ptr(),
+                sys::mpv_format_MPV_FORMAT_FLAG,
+                &mut value as *mut c_int as *mut c_void,
+            )
+        };
+        if err >= 0 {
+            self.paused = pause;
         }
     }
 

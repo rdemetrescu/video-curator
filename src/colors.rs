@@ -277,7 +277,7 @@ fn palette(pixels: &[[u8; 3]], labs: &[[f32; 3]]) -> Vec<Swatch> {
 /// `ffmpeg`/`ffprobe`: o que estiver ao lado do executável do app (assim dá
 /// para distribuir junto no Windows); senão, o do PATH. No Windows, sem abrir
 /// uma janela de console a cada chamada.
-fn tool(name: &str) -> Command {
+pub fn tool(name: &str) -> Command {
     let beside = std::env::current_exe().ok().and_then(|exe| {
         let p = exe
             .parent()?

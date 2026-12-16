@@ -7,6 +7,7 @@ mod colors;
 mod curation;
 mod folder;
 mod fonts;
+mod gallery;
 mod monitors;
 mod player;
 mod state;
@@ -33,6 +34,9 @@ Teclas:
   G       Janela de cores: analisa as cores e filtra por grupo (↑ ↓)
   Shift+G Desliga o filtro de cor
   Shift+X Apagar os excluídos (vão para a lixeira)
+  V       Galeria: grade com vários vídeos (setas escolhem, Enter abre,
+          PageUp/PageDown página, + − tamanho da grade, Esc ou V volta)
+  L       Esconde/mostra a letra
   Esc  Fecha a janela aberta (fonte/texto/cores/monitores/apagar); senão para a projeção; senão sai do app
   Na janela de fonte (F): ↑ ↓ percorrem as fontes, ← → tamanho da letra
 

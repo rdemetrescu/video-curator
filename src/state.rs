@@ -76,6 +76,36 @@ pub enum Action {
     ChangeFolder,
     /// Shift+X: janela para apagar os vídeos marcados para excluir.
     TogglePurgePanel,
+    /// V: abre/fecha a galeria (grade com vários vídeos).
+    ToggleGallery,
+    /// Setas na galeria: anda (colunas, linhas) na grade.
+    GridMove(isize, isize),
+    /// PageUp / PageDown na galeria.
+    GridPage(isize),
+    /// Home / End na galeria: primeiro / último vídeo.
+    GridHome,
+    GridEnd,
+    /// + / − na galeria: quadrinhos maiores (menos vídeos) / menores.
+    GridZoom(isize),
+    /// Clique num quadrinho: seleciona o vídeo (posição entre os filtrados).
+    SelectPosition(usize),
+    /// Enter na galeria: abre o vídeo selecionado em tamanho real.
+    OpenSelected,
+    /// L: esconde/mostra a letra (em todo o app).
+    ToggleLyrics,
+}
+
+/// Tamanhos da grade da galeria (colunas, linhas), do maior quadrinho para o
+/// menor.
+pub const GRIDS: &[(usize, usize)] = &[(2, 2), (3, 2), (4, 3), (5, 4), (6, 4), (8, 6)];
+const DEFAULT_GRID: usize = 2;
+
+/// Uma página da galeria.
+pub struct GalleryPage {
+    /// (posição entre os filtrados, nome do vídeo) de cada quadrinho.
+    pub items: Vec<(usize, String)>,
+    pub page: usize,
+    pub pages: usize,
 }
 
 pub const TAG_ESCURECER: &str = "escurecer";
@@ -107,6 +137,14 @@ pub struct AppState {
     analysis: Option<Analysis>,
     /// Grupo de cor filtrado (G): ← → só passam pelos vídeos dele.
     color_filter: Option<String>,
+    /// Galeria aberta (V).
+    pub gallery: bool,
+    /// O vídeo foi aberto pela galeria (Enter): Esc volta para ela.
+    pub from_gallery: bool,
+    /// Índice em [`GRIDS`].
+    grid: usize,
+    /// Letra escondida (L).
+    pub lyrics_hidden: bool,
 }
 
 impl AppState {
@@ -127,12 +165,80 @@ impl AppState {
             style: LyricsStyle::default(),
             analysis: None,
             color_filter: None,
+            gallery: false,
+            from_gallery: false,
+            grid: DEFAULT_GRID,
+            lyrics_hidden: false,
         }
     }
 
     pub fn with_analysis(mut self, analysis: Option<Analysis>) -> Self {
         self.analysis = analysis;
         self
+    }
+
+    pub fn video_names(&self) -> &[String] {
+        &self.videos
+    }
+
+    /// (colunas, linhas) da grade da galeria.
+    pub fn grid(&self) -> (usize, usize) {
+        GRIDS[self.grid]
+    }
+
+    /// Mantém o tamanho da grade (ex.: ao trocar de pasta).
+    pub fn with_grid_of(mut self, other: &AppState) -> Self {
+        self.grid = other.grid;
+        self
+    }
+
+    /// Índices dos vídeos que passam pelo filtro, em ordem.
+    fn visible_list(&self) -> Vec<usize> {
+        (0..self.videos.len())
+            .filter(|i| self.visible(*i))
+            .collect()
+    }
+
+    /// A página da galeria que tem o vídeo atual.
+    pub fn gallery_page(&self) -> GalleryPage {
+        let visible = self.visible_list();
+        let (cols, rows) = self.grid();
+        let per = cols * rows;
+        let (pos, total) = self.position();
+        let page = pos / per;
+        let items = visible
+            .iter()
+            .enumerate()
+            .skip(page * per)
+            .take(per)
+            .map(|(p, i)| (p, self.videos[*i].clone()))
+            .collect();
+        GalleryPage {
+            items,
+            page,
+            pages: total.div_ceil(per).max(1),
+        }
+    }
+
+    /// Vai para o vídeo na posição `pos` entre os filtrados (limitada à lista).
+    fn select_position(&mut self, pos: isize) {
+        let visible = self.visible_list();
+        if visible.is_empty() {
+            return;
+        }
+        let p = pos.clamp(0, visible.len() as isize - 1) as usize;
+        self.idx = visible[p];
+    }
+
+    fn grid_move(&mut self, dx: isize, dy: isize) {
+        let (pos, total) = self.position();
+        let cols = self.grid().0 as isize;
+        let target = pos as isize + dx + dy * cols;
+        // ↑ ↓ fora da lista não andam (← → param na ponta)
+        if dy != 0 && (target < 0 || target >= total as isize) {
+            return;
+        }
+        self.select_position(target);
     }
 
     pub fn video_dir(&self) -> &std::path::Path {
@@ -311,9 +417,15 @@ impl AppState {
         }
     }
 
-    /// Vídeos de contador não levam letra por cima, em nenhum modo.
+    /// Vídeos de contador não levam letra por cima, em nenhum modo; e a
+    /// letra pode estar escondida (L).
     pub fn shows_lyrics(&self) -> bool {
-        !self.current_has_tag(TAG_CONTADOR)
+        !self.lyrics_hidden && !self.current_has_tag(TAG_CONTADOR)
+    }
+
+    /// Marcação de qualquer vídeo da pasta (para os quadrinhos da galeria).
+    pub fn mark_of(&self, name: &str) -> Mark {
+        self.curation.mark(name)
     }
 
     /// (selecionados, marcados para excluir) entre os vídeos da pasta.
@@ -446,6 +558,29 @@ impl AppState {
             | Action::ToggleColorPanel
             | Action::ChangeFolder
             | Action::TogglePurgePanel => return false,
+            Action::ToggleGallery => {
+                self.gallery = !self.gallery;
+                self.from_gallery = false;
+            }
+            Action::GridMove(dx, dy) => self.grid_move(dx, dy),
+            Action::GridPage(dir) => {
+                let (cols, rows) = self.grid();
+                let pos = self.position().0 as isize;
+                self.select_position(pos + dir * (cols * rows) as isize);
+            }
+            Action::GridHome => self.select_position(0),
+            Action::GridEnd => self.select_position(isize::MAX),
+            Action::GridZoom(dir) => {
+                self.grid = (self.grid as isize - dir).clamp(0, GRIDS.len() as isize - 1) as usize;
+            }
+            Action::SelectPosition(p) => self.select_position(p as isize),
+            Action::OpenSelected => {
+                if self.gallery {
+                    self.gallery = false;
+                    self.from_gallery = true;
+                }
+            }
+            Action::ToggleLyrics => self.lyrics_hidden = !self.lyrics_hidden,
             Action::NextColorGroup => self.move_color_filter(1),
             Action::PrevColorGroup => self.move_color_filter(-1),
             Action::ClearColorFilter => self.set_color_filter(None),
@@ -557,6 +692,43 @@ mod tests {
         s.next();
         assert!(!s.is_dimmed());
         assert!(s.shows_lyrics());
+        fs::remove_dir_all(d).ok();
+    }
+
+    #[test]
+    fn galeria_navega_pela_grade() {
+        let d = temp_dir("grade");
+        for i in 0..10 {
+            fs::write(d.join(format!("v{:02}.mp4", i)), b"").unwrap();
+        }
+        let mut s = AppState::new(d.clone(), Curation::default());
+        s.apply(Action::ToggleGallery);
+        s.apply(Action::GridZoom(1)); // 3x2: 6 por página
+        assert_eq!(s.grid(), (3, 2));
+        assert_eq!(s.len(), 13);
+        let page = s.gallery_page();
+        assert_eq!((page.page, page.pages, page.items.len()), (0, 3, 6));
+
+        s.apply(Action::GridMove(0, 1)); // desce uma linha
+        assert_eq!(s.position().0, 3);
+        s.apply(Action::GridMove(1, 0));
+        s.apply(Action::GridMove(1, 0));
+        s.apply(Action::GridMove(1, 0)); // passa da borda: próxima página
+        assert_eq!(s.position().0, 6);
+        assert_eq!(s.gallery_page().page, 1);
+        s.apply(Action::GridMove(0, -1));
+        s.apply(Action::GridMove(0, -1));
+        s.apply(Action::GridMove(0, -1)); // acima da primeira linha: fica
+        assert_eq!(s.position().0, 0);
+        s.apply(Action::GridEnd);
+        assert_eq!(s.position().0, 12);
+        assert_eq!(s.gallery_page().items.len(), 1);
+        s.apply(Action::GridPage(-1));
+        assert_eq!(s.position().0, 6);
+        s.apply(Action::SelectPosition(2));
+        s.apply(Action::OpenSelected);
+        assert!(!s.gallery && s.from_gallery);
+        assert_eq!(s.position().0, 2);
         fs::remove_dir_all(d).ok();
     }
 
