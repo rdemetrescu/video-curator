@@ -5,7 +5,10 @@
 use crate::curation::Status;
 use crate::fonts::FontCatalog;
 use crate::monitors::Monitor;
-use crate::state::{Action, AppState, DisplayMode, TAG_CONTADOR, TAG_DEVAGAR, TAG_ESCURECER};
+use crate::state::{
+    Action, AppState, DisplayMode, KindFilter, RatingFilter, TAG_CONTADOR, TAG_DEVAGAR,
+    TAG_ESCURECER,
+};
 use crate::style::{FontChoice, LyricsStyle};
 use eframe::egui::{
     self, text::LayoutJob, Align, Align2, Color32, CornerRadius, FontFamily, FontId, Key, Margin,
@@ -316,8 +319,8 @@ fn shortcuts(ui: &mut egui::Ui) {
         (&["F"], "Fonte"),
         (&["B"], "Letra Branca/Preta"),
         (&["H"], "Modo de Exibição"),
-        (&["G"], "Cores"),
-        (&["V"], "Galeria"),
+        (&["V"], "Filtros"),
+        (&["G"], "Galeria"),
         (&["L"], "Esconder letra"),
         (&["F11"], "Projetar"),
         (&["Esc"], "Sair"),
@@ -405,22 +408,31 @@ fn info_row(ui: &mut egui::Ui, state: &AppState, fps: Option<f64>) {
             let (pos, total) = state.position();
             let counter = if total == 0 {
                 "0 / 0".to_string()
+            } else if !state.current_visible() {
+                // O vídeo atual saiu do filtro (ex.: acabou de ser marcado)
+                format!("– / {}", total)
             } else {
                 format!("{} / {}", pos + 1, total)
             };
             ui.label(RichText::new(counter).strong().color(Color32::WHITE));
         });
+    let mut chips = Vec::new();
+    if state.rating_filter() != RatingFilter::All {
+        chips.push(state.rating_filter().label().to_string());
+    }
+    if state.kind_filter() != KindFilter::All {
+        chips.push(state.kind_filter().label().to_string());
+    }
     if let Some(group) = state.color_filter() {
+        chips.push(format!("Cor: {}", group));
+    }
+    for chip in chips {
         egui::Frame::new()
             .fill(Color32::from_gray(60))
             .corner_radius(CornerRadius::same(6))
             .inner_margin(Margin::symmetric(8, 4))
             .show(ui, |ui| {
-                ui.label(
-                    RichText::new(format!("Cor: {}", group))
-                        .strong()
-                        .color(Color32::WHITE),
-                );
+                ui.label(RichText::new(chip).strong().color(Color32::WHITE));
             });
     }
     if let Some(colors) = state.current_colors() {
@@ -1046,9 +1058,11 @@ pub enum ColorPanelEvent {
     Pick(Option<String>),
     /// Analisar as cores (os vídeos ainda não analisados).
     Analyze,
+    /// Filtros de avaliação e tipo (clicados).
+    Action(Action),
 }
 
-/// Janela (tecla G) para filtrar os vídeos por grupo de cor. ↑ ↓ trocam o
+/// Janela (tecla V) de filtros: avaliação, tipo e grupo de cor. ↑ ↓ trocam o
 /// grupo (tratados em `input_actions`); um clique também. Sem análise, ou com
 /// vídeos novos, oferece analisar; `analyzing` é o andamento (feitos, total).
 pub fn draw_color_panel(
@@ -1059,14 +1073,37 @@ pub fn draw_color_panel(
     analysis_error: Option<&str>,
 ) -> Option<ColorPanelEvent> {
     let mut event = None;
-    egui::Window::new("Cores")
+    egui::Window::new("Filtros")
         .open(open)
         .collapsible(false)
         .resizable(false)
-        .default_width(240.0)
+        .default_width(260.0)
         .default_pos(Pos2::new(20.0, 20.0))
         .show(ctx, |ui| {
-            ui.set_max_width(260.0);
+            ui.set_max_width(300.0);
+            ui.strong("Avaliação (A)");
+            ui.horizontal_wrapped(|ui| {
+                for f in RatingFilter::ALL {
+                    let label = format!("{} ({})", f.label(), state.count_with_rating(f));
+                    let selected = state.rating_filter() == f;
+                    if ui.selectable_label(selected, label).clicked() && !selected {
+                        event = Some(ColorPanelEvent::Action(Action::SetRatingFilter(f)));
+                    }
+                }
+            });
+            ui.add_space(4.0);
+            ui.strong("Tipo (Shift+C)");
+            ui.horizontal_wrapped(|ui| {
+                for f in KindFilter::ALL {
+                    let label = format!("{} ({})", f.label(), state.count_with_kind(f));
+                    let selected = state.kind_filter() == f;
+                    if ui.selectable_label(selected, label).clicked() && !selected {
+                        event = Some(ColorPanelEvent::Action(Action::SetKindFilter(f)));
+                    }
+                }
+            });
+            ui.add_space(4.0);
+            ui.strong("Cor (↑ ↓)");
             if state.has_analysis() {
                 let current = state.color_filter();
                 for (option, count) in state.color_options() {
@@ -1102,7 +1139,7 @@ pub fn draw_color_panel(
                     }
                 }
                 ui.add_space(4.0);
-                ui.weak("↑ ↓ trocam o grupo · Shift+G volta a todas · G ou Esc fecha");
+                ui.weak("Shift+V limpa todos os filtros · V ou Esc fecha");
                 ui.separator();
             } else {
                 ui.label("As cores dos vídeos desta pasta ainda não foram analisadas.");
@@ -1324,7 +1361,7 @@ pub fn input_actions(ctx: &egui::Context, arrows: Arrows) -> Vec<Action> {
                 Key::Enter if grid => Some(Action::OpenSelected),
                 Key::Plus | Key::Equals if grid => Some(Action::GridZoom(1)),
                 Key::Minus if grid => Some(Action::GridZoom(-1)),
-                Key::V => Some(Action::ToggleGallery),
+                Key::G => Some(Action::ToggleGallery),
                 Key::L => Some(Action::ToggleLyrics),
                 Key::ArrowUp => Some(Action::NextLyricsEffect),
                 Key::ArrowDown => Some(Action::PrevLyricsEffect),
@@ -1333,14 +1370,16 @@ pub fn input_actions(ctx: &egui::Context, arrows: Arrows) -> Vec<Action> {
                 Key::X => Some(Action::ToggleStatus(Status::Excluir)),
                 Key::E => Some(Action::ToggleTagNamed(TAG_ESCURECER)),
                 Key::D => Some(Action::ToggleTagNamed(TAG_DEVAGAR)),
+                Key::C if modifiers.shift => Some(Action::CycleKindFilter),
                 Key::C => Some(Action::ToggleTagNamed(TAG_CONTADOR)),
                 Key::F => Some(Action::ToggleFontPanel),
                 Key::T if modifiers.shift => Some(Action::ToggleTextPanel),
                 Key::T => Some(Action::NextSlide),
                 Key::B => Some(Action::ToggleLyricsTheme),
                 Key::H => Some(Action::CycleDisplayMode),
-                Key::G if modifiers.shift => Some(Action::ClearColorFilter),
-                Key::G => Some(Action::ToggleColorPanel),
+                Key::V if modifiers.shift => Some(Action::ClearFilters),
+                Key::A => Some(Action::CycleRatingFilter),
+                Key::V => Some(Action::ToggleColorPanel),
                 Key::M => Some(Action::ToggleMonitorPanel),
                 Key::P => Some(Action::ChangeFolder),
                 Key::F11 => Some(Action::ToggleProjection),
@@ -1650,7 +1689,7 @@ fn draw_gallery_bar(
                             ("Enter", "Abrir"),
                             ("PgUp PgDn", "Página"),
                             ("+ −", "Grade"),
-                            ("V", "Voltar"),
+                            ("G", "Voltar"),
                         ] {
                             text_job(&mut job, "  ", gray, 0.0);
                             kbd_job(&mut job, keys);

@@ -1,4 +1,4 @@
-//! Galeria (V): uma grade com vários vídeos tocando ao mesmo tempo.
+//! Galeria (G): uma grade com vários vídeos tocando ao mesmo tempo.
 //!
 //! Tocar os originais em grade não dá: cada um é decodificado inteiro (1080p,
 //! 1440p...) mesmo que apareça pequeno, e 16 juntos já não acompanham. Por isso

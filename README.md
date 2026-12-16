@@ -72,9 +72,11 @@ video-curator ~/Vídeos/fundos
 | Ctrl+T | Liga/desliga a troca automática dos slides (começa ligada) |
 | H | Modo de exibição: tudo → só indicadores → só vídeo (vale também na projeção) |
 | Shift (segurado) | Nos modos "só indicadores" e "só vídeo", mostra os indicadores e a linha com contador, paleta, nome e fps enquanto estiver apertado |
-| G | Janela de cores: analisa as cores (na primeira vez) e filtra por grupo; ↑ ↓ escolhem o grupo (← → só andam dentro dele; os outros atalhos continuam valendo) |
-| Shift+G | Desliga o filtro de cor (volta a todas) |
-| V | Galeria: vários vídeos ao mesmo tempo numa grade (veja abaixo) |
+| V | Filtros de visualização: avaliação, tipo e cor (veja abaixo); ↑ ↓ escolhem a cor (← → só andam dentro dos filtros; os outros atalhos continuam valendo) |
+| Shift+V | Desliga todos os filtros |
+| A | Filtro de avaliação: todos → favoritos → excluídos → não avaliados |
+| Shift+C | Filtro de tipo: todos → fundos → contadores |
+| G | Galeria: vários vídeos ao mesmo tempo numa grade (veja abaixo) |
 | L | Esconde / mostra a letra (na tela normal e na galeria) |
 | P | Trocar a pasta dos vídeos |
 | M | Escolher os monitores da projeção (padrão: os secundários) |
@@ -89,7 +91,8 @@ tela cheia.
 1. Abra a pasta com os vídeos baixados.
 2. Passe por eles com ← →. Aperte Espaço nos que você quer e X nos que não
    servem. Use E, D e C para lembrar de ajustes que vai fazer no Holyrics.
-3. Se quiser, agrupe os vídeos por cor (G) e compare os parecidos.
+3. Use os filtros (V): "não avaliados" mostra só o que falta, e a cor agrupa
+   os parecidos. A galeria (G) ajuda a comparar vários de uma vez.
 4. Aperte Shift+X para mandar para a lixeira os vídeos marcados com X.
 5. Importe no Holyrics os vídeos que você selecionou.
 
@@ -97,8 +100,8 @@ tela cheia.
 
 Aperte **V** para ver vários vídeos tocando ao mesmo tempo numa grade, já com a
 letra em miniatura (do jeito que vai ficar no telão, só que menor), as
-marcações e o efeito de escurecer e devagar em cada quadrinho. Ela segue o
-filtro de cor e aparece também em todos os projetores.
+marcações e o efeito de escurecer e devagar em cada quadrinho. Ela segue os
+filtros (V) e aparece também em todos os projetores.
 
 | Tecla | Na galeria |
 |---|---|
@@ -107,7 +110,7 @@ filtro de cor e aparece também em todos os projetores.
 | + / − | Quadrinhos maiores ou menores: 2x2, 3x2, 4x3 (padrão), 5x4, 6x4, 8x6 |
 | Enter (ou dois cliques) | Abre o vídeo em tamanho real; Esc volta para a grade |
 | Espaço, X, E, D, C | Marcam o vídeo selecionado, como na tela normal |
-| V ou Esc | Volta para a tela normal |
+| G ou Esc | Volta para a tela normal |
 
 Tocar os vídeos originais em grade seria pesado demais (cada um é decodificado
 inteiro, mesmo aparecendo pequeno). Por isso, na primeira vez, o app gera uma
@@ -117,9 +120,25 @@ segundo por vídeo e precisa do ffmpeg (o mesmo da análise de cores). Vídeos
 novos ou alterados ganham prévia quando a galeria é aberta de novo, e apagar os
 excluídos (Shift+X) apaga as prévias deles também.
 
+## Filtros
+
+A janela **V** junta três filtros, que se combinam (por exemplo, "favoritos
+azuis"). Eles valem na tela normal e na galeria:
+
+- **Avaliação** (atalho **A**): todos, favoritos, excluídos ou não avaliados
+  (nem favoritado nem marcado para excluir).
+- **Tipo** (atalho **Shift+C**): todos, só fundos (a maioria) ou só contadores
+  (tag `contador`).
+- **Cor** (↑ ↓ com a janela aberta): os grupos da análise de cores, abaixo.
+
+Os filtros ligados aparecem no rodapé e **Shift+V** desliga todos. Ao marcar um
+vídeo que sai do filtro (por exemplo, favoritar com "não avaliados"), ele
+continua na tela até você passar para o próximo; na galeria, a seleção vai
+direto para o vizinho.
+
 ## Cores dos vídeos
 
-Aperte **G** e clique em **Analisar as cores**. O app tira 8 quadros de cada
+Aperte **V** e clique em **Analisar as cores**. O app tira 8 quadros de cada
 vídeo e calcula o brilho, a paleta e a família de cor: Azul, Roxo, Vermelho,
 Laranja, Amarelo, Verde, Ciano, Rosa ou Sem cor. Leva alguns segundos por
 vídeo, e dá para continuar usando o app enquanto isso. O resultado fica em

@@ -42,7 +42,7 @@ struct Core {
     /// A janela principal foi minimizada por estar sob a projeção.
     root_minimized: bool,
     show_font_panel: bool,
-    /// Janela dos grupos de cor (G).
+    /// Janela de filtros (V): avaliação, tipo e cor.
     show_color_panel: bool,
     font_search: String,
     /// Passos pendentes na lista de fontes (↑ ↓), aplicados pela janela.
@@ -174,19 +174,24 @@ impl Core {
                 let size = self.state.style().size_percent();
                 self.toast(ctx, format!("Tamanho da letra: {}%", size));
             }
-            if matches!(
+            if matches!(action, Action::NextColorGroup | Action::PrevColorGroup)
+                && !self.state.has_analysis()
+            {
+                self.toast(
+                    ctx,
+                    "Cores não analisadas: use o botão da janela de filtros (V)".to_string(),
+                );
+            } else if matches!(
                 action,
-                Action::NextColorGroup | Action::PrevColorGroup | Action::ClearColorFilter
+                Action::NextColorGroup
+                    | Action::PrevColorGroup
+                    | Action::ClearFilters
+                    | Action::CycleRatingFilter
+                    | Action::CycleKindFilter
+                    | Action::SetRatingFilter(_)
+                    | Action::SetKindFilter(_)
             ) {
-                let msg = if !self.state.has_analysis() {
-                    "Cores não analisadas: use o botão da janela de cores (G)".to_string()
-                } else {
-                    let (_, total) = self.state.position();
-                    match self.state.color_filter() {
-                        Some(g) => format!("Cor: {} ({} vídeos)", g, total),
-                        None => format!("Todas as cores ({} vídeos)", total),
-                    }
-                };
+                let msg = self.filter_summary();
                 self.toast(ctx, msg);
             }
             return;
@@ -278,6 +283,30 @@ impl Core {
                 }
             }
             _ => {}
+        }
+    }
+
+    /// "Favoritos · Fundos · Cor: Azul (12 vídeos)" ou "Todos os vídeos (78)".
+    fn filter_summary(&self) -> String {
+        use crate::state::{KindFilter, RatingFilter};
+        let (_, total) = self.state.position();
+        if !self.state.filtering() {
+            return format!("Todos os vídeos ({})", total);
+        }
+        let mut parts = Vec::new();
+        if self.state.rating_filter() != RatingFilter::All {
+            parts.push(self.state.rating_filter().label().to_string());
+        }
+        if self.state.kind_filter() != KindFilter::All {
+            parts.push(self.state.kind_filter().label().to_string());
+        }
+        if let Some(g) = self.state.color_filter() {
+            parts.push(format!("Cor: {}", g));
+        }
+        match total {
+            0 => format!("{}: nenhum vídeo", parts.join(" · ")),
+            1 => format!("{} (1 vídeo)", parts.join(" · ")),
+            n => format!("{} ({} vídeos)", parts.join(" · "), n),
         }
     }
 
@@ -523,6 +552,7 @@ impl Core {
                     self.repaint_all(ctx);
                 }
                 Some(view::ColorPanelEvent::Analyze) => self.start_analysis(ctx),
+                Some(view::ColorPanelEvent::Action(a)) => clicked.push(a),
                 None => {}
             }
         }

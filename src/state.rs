@@ -64,19 +64,27 @@ pub enum Action {
     /// ↑ / ↓ com a janela de fontes aberta: fonte anterior / próxima da lista.
     PrevFont,
     NextFont,
-    /// G: abre/fecha a janela de grupos de cor.
+    /// V: abre/fecha a janela de filtros (avaliação, tipo e cor).
     ToggleColorPanel,
     /// ↑ / ↓ com a janela de cores aberta: grupo anterior / próximo da lista
     /// (que começa por "todas").
     PrevColorGroup,
     NextColorGroup,
-    /// Shift+G: desliga o filtro de cor (volta a todas).
-    ClearColorFilter,
+    /// Shift+V: desliga todos os filtros (avaliação, tipo e cor).
+    ClearFilters,
+    /// A: próximo filtro de avaliação (todos → favoritos → excluídos → não
+    /// avaliados).
+    CycleRatingFilter,
+    /// Shift+C: próximo filtro de tipo (todos → fundos → contadores).
+    CycleKindFilter,
+    /// Cliques na janela de filtros.
+    SetRatingFilter(RatingFilter),
+    SetKindFilter(KindFilter),
     /// P: escolher outra pasta de vídeos.
     ChangeFolder,
     /// Shift+X: janela para apagar os vídeos marcados para excluir.
     TogglePurgePanel,
-    /// V: abre/fecha a galeria (grade com vários vídeos).
+    /// G: abre/fecha a galeria (grade com vários vídeos).
     ToggleGallery,
     /// Setas na galeria: anda (colunas, linhas) na grade.
     GridMove(isize, isize),
@@ -93,6 +101,83 @@ pub enum Action {
     OpenSelected,
     /// L: esconde/mostra a letra (em todo o app).
     ToggleLyrics,
+}
+
+/// Filtro pela avaliação (favoritado ou marcado para excluir).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum RatingFilter {
+    #[default]
+    All,
+    Selected,
+    Excluded,
+    /// Nem favoritado nem marcado para excluir.
+    Unrated,
+}
+
+impl RatingFilter {
+    pub const ALL: [RatingFilter; 4] = [
+        RatingFilter::All,
+        RatingFilter::Selected,
+        RatingFilter::Excluded,
+        RatingFilter::Unrated,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            RatingFilter::All => "Todos",
+            RatingFilter::Selected => "Favoritos",
+            RatingFilter::Excluded => "Excluídos",
+            RatingFilter::Unrated => "Não avaliados",
+        }
+    }
+
+    fn passes(self, mark: &Mark) -> bool {
+        match self {
+            RatingFilter::All => true,
+            RatingFilter::Selected => mark.status == Some(Status::Selecionado),
+            RatingFilter::Excluded => mark.status == Some(Status::Excluir),
+            RatingFilter::Unrated => mark.status.is_none(),
+        }
+    }
+}
+
+/// Filtro pelo tipo: fundos (a maioria) ou contadores (tag "contador").
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum KindFilter {
+    #[default]
+    All,
+    Backgrounds,
+    Counters,
+}
+
+impl KindFilter {
+    pub const ALL: [KindFilter; 3] = [
+        KindFilter::All,
+        KindFilter::Backgrounds,
+        KindFilter::Counters,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            KindFilter::All => "Todos",
+            KindFilter::Backgrounds => "Fundos",
+            KindFilter::Counters => "Contadores",
+        }
+    }
+
+    fn passes(self, mark: &Mark) -> bool {
+        match self {
+            KindFilter::All => true,
+            KindFilter::Backgrounds => !mark.has_tag(TAG_CONTADOR),
+            KindFilter::Counters => mark.has_tag(TAG_CONTADOR),
+        }
+    }
+}
+
+/// O próximo da lista, dando a volta.
+fn cycle<T: Copy + PartialEq>(list: &[T], current: T) -> T {
+    let i = list.iter().position(|x| *x == current).unwrap_or(0);
+    list[(i + 1) % list.len()]
 }
 
 /// Tamanhos da grade da galeria (colunas, linhas), do maior quadrinho para o
@@ -135,9 +220,11 @@ pub struct AppState {
     style: LyricsStyle,
     /// Cores dos vídeos (`--analisar`), se já analisadas.
     analysis: Option<Analysis>,
-    /// Grupo de cor filtrado (G): ← → só passam pelos vídeos dele.
+    /// Grupo de cor filtrado (janela V): ← → só passam pelos vídeos dele.
     color_filter: Option<String>,
-    /// Galeria aberta (V).
+    rating_filter: RatingFilter,
+    kind_filter: KindFilter,
+    /// Galeria aberta (G).
     pub gallery: bool,
     /// O vídeo foi aberto pela galeria (Enter): Esc volta para ela.
     pub from_gallery: bool,
@@ -165,6 +252,8 @@ impl AppState {
             style: LyricsStyle::default(),
             analysis: None,
             color_filter: None,
+            rating_filter: RatingFilter::All,
+            kind_filter: KindFilter::All,
             gallery: false,
             from_gallery: false,
             grid: DEFAULT_GRID,
@@ -186,9 +275,13 @@ impl AppState {
         GRIDS[self.grid]
     }
 
-    /// Mantém o tamanho da grade (ex.: ao trocar de pasta).
+    /// Mantém o tamanho da grade e os filtros de avaliação e tipo (ex.: ao
+    /// trocar de pasta ou recarregar depois de apagar os excluídos).
     pub fn with_grid_of(mut self, other: &AppState) -> Self {
         self.grid = other.grid;
+        self.rating_filter = other.rating_filter;
+        self.kind_filter = other.kind_filter;
+        self.after_filter_change();
         self
     }
 
@@ -299,12 +392,81 @@ impl AppState {
         self.analysis.as_ref()?.family(self.videos.get(i)?)
     }
 
-    /// O vídeo `i` passa pelo filtro de cor.
+    /// O vídeo `i` passa pelos filtros de avaliação e de tipo.
+    fn passes_marks(&self, i: usize) -> bool {
+        let mark = self.curation.mark(&self.videos[i]);
+        self.rating_filter.passes(&mark) && self.kind_filter.passes(&mark)
+    }
+
+    /// O vídeo `i` passa por todos os filtros.
     fn visible(&self, i: usize) -> bool {
-        match &self.color_filter {
+        let color = match &self.color_filter {
             None => true,
             Some(f) => self.family_of(i) == Some(f.as_str()),
+        };
+        color && self.passes_marks(i)
+    }
+
+    pub fn rating_filter(&self) -> RatingFilter {
+        self.rating_filter
+    }
+
+    pub fn kind_filter(&self) -> KindFilter {
+        self.kind_filter
+    }
+
+    /// Algum filtro ligado.
+    pub fn filtering(&self) -> bool {
+        self.color_filter.is_some()
+            || self.rating_filter != RatingFilter::All
+            || self.kind_filter != KindFilter::All
+    }
+
+    /// Quantos vídeos passariam com este filtro de avaliação (e os outros
+    /// como estão).
+    pub fn count_with_rating(&self, f: RatingFilter) -> usize {
+        let mut probe = self.filters_probe();
+        probe.0 = f;
+        self.count_with(probe)
+    }
+
+    pub fn count_with_kind(&self, f: KindFilter) -> usize {
+        let mut probe = self.filters_probe();
+        probe.1 = f;
+        self.count_with(probe)
+    }
+
+    fn filters_probe(&self) -> (RatingFilter, KindFilter, Option<&str>) {
+        (
+            self.rating_filter,
+            self.kind_filter,
+            self.color_filter.as_deref(),
+        )
+    }
+
+    fn count_with(&self, (rating, kind, color): (RatingFilter, KindFilter, Option<&str>)) -> usize {
+        (0..self.videos.len())
+            .filter(|i| {
+                let mark = self.curation.mark(&self.videos[*i]);
+                rating.passes(&mark)
+                    && kind.passes(&mark)
+                    && color.is_none_or(|c| self.family_of(*i) == Some(c))
+            })
+            .count()
+    }
+
+    /// Depois de mudar um filtro: se o vídeo atual saiu, vai para o próximo
+    /// que passa.
+    fn after_filter_change(&mut self) {
+        if !self.visible(self.idx) {
+            self.step(1);
         }
+    }
+
+    /// O vídeo atual passa pelos filtros (se não, ele continua na tela até
+    /// trocar, ex.: acabou de ser marcado e saiu do filtro "não avaliados").
+    pub fn current_visible(&self) -> bool {
+        !self.videos.is_empty() && self.visible(self.idx)
     }
 
     /// Grupos de cor dos vídeos da pasta, do maior para o menor.
@@ -322,10 +484,15 @@ impl AppState {
     }
 
     /// Opções da janela de cores: todas (None) e depois os grupos, do maior
-    /// para o menor.
+    /// para o menor, com quantos vídeos cada uma mostraria (com os filtros de
+    /// avaliação e tipo como estão).
     pub fn color_options(&self) -> Vec<(Option<String>, usize)> {
-        let mut options = vec![(None, self.videos.len())];
-        options.extend(self.color_groups().into_iter().map(|(g, n)| (Some(g), n)));
+        let (rating, kind, _) = self.filters_probe();
+        let mut options = vec![(None, self.count_with((rating, kind, None)))];
+        options.extend(self.color_groups().into_iter().map(|(g, _)| {
+            let n = self.count_with((rating, kind, Some(&g)));
+            (Some(g), n)
+        }));
         options
     }
 
@@ -333,9 +500,7 @@ impl AppState {
     /// grupo, vai para o próximo que é.
     pub fn set_color_filter(&mut self, filter: Option<String>) {
         self.color_filter = filter;
-        if !self.visible(self.idx) {
-            self.step(1);
-        }
+        self.after_filter_change();
     }
 
     /// Anda `dir` posições na lista de opções, sem dar a volta.
@@ -352,12 +517,20 @@ impl AppState {
     }
 
     /// (posição do vídeo atual, total) entre os vídeos que passam pelo filtro.
+    /// Se o atual não passa, a posição é a de onde ele estaria (a do próximo).
     pub fn position(&self) -> (usize, usize) {
-        let visible: Vec<usize> = (0..self.videos.len())
-            .filter(|i| self.visible(*i))
-            .collect();
-        let pos = visible.iter().position(|i| *i == self.idx).unwrap_or(0);
-        (pos, visible.len())
+        let visible = self.visible_list();
+        let pos = visible.iter().filter(|i| **i < self.idx).count();
+        (pos.min(visible.len().saturating_sub(1)), visible.len())
+    }
+
+    /// Na galeria a seleção é sempre um quadrinho: se o vídeo atual saiu do
+    /// filtro (ex.: marcado), seleciona o que ficou no lugar dele.
+    fn snap_to_visible(&mut self) {
+        if self.gallery && !self.current_visible() {
+            let pos = self.position().0;
+            self.select_position(pos as isize);
+        }
     }
 
     /// Anda `dir` (+1/-1) até o próximo vídeo que passa pelo filtro.
@@ -533,11 +706,18 @@ impl AppState {
             Action::Next => self.next(),
             Action::Prev => self.prev(),
             Action::ToggleLyricsTheme => self.lyrics_white = !self.lyrics_white,
-            Action::ToggleStatus(s) => self.toggle_status(s),
-            Action::ToggleTag(i) => self.toggle_tag(i),
+            Action::ToggleStatus(s) => {
+                self.toggle_status(s);
+                self.snap_to_visible();
+            }
+            Action::ToggleTag(i) => {
+                self.toggle_tag(i);
+                self.snap_to_visible();
+            }
             Action::ToggleTagNamed(name) => {
                 if let Some(i) = self.curation.tags.iter().position(|t| t == name) {
                     self.toggle_tag(i);
+                    self.snap_to_visible();
                 }
             }
             Action::CycleDisplayMode => self.display_mode = self.display_mode.next(),
@@ -583,7 +763,27 @@ impl AppState {
             Action::ToggleLyrics => self.lyrics_hidden = !self.lyrics_hidden,
             Action::NextColorGroup => self.move_color_filter(1),
             Action::PrevColorGroup => self.move_color_filter(-1),
-            Action::ClearColorFilter => self.set_color_filter(None),
+            Action::ClearFilters => {
+                self.rating_filter = RatingFilter::All;
+                self.kind_filter = KindFilter::All;
+                self.set_color_filter(None);
+            }
+            Action::CycleRatingFilter => {
+                self.rating_filter = cycle(&RatingFilter::ALL, self.rating_filter);
+                self.after_filter_change();
+            }
+            Action::CycleKindFilter => {
+                self.kind_filter = cycle(&KindFilter::ALL, self.kind_filter);
+                self.after_filter_change();
+            }
+            Action::SetRatingFilter(f) => {
+                self.rating_filter = f;
+                self.after_filter_change();
+            }
+            Action::SetKindFilter(f) => {
+                self.kind_filter = f;
+                self.after_filter_change();
+            }
         }
         true
     }
@@ -729,6 +929,56 @@ mod tests {
         s.apply(Action::OpenSelected);
         assert!(!s.gallery && s.from_gallery);
         assert_eq!(s.position().0, 2);
+        fs::remove_dir_all(d).ok();
+    }
+
+    #[test]
+    fn filtros_de_avaliacao_e_tipo() {
+        let d = temp_dir("aval");
+        let mut s = AppState::new(d.clone(), Curation::default());
+        // a: favorito; b: excluído e contador; c: sem avaliação
+        s.toggle_status(Status::Selecionado);
+        s.next();
+        s.toggle_status(Status::Excluir);
+        s.apply(Action::ToggleTagNamed(TAG_CONTADOR));
+        s.next();
+        assert_eq!(s.current_name(), Some("c.webm"));
+
+        s.apply(Action::CycleRatingFilter); // favoritos: vai para o a
+        assert_eq!(s.rating_filter(), RatingFilter::Selected);
+        assert_eq!(s.current_name(), Some("a.mp4"));
+        assert_eq!(s.position(), (0, 1));
+        assert_eq!(s.count_with_rating(RatingFilter::Unrated), 1);
+
+        s.apply(Action::SetRatingFilter(RatingFilter::Unrated));
+        assert_eq!(s.current_name(), Some("c.webm"));
+        // Marcado, sai do filtro mas continua na tela (fora da galeria)
+        s.toggle_status(Status::Selecionado);
+        assert_eq!(s.current_name(), Some("c.webm"));
+        assert!(!s.current_visible());
+        assert_eq!(s.position().1, 0);
+
+        s.apply(Action::ClearFilters);
+        s.apply(Action::CycleKindFilter); // fundos
+        s.apply(Action::CycleKindFilter); // contadores
+        assert_eq!(s.kind_filter(), KindFilter::Counters);
+        assert_eq!(s.current_name(), Some("b.mov"));
+        assert_eq!(s.count_with_kind(KindFilter::Backgrounds), 2);
+        s.apply(Action::CycleKindFilter); // volta a todos
+        assert_eq!(s.kind_filter(), KindFilter::All);
+        assert!(!s.filtering());
+        fs::remove_dir_all(d).ok();
+    }
+
+    #[test]
+    fn galeria_pula_o_marcado_que_sai_do_filtro() {
+        let d = temp_dir("galfiltro");
+        let mut s = AppState::new(d.clone(), Curation::default());
+        s.apply(Action::ToggleGallery);
+        s.apply(Action::SetRatingFilter(RatingFilter::Unrated));
+        s.apply(Action::ToggleStatus(Status::Excluir)); // a sai
+        assert_eq!(s.current_name(), Some("b.mov"));
+        assert_eq!(s.position(), (0, 2));
         fs::remove_dir_all(d).ok();
     }
 

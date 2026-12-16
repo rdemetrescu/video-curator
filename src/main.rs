@@ -31,11 +31,13 @@ Teclas:
   H       Modo de exibição       M       Monitores       F11  Projetar/parar
   P       Trocar a pasta dos vídeos
   Shift   (segurado) espia indicadores e informações nos modos mais limpos do H
-  G       Janela de cores: analisa as cores e filtra por grupo (↑ ↓)
-  Shift+G Desliga o filtro de cor
+  V       Filtros: avaliação, tipo e cor (analisa as cores; ↑ ↓ escolhem a cor)
+  Shift+V Desliga todos os filtros
+  A       Filtro de avaliação: todos → favoritos → excluídos → não avaliados
+  Shift+C Filtro de tipo: todos → fundos → contadores
   Shift+X Apagar os excluídos (vão para a lixeira)
-  V       Galeria: grade com vários vídeos (setas escolhem, Enter abre,
-          PageUp/PageDown página, + − tamanho da grade, Esc ou V volta)
+  G       Galeria: grade com vários vídeos (setas escolhem, Enter abre,
+          PageUp/PageDown página, + − tamanho da grade, Esc ou G volta)
   L       Esconde/mostra a letra
   Esc  Fecha a janela aberta (fonte/texto/cores/monitores/apagar); senão para a projeção; senão sai do app
   Na janela de fonte (F): ↑ ↓ percorrem as fontes, ← → tamanho da letra
