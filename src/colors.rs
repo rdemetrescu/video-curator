@@ -314,6 +314,7 @@ fn duration_secs(path: &Path) -> Result<f64, String> {
             "csv=p=0",
         ])
         .arg(path)
+        .stdin(std::process::Stdio::null())
         .output()
         .map_err(|e| format!("ffprobe: {}", e))?;
     String::from_utf8_lossy(&out.stdout)
@@ -325,7 +326,16 @@ fn duration_secs(path: &Path) -> Result<f64, String> {
 /// Um quadro reduzido (FRAME_W×FRAME_H, RGB) no instante `secs`.
 fn frame_at(path: &Path, secs: f64) -> Result<Vec<[u8; 3]>, String> {
     let out = tool("ffmpeg")
-        .args(["-v", "error", "-ss", &format!("{:.3}", secs), "-i"])
+        // -nostdin: sem ele, rodando pelo terminal (--analisar), o ffmpeg lê
+        // as teclas digitadas (e "q" o interrompe)
+        .args([
+            "-nostdin",
+            "-v",
+            "error",
+            "-ss",
+            &format!("{:.3}", secs),
+            "-i",
+        ])
         .arg(path)
         .args([
             "-frames:v",
@@ -338,6 +348,7 @@ fn frame_at(path: &Path, secs: f64) -> Result<Vec<[u8; 3]>, String> {
             "rgb24",
             "-",
         ])
+        .stdin(std::process::Stdio::null())
         .output()
         .map_err(|e| format!("ffmpeg: {}", e))?;
     if out.stdout.len() != FRAME_W * FRAME_H * 3 {

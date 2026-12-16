@@ -1,5 +1,6 @@
 //! Arquivo `curadoria.json`: marcações (selecionado/excluir) e tags de cada vídeo,
-//! além do `--purge`. Não depende de nada de interface gráfica.
+//! a lista de vídeos da pasta e o apagar dos excluídos (pela interface, para a
+//! lixeira; pelo `--purge`, de vez). Não depende de nada de interface gráfica.
 
 use serde::{Deserialize, Serialize};
 use std::{
@@ -11,7 +12,14 @@ use std::{
 
 pub const CURATION_FILE: &str = "curadoria.json";
 const LEGACY_FAV_DIR: &str = "selecionados";
-pub const DEFAULT_TAGS: &[&str] = &["escurecer", "devagar", "contador", "letra-preta"];
+/// Tags padrão (sempre presentes no arquivo; tags extras do usuário também
+/// valem, mas só como botão no rodapé).
+pub const TAG_ESCURECER: &str = "escurecer";
+pub const TAG_DEVAGAR: &str = "devagar";
+pub const TAG_CONTADOR: &str = "contador";
+/// Letra preta (com borda e sombra brancas) neste vídeo: para fundos claros.
+pub const TAG_LETRA_PRETA: &str = "letra-preta";
+pub const DEFAULT_TAGS: &[&str] = &[TAG_ESCURECER, TAG_DEVAGAR, TAG_CONTADOR, TAG_LETRA_PRETA];
 const VIDEO_EXTS: &[&str] = &["mp4", "webm", "mov", "mkv"];
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
@@ -60,9 +68,20 @@ impl Default for Curation {
     }
 }
 
+/// Marcação de um vídeo sem nenhuma marca.
+static EMPTY_MARK: Mark = Mark {
+    status: None,
+    tags: Vec::new(),
+};
+
 impl Curation {
     pub fn mark(&self, name: &str) -> Mark {
-        self.videos.get(name).cloned().unwrap_or_default()
+        self.mark_ref(name).clone()
+    }
+
+    /// Como `mark`, sem copiar (para consultas repetidas, como os filtros).
+    pub fn mark_ref(&self, name: &str) -> &Mark {
+        self.videos.get(name).unwrap_or(&EMPTY_MARK)
     }
 
     /// Grava a marcação de um vídeo, normalizando as tags (sem repetidas, na ordem
@@ -175,8 +194,6 @@ pub fn human_size(bytes: u64) -> String {
     }
 }
 
-/// `--purge`: apaga do disco os vídeos marcados com "excluir" e remove do JSON as
-/// entradas cujo arquivo não existe mais. Retorna o código de saída do processo.
 /// O que o purge faria: vídeos marcados para excluir que existem no disco
 /// (com o tamanho) e entradas do JSON cujo arquivo não existe mais.
 #[derive(Debug, Default, PartialEq)]
@@ -242,7 +259,8 @@ pub fn execute_purge(
     Ok(failures)
 }
 
-/// `--purge` no terminal: mostra o plano, confirma e apaga de vez.
+/// `--purge` no terminal: mostra o plano, confirma e apaga de vez (sem
+/// lixeira). Devolve o código de saída do processo.
 pub fn run_purge(video_dir: &Path, mut c: Curation, yes: bool) -> i32 {
     let plan = plan_purge(video_dir, &c);
     if plan.is_empty() {

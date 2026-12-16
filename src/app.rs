@@ -66,11 +66,14 @@ struct Core {
     font_error: Option<String>,
     /// Aviso rápido na janela principal e quando apareceu.
     toast: Option<(String, Instant)>,
-    /// Análise de cores rodando (pela janela de cores) e o último erro dela.
+    /// Análise de cores rodando (pela janela de filtros) e o último erro dela.
     analysis_job: Option<crate::colors::AnalysisJob>,
     analysis_error: Option<String>,
-    /// Janela de apagar os excluídos (Shift+X).
+    /// Janela de apagar os excluídos (Shift+X) e o que ela vai apagar
+    /// (calculado ao abrir e de novo depois de cada marcação, não a cada
+    /// quadro: consulta o disco para cada vídeo).
     show_purge_panel: bool,
+    purge_plan: Option<crate::curation::PurgePlan>,
     /// Janela de escolher pasta aberta (P): a resposta chega por aqui.
     folder_pick: Option<mpsc::Receiver<Option<PathBuf>>>,
     /// Quadrinhos tocando, enquanto a galeria está aberta.
@@ -157,6 +160,7 @@ impl Core {
 
     fn handle(&mut self, ctx: &egui::Context, action: Action) {
         if self.state.apply(action) {
+            self.purge_plan = None; // as marcações podem ter mudado
             if matches!(action, Action::NextLyricsEffect | Action::PrevLyricsEffect) {
                 let label = self.state.style().effect_label();
                 self.toast(ctx, format!("Letra: {}", label));
@@ -212,8 +216,9 @@ impl Core {
                 }
             }
             Action::StopProjection => self.projecting = false,
-            // Esc fecha primeiro a janela aberta (fonte, texto, monitores),
-            // depois para a projeção e, por último, encerra o app
+            // Esc fecha primeiro a janela aberta; depois sai da galeria (ou
+            // volta a ela, se o vídeo foi aberto por lá); depois para a
+            // projeção e, por último, encerra o app
             Action::Escape if self.show_font_panel => self.show_font_panel = false,
             Action::Escape if self.show_color_panel => self.show_color_panel = false,
             Action::Escape if self.show_purge_panel => self.show_purge_panel = false,
@@ -254,7 +259,10 @@ impl Core {
                 self.show_text_panel = !self.show_text_panel;
                 self.focus_text = self.show_text_panel;
             }
-            Action::TogglePurgePanel => self.show_purge_panel = !self.show_purge_panel,
+            Action::TogglePurgePanel => {
+                self.show_purge_panel = !self.show_purge_panel;
+                self.purge_plan = None;
+            }
             Action::ChangeFolder if self.folder_pick.is_none() => {
                 // A janela do sistema bloqueia até ser fechada: roda em outra
                 // thread para o vídeo continuar
@@ -326,7 +334,8 @@ impl Core {
         }
     }
 
-    /// Janela onde aparecem as janelas de fonte, texto, cores e monitores:
+    /// Janela onde aparecem as janelas (fonte, texto, filtros, monitores,
+    /// apagar):
     /// a principal ou, se ela está minimizada sob a projeção em tela cheia, a
     /// projeção condutora. Uma só, para não aparecerem em dobro (e os passos
     /// das setas não se dividirem entre elas).
@@ -560,8 +569,12 @@ impl Core {
             }
         }
         if self.show_purge_panel {
-            let plan = crate::curation::plan_purge(self.state.video_dir(), self.state.curation());
-            if view::draw_purge_panel(ctx, &mut self.show_purge_panel, &plan) {
+            let (dir, curation) = (self.state.video_dir(), self.state.curation());
+            let plan = self
+                .purge_plan
+                .get_or_insert_with(|| crate::curation::plan_purge(dir, curation));
+            if view::draw_purge_panel(ctx, &mut self.show_purge_panel, plan) {
+                let plan = self.purge_plan.take().unwrap_or_default();
                 self.show_purge_panel = false;
                 self.purge(ctx, &plan);
             }
@@ -603,6 +616,7 @@ impl Core {
         state.gallery = self.state.gallery;
         self.gallery = None;
         self.preview_job = None;
+        self.purge_plan = None;
         self.state = state;
         self.loaded = None;
         crate::folder::remember(&dir);
@@ -730,7 +744,10 @@ impl Core {
             .items
             .into_iter()
             .map(|(_, name)| {
-                let slow = self.state.mark_of(&name).has_tag(crate::state::TAG_DEVAGAR);
+                let slow = self
+                    .state
+                    .mark_of(&name)
+                    .has_tag(crate::curation::TAG_DEVAGAR);
                 (name, slow)
             })
             .collect();
@@ -912,6 +929,7 @@ impl CuratorApp {
             analysis_job: None,
             analysis_error: None,
             show_purge_panel: false,
+            purge_plan: None,
         };
         CuratorApp {
             core: Arc::new(CoreCell(Mutex::new(core))),
@@ -974,7 +992,7 @@ fn projection_ui(ui: &mut egui::Ui, cell: &CoreCell) {
     let peek = core.peek.is_some();
     let mut clicked = view::draw_main(ui, &core.state, &scene, gallery.as_ref(), peek, fps, None);
     // Em tela cheia a principal fica minimizada: as janelas (fonte, texto,
-    // cores, monitores) aparecem aqui
+    // filtros, monitores, apagar) aparecem aqui
     if let Some(primary) = core.panels_role(ctx.viewport_id()) {
         clicked.extend(core.draw_panels(&ctx, primary));
     }

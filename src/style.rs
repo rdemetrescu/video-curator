@@ -1,5 +1,5 @@
-//! Estilo da letra (fonte, borda e sombra), gravado na pasta de configuração
-//! do usuário para valer entre execuções.
+//! Estilo da letra (fonte, tamanho, efeito e texto dos slides), gravado na
+//! pasta de configuração do usuário para valer entre execuções.
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -68,8 +68,7 @@ impl Default for LyricsStyle {
     }
 }
 
-/// Ordem das combinações de efeito percorrida pelas setas ↑ ↓.
-/// Estilos da letra, na ordem das setas: (borda, sombra). Borda e sombra
+/// Estilos da letra, na ordem das setas ↑ ↓: (borda, sombra). Borda e sombra
 /// juntas não existem.
 const EFFECTS: [(bool, bool); 3] = [(false, false), (false, true), (true, false)];
 
@@ -121,7 +120,7 @@ impl LyricsStyle {
         self.set_size_percent(size.clamp(SIZE_MIN as i32, SIZE_MAX as i32) as u32);
     }
 
-    /// "Borda + sombra", "Só borda", ...
+    /// "Normal", "Sombra" ou "Borda".
     pub fn effect_label(&self) -> &'static str {
         match (self.outline, self.shadow) {
             (false, false) => "Normal",

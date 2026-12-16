@@ -1,6 +1,6 @@
-//! Desenho com egui: cena (vídeo + escurecimento + letra), HUD, indicadores,
-//! borda de exclusão, painel de monitores e mapeamento de teclas.
-//! Só lê o estado; mudanças voltam como [`Action`].
+//! Desenho com egui: cena (vídeo + escurecimento + letra), barra (HUD),
+//! indicadores, janelas (fonte, texto, filtros, monitores, apagar), galeria e
+//! mapa de teclas. Só lê o estado; mudanças voltam como [`Action`].
 
 use crate::curation::Status;
 use crate::fonts::FontCatalog;
@@ -347,7 +347,6 @@ fn shortcuts(ui: &mut egui::Ui) {
     });
 }
 
-/// Barra inferior completa (modo 1). Devolve as ações dos botões clicados.
 /// Paleta do vídeo: uma faixa com as cores principais, cada uma com largura
 /// proporcional à presença dela no vídeo. Passando o mouse, mostra a família.
 fn draw_palette(ui: &mut egui::Ui, colors: &crate::colors::VideoColors) {
@@ -473,6 +472,8 @@ fn draw_info_overlay(ctx: &egui::Context, state: &AppState, fps: Option<f64>) {
         });
 }
 
+/// Barra inferior completa (modo "tudo" do H). Devolve as ações dos botões
+/// clicados.
 pub fn draw_hud(
     ctx: &egui::Context,
     screen: Rect,
@@ -583,7 +584,8 @@ enum Indicator {
     Counter,
 }
 
-/// Modo 2: indicadores compactos no canto inferior direito. Os ícones são
+/// Modo "só indicadores" do H (e o Shift no "só vídeo"): indicadores
+/// compactos no canto inferior direito. Os ícones são
 /// desenhados com formas (não dependem de fontes de emoji do sistema).
 pub fn draw_indicators(ctx: &egui::Context, state: &AppState) {
     let icons = indicator_icons(&state.current_mark());

@@ -11,7 +11,8 @@ use std::path::PathBuf;
 pub enum DisplayMode {
     /// Barra completa com todas as informações.
     Full,
-    /// Barra escondida; só os indicadores (★ 🌙 🐢 ⏱) no canto direito.
+    /// Barra escondida; só os indicadores (favorito, escurecer, devagar,
+    /// contador) no canto direito.
     Indicators,
     /// Só o vídeo (e a borda vermelha, se marcado para excluir).
     VideoOnly,
@@ -192,11 +193,7 @@ pub struct GalleryPage {
     pub pages: usize,
 }
 
-pub const TAG_ESCURECER: &str = "escurecer";
-pub const TAG_DEVAGAR: &str = "devagar";
-pub const TAG_CONTADOR: &str = "contador";
-/// Letra preta (com borda e sombra brancas) neste vídeo: para fundos claros.
-pub const TAG_LETRA_PRETA: &str = "letra-preta";
+pub use crate::curation::{TAG_CONTADOR, TAG_DEVAGAR, TAG_ESCURECER, TAG_LETRA_PRETA};
 
 /// Tecla de atalho de cada tag padrão. Tags extras (criadas no
 /// curadoria.json) não têm tecla: só o botão no rodapé.
@@ -399,8 +396,8 @@ impl AppState {
 
     /// O vídeo `i` passa pelos filtros de avaliação e de tipo.
     fn passes_marks(&self, i: usize) -> bool {
-        let mark = self.curation.mark(&self.videos[i]);
-        self.rating_filter.passes(&mark) && self.kind_filter.passes(&mark)
+        let mark = self.curation.mark_ref(&self.videos[i]);
+        self.rating_filter.passes(mark) && self.kind_filter.passes(mark)
     }
 
     /// O vídeo `i` passa por todos os filtros.
@@ -452,9 +449,9 @@ impl AppState {
     fn count_with(&self, (rating, kind, color): (RatingFilter, KindFilter, Option<&str>)) -> usize {
         (0..self.videos.len())
             .filter(|i| {
-                let mark = self.curation.mark(&self.videos[*i]);
-                rating.passes(&mark)
-                    && kind.passes(&mark)
+                let mark = self.curation.mark_ref(&self.videos[*i]);
+                rating.passes(mark)
+                    && kind.passes(mark)
                     && color.is_none_or(|c| self.family_of(*i) == Some(c))
             })
             .count()
