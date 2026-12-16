@@ -458,6 +458,55 @@ impl Core {
         }
     }
 
+    /// O que todas as janelas (principal e projeções) desenham igual: o vídeo
+    /// ou a galeria, a barra, as janelas sobre o vídeo (na hospedeira e, com
+    /// a principal minimizada, cópias nas projeções) e o aviso rápido. Aplica
+    /// os cliques. `show_errors`: mostrar na barra os erros do player, da
+    /// projeção e da fonte (só na principal).
+    fn draw_screen(&mut self, ui: &mut egui::Ui, scene: &view::Scene, show_errors: bool) {
+        let ctx = ui.ctx().clone();
+        let playback_error = self.player.as_ref().and_then(|p| p.last_error());
+        let extra_error = if show_errors {
+            self.player_error
+                .as_deref()
+                .or(playback_error.as_deref())
+                .or(self.projection.error.as_deref())
+                .or(self.font_error.as_deref())
+        } else {
+            None
+        };
+        let gallery = self.gallery_view();
+        let fps = gallery
+            .is_none()
+            .then(|| self.player.as_ref().and_then(|p| p.fps()))
+            .flatten();
+        let peek = self.peek.is_some();
+        let mut clicked = view::draw_main(
+            ui,
+            &self.state,
+            scene,
+            gallery.as_ref(),
+            peek,
+            fps,
+            extra_error,
+        );
+        if let Some(primary) = self.panels_role(ctx.viewport_id()) {
+            clicked.extend(self.draw_panels(&ctx, primary));
+        }
+        if let Some((text, since)) = &self.toast {
+            if since.elapsed() < TOAST_DURATION {
+                view::draw_toast(&ctx, text);
+            }
+        }
+        if !clicked.is_empty() {
+            for a in clicked {
+                self.handle(&ctx, a);
+            }
+            ctx.request_repaint_of(egui::ViewportId::ROOT);
+            ctx.request_repaint();
+        }
+    }
+
     fn start_analysis(&mut self, ctx: &egui::Context) {
         if self.analysis_job.is_some() {
             return;
@@ -521,14 +570,7 @@ impl Core {
             let mut last = String::new();
             for _ in 0..10 {
                 match trash::delete(path) {
-                    Ok(()) => {
-                        if let Some(name) = path.file_name() {
-                            let preview =
-                                crate::gallery::preview_path(&dir, &name.to_string_lossy());
-                            let _ = std::fs::remove_file(preview);
-                        }
-                        return Ok(());
-                    }
+                    Ok(()) => return Ok(()),
                     Err(e) => last = e.to_string(),
                 }
                 std::thread::sleep(Duration::from_millis(100));
@@ -782,6 +824,8 @@ impl Core {
             let names = self.state.video_names();
             self.gallery.cells = Some(crate::gallery::Gallery::new(&dir, names));
             if self.gallery.job.is_none() {
+                // Vídeos apagados à mão deixam a prévia para trás
+                crate::gallery::remove_orphan_previews(&dir);
                 self.gallery.error = None;
                 self.gallery.job = crate::gallery::PreviewJob::start_missing(&dir, names);
             }
@@ -1032,31 +1076,7 @@ fn projection_ui(ui: &mut egui::Ui, cell: &CoreCell) {
     {
         ctx.set_cursor_icon(egui::CursorIcon::None);
     }
-    let gallery = core.gallery_view();
-    let fps = gallery
-        .is_none()
-        .then(|| core.player.as_ref().and_then(|p| p.fps()))
-        .flatten();
-    let peek = core.peek.is_some();
-    let mut clicked = view::draw_main(ui, &core.state, &scene, gallery.as_ref(), peek, fps, None);
-    // Em tela cheia a principal fica minimizada: as janelas (fonte, texto,
-    // filtros, monitores, apagar) aparecem aqui
-    if let Some(primary) = core.panels_role(ctx.viewport_id()) {
-        clicked.extend(core.draw_panels(&ctx, primary));
-    }
-    // Avisos rápidos (o temporizador deles corre na janela principal)
-    if let Some((text, since)) = &core.toast {
-        if since.elapsed() < TOAST_DURATION {
-            view::draw_toast(&ctx, text);
-        }
-    }
-    if !clicked.is_empty() {
-        for a in clicked {
-            core.handle(&ctx, a);
-        }
-        ctx.request_repaint_of(egui::ViewportId::ROOT);
-        ctx.request_repaint();
-    }
+    core.draw_screen(ui, &scene, false);
 }
 
 impl eframe::App for CuratorApp {
@@ -1093,44 +1113,13 @@ impl eframe::App for CuratorApp {
         let scene = core.tick(&ctx, actions, Some(frame));
 
         let core = &mut *core;
-        let playback_error = core.player.as_ref().and_then(|p| p.last_error());
-        let extra_error = core
-            .player_error
-            .as_deref()
-            .or(playback_error.as_deref())
-            .or(core.projection.error.as_deref())
-            .or(core.font_error.as_deref());
-        let gallery = core.gallery_view();
-        let fps = gallery
-            .is_none()
-            .then(|| core.player.as_ref().and_then(|p| p.fps()))
-            .flatten();
-        let mut clicked = view::draw_main(
-            ui,
-            &core.state,
-            &scene,
-            gallery.as_ref(),
-            core.peek.is_some(),
-            fps,
-            extra_error,
-        );
-        if core.panels_role(ctx.viewport_id()) == Some(true) {
-            clicked.extend(core.draw_panels(&ctx, true));
-        }
-        if let Some((text, since)) = &core.toast {
+        core.draw_screen(ui, &scene, true);
+        // O temporizador dos avisos rápidos corre aqui, na janela principal
+        if let Some((_, since)) = &core.toast {
             match TOAST_DURATION.checked_sub(since.elapsed()) {
-                Some(left) => {
-                    view::draw_toast(&ctx, text);
-                    ctx.request_repaint_after(left);
-                }
+                Some(left) => ctx.request_repaint_after(left),
                 None => core.toast = None,
             }
-        }
-        if !clicked.is_empty() {
-            for a in clicked {
-                core.handle(&ctx, a);
-            }
-            ctx.request_repaint();
         }
 
         if core.projection.active {

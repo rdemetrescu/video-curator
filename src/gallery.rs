@@ -33,6 +33,30 @@ pub fn preview_path(dir: &Path, name: &str) -> PathBuf {
     dir.join(PREVIEW_DIR).join(format!("{}.mp4", name))
 }
 
+/// Apaga as prévias de vídeos que não existem mais na pasta (apagados pelo
+/// app ou à mão), inclusive restos de uma geração interrompida
+/// (`<vídeo>.tmp`). Devolve quantos arquivos apagou.
+pub fn remove_orphan_previews(dir: &Path) -> usize {
+    let Ok(entries) = std::fs::read_dir(dir.join(PREVIEW_DIR)) else {
+        return 0;
+    };
+    let mut removed = 0;
+    for entry in entries.flatten() {
+        let file = entry.file_name();
+        let file = file.to_string_lossy();
+        let Some(video) = file
+            .strip_suffix(".mp4")
+            .or_else(|| file.strip_suffix(".tmp"))
+        else {
+            continue;
+        };
+        if !dir.join(video).is_file() && std::fs::remove_file(entry.path()).is_ok() {
+            removed += 1;
+        }
+    }
+    removed
+}
+
 /// A prévia existe e é mais nova que o vídeo.
 fn has_preview(dir: &Path, name: &str) -> bool {
     let (Ok(src), Ok(prev)) = (
@@ -342,6 +366,30 @@ mod tests {
         assert_eq!(Gallery::decode_size(900.0), [480, 270]);
         assert_eq!(Gallery::decode_size(230.0), [256, 144]);
         assert_eq!(Gallery::decode_size(10.0), [128, 72]);
+    }
+
+    #[test]
+    fn apaga_so_as_previas_sem_video() {
+        let dir = std::env::temp_dir().join(format!("vc-orfas-{}", std::process::id()));
+        let previews = dir.join(PREVIEW_DIR);
+        std::fs::create_dir_all(&previews).unwrap();
+        std::fs::write(dir.join("fica.mp4"), b"1").unwrap();
+        for f in [
+            "fica.mp4.mp4",
+            "sumiu.mp4.mp4",
+            "sumiu.mov.tmp",
+            "outro.txt",
+        ] {
+            std::fs::write(previews.join(f), b"1").unwrap();
+        }
+        assert_eq!(remove_orphan_previews(&dir), 2);
+        let mut left: Vec<_> = std::fs::read_dir(&previews)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        left.sort();
+        assert_eq!(left, ["fica.mp4.mp4", "outro.txt"]);
+        std::fs::remove_dir_all(dir).ok();
     }
 
     #[test]

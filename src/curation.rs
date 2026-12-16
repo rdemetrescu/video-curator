@@ -235,8 +235,9 @@ pub fn plan_purge(video_dir: &Path, c: &Curation) -> PurgePlan {
 }
 
 /// Executa o plano: `remove` apaga cada vídeo (de vez ou para a lixeira),
-/// tira do JSON as entradas dos apagados e as órfãs, e grava. Devolve as
-/// falhas (vídeo, erro); `Err` se não conseguiu gravar o JSON.
+/// apaga as prévias da galeria que ficaram sem vídeo, tira do JSON as
+/// entradas dos apagados e as órfãs, e grava. Devolve as falhas (vídeo,
+/// erro); `Err` se não conseguiu gravar o JSON.
 pub fn execute_purge(
     video_dir: &Path,
     c: &mut Curation,
@@ -255,6 +256,7 @@ pub fn execute_purge(
             Err(e) => failures.push((n.clone(), e)),
         }
     }
+    crate::gallery::remove_orphan_previews(video_dir);
     save_curation(video_dir, c).map_err(|e| format!("Falha ao salvar {}: {}", CURATION_FILE, e))?;
     Ok(failures)
 }
@@ -339,9 +341,10 @@ mod tests {
     #[test]
     fn purge_tira_os_excluidos_e_as_orfas() {
         let dir = std::env::temp_dir().join(format!("vc-purge-{}", std::process::id()));
-        fs::create_dir_all(&dir).unwrap();
+        fs::create_dir_all(dir.join(crate::gallery::PREVIEW_DIR)).unwrap();
         for f in ["fica.mp4", "sai.mp4", "trava.mp4"] {
             fs::write(dir.join(f), b"123").unwrap();
+            fs::write(crate::gallery::preview_path(&dir, f), b"1").unwrap();
         }
         let mut c = Curation::default();
         let excluir = Mark {
@@ -379,6 +382,9 @@ mod tests {
         assert_eq!(failures, [("trava.mp4".to_string(), "em uso".to_string())]);
         assert!(!dir.join("sai.mp4").exists());
         assert!(dir.join("trava.mp4").exists());
+        // a prévia some junto com o vídeo
+        assert!(!crate::gallery::preview_path(&dir, "sai.mp4").exists());
+        assert!(crate::gallery::preview_path(&dir, "trava.mp4").exists());
         let saved = load_curation(&dir).unwrap();
         assert_eq!(saved.mark("trava.mp4").status, Some(Status::Excluir));
         assert_eq!(saved.mark("fica.mp4").status, Some(Status::Selecionado));
