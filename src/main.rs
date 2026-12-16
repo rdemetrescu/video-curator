@@ -5,9 +5,12 @@
 mod app;
 mod colors;
 mod curation;
+mod ffmpeg;
+mod filters;
 mod folder;
 mod fonts;
 mod gallery;
+mod jobs;
 mod monitors;
 mod player;
 mod state;

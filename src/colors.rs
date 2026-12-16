@@ -6,12 +6,13 @@
 //! contam. Assim uma galáxia escura com estrelas azuladas fica em "Azul";
 //! só vídeos realmente sem cor ficam em "Sem cor".
 
+use crate::ffmpeg::tool;
+use crate::jobs::{for_each_parallel, Job};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 
 pub const ANALYSIS_FILE: &str = "analise.json";
 /// Quadros por vídeo, espalhados pela duração.
@@ -145,7 +146,6 @@ fn analyze_pixels(pixels: &[[u8; 3]], bytes: u64) -> VideoColors {
     let n = pixels.len().max(1) as f32;
     let labs: Vec<[f32; 3]> = pixels.iter().map(|p| oklab(*p)).collect();
     let brightness = labs.iter().map(|l| l[0]).sum::<f32>() / n;
-    let chroma = |l: &[f32; 3]| (l[1] * l[1] + l[2] * l[2]).sqrt();
     let mean_chroma = labs.iter().map(chroma).sum::<f32>() / n;
 
     // Peso de cada família = soma do croma dos pixels coloridos
@@ -175,6 +175,11 @@ fn analyze_pixels(pixels: &[[u8; 3]], bytes: u64) -> VideoColors {
     }
 }
 
+/// Croma (intensidade da cor) de uma cor OKLab: 0 é cinza.
+fn chroma(lab: &[f32; 3]) -> f32 {
+    (lab[1] * lab[1] + lab[2] * lab[2]).sqrt()
+}
+
 fn round3(x: f32) -> f32 {
     (x * 1000.0).round() / 1000.0
 }
@@ -202,8 +207,6 @@ fn mean_rgb<'a>(pixels: impl Iterator<Item = &'a [u8; 3]>) -> [u8; 3] {
 /// pouco de vermelho num vídeo escuro e azul ainda aparece.
 fn palette(pixels: &[[u8; 3]], labs: &[[f32; 3]]) -> Vec<Swatch> {
     let total = pixels.len().max(1) as f32;
-    let chroma = |l: &[f32; 3]| (l[1] * l[1] + l[2] * l[2]).sqrt();
-
     // Pixels coloridos por família: (índice, croma)
     let mut families: BTreeMap<&str, Vec<(usize, f32)>> = BTreeMap::new();
     let mut neutral = Vec::new();
@@ -273,35 +276,6 @@ fn palette(pixels: &[[u8; 3]], labs: &[[f32; 3]]) -> Vec<Swatch> {
 }
 
 // ------------------------------------------------------------ ffmpeg
-
-/// `ffmpeg`/`ffprobe`: o que estiver ao lado do executável do app ou na
-/// subpasta `ffmpeg` dele (é assim que o pacote do Windows os leva); senão, o
-/// do PATH. No Windows, sem abrir uma janela de console a cada chamada.
-pub fn tool(name: &str) -> Command {
-    let beside = std::env::current_exe().ok().and_then(|exe| {
-        let dir = exe.parent()?;
-        [dir.to_path_buf(), dir.join("ffmpeg")]
-            .into_iter()
-            .map(|d| d.join(name).with_extension(std::env::consts::EXE_EXTENSION))
-            .find(|p| p.is_file())
-    });
-    #[allow(unused_mut)]
-    let mut cmd = Command::new(beside.unwrap_or_else(|| PathBuf::from(name)));
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        cmd.creation_flags(CREATE_NO_WINDOW);
-    }
-    cmd
-}
-
-/// O ffmpeg e o ffprobe podem ser executados.
-pub fn ffmpeg_available() -> bool {
-    ["ffmpeg", "ffprobe"]
-        .iter()
-        .all(|t| tool(t).arg("-version").output().is_ok())
-}
 
 fn duration_secs(path: &Path) -> Result<f64, String> {
     let out = tool("ffprobe")
@@ -390,16 +364,10 @@ pub fn analyze_folder(
     videos: &[String],
     on_progress: &(dyn Fn(Progress) + Sync),
 ) -> Result<(Analysis, usize), String> {
-    if !ffmpeg_available() {
-        let hint = if cfg!(windows) {
-            "Coloque o ffmpeg.exe e o ffprobe.exe na mesma pasta do video-curator.exe \
-             (ou instale o ffmpeg)."
-        } else {
-            "Instale o ffmpeg (no Ubuntu: sudo apt install ffmpeg)."
-        };
+    if !crate::ffmpeg::available() {
         return Err(format!(
             "Preciso do ffmpeg para analisar as cores. {}",
-            hint
+            crate::ffmpeg::missing_hint()
         ));
     }
     let mut analysis = Analysis::load(video_dir).unwrap_or_default();
@@ -420,32 +388,27 @@ pub fn analyze_folder(
         skipped: videos.len() - todo.len(),
     });
 
-    let next = AtomicUsize::new(0);
     let done = AtomicUsize::new(0);
     let results = Mutex::new(Vec::new());
     let workers = std::thread::available_parallelism()
         .map(|n| n.get())
-        .unwrap_or(4)
-        .min(todo.len().max(1));
-    std::thread::scope(|s| {
-        for _ in 0..workers {
-            s.spawn(|| loop {
-                let i = next.fetch_add(1, Ordering::Relaxed);
-                let Some((name, bytes)) = todo.get(i) else {
-                    break;
-                };
-                let result = analyze_video(&video_dir.join(name), *bytes);
-                let n = done.fetch_add(1, Ordering::Relaxed) + 1;
-                on_progress(Progress::Video {
-                    done: n,
-                    todo: todo.len(),
-                    name,
-                    result: &result,
-                });
-                results.lock().unwrap().push((name.clone(), result));
+        .unwrap_or(4);
+    for_each_parallel(
+        &todo,
+        workers,
+        || false,
+        |(name, bytes)| {
+            let result = analyze_video(&video_dir.join(name), *bytes);
+            let n = done.fetch_add(1, Ordering::Relaxed) + 1;
+            on_progress(Progress::Video {
+                done: n,
+                todo: todo.len(),
+                name,
+                result: &result,
             });
-        }
-    });
+            results.lock().unwrap().push((name.clone(), result));
+        },
+    );
 
     let mut failed = 0;
     for (name, result) in results.into_inner().unwrap() {
@@ -512,7 +475,7 @@ pub fn run_analysis(video_dir: &Path, videos: &[String]) -> i32 {
 /// Análise rodando em segundo plano (pela janela de filtros).
 pub struct AnalysisJob {
     pub dir: PathBuf,
-    shared: Arc<Mutex<JobState>>,
+    job: Job<JobState>,
 }
 
 #[derive(Default)]
@@ -526,35 +489,31 @@ impl AnalysisJob {
     /// Começa a analisar `dir`; `wake` é chamado a cada vídeo (para a tela
     /// redesenhar).
     pub fn start(dir: PathBuf, wake: impl Fn() + Send + Sync + 'static) -> Self {
-        let shared = Arc::new(Mutex::new(JobState::default()));
-        let (thread_dir, thread_shared) = (dir.clone(), shared.clone());
-        std::thread::spawn(move || {
+        let thread_dir = dir.clone();
+        let job = Job::spawn(JobState::default(), move |worker| {
             let videos = crate::curation::list_video_names(&thread_dir);
             let progress = |p: Progress| {
-                let mut st = thread_shared.lock().unwrap();
-                match p {
+                worker.with(|st| match p {
                     Progress::Start { todo, .. } => st.todo = todo,
                     Progress::Video { done, .. } => st.done = done,
-                }
-                drop(st);
+                });
                 wake();
             };
             let result = analyze_folder(&thread_dir, &videos, &progress);
-            thread_shared.lock().unwrap().result = Some(result);
+            worker.with(|st| st.result = Some(result));
             wake();
         });
-        AnalysisJob { dir, shared }
+        AnalysisJob { dir, job }
     }
 
     /// (feitos, total) até agora.
     pub fn progress(&self) -> (usize, usize) {
-        let st = self.shared.lock().unwrap();
-        (st.done, st.todo)
+        self.job.with(|st| (st.done, st.todo))
     }
 
     /// O resultado, quando terminar.
     pub fn take_result(&self) -> Option<Result<(Analysis, usize), String>> {
-        self.shared.lock().unwrap().result.take()
+        self.job.with(|st| st.result.take())
     }
 }
 

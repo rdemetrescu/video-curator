@@ -3,8 +3,12 @@
 
 use crate::colors::{Analysis, VideoColors};
 use crate::curation::{self, Curation, Mark, Status};
+use crate::filters::cycle;
 use crate::style::{self, LyricsStyle};
 use std::path::PathBuf;
+
+pub use crate::curation::{TAG_CONTADOR, TAG_DEVAGAR, TAG_ESCURECER, TAG_LETRA_PRETA};
+pub use crate::filters::{KindFilter, RatingFilter};
 
 /// Modos de exibição alternados pela tecla H.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -103,83 +107,6 @@ pub enum Action {
     ToggleLyrics,
 }
 
-/// Filtro pela avaliação (favoritado ou marcado para excluir).
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub enum RatingFilter {
-    #[default]
-    All,
-    Selected,
-    Excluded,
-    /// Nem favoritado nem marcado para excluir.
-    Unrated,
-}
-
-impl RatingFilter {
-    pub const ALL: [RatingFilter; 4] = [
-        RatingFilter::All,
-        RatingFilter::Selected,
-        RatingFilter::Excluded,
-        RatingFilter::Unrated,
-    ];
-
-    pub fn label(self) -> &'static str {
-        match self {
-            RatingFilter::All => "Todos",
-            RatingFilter::Selected => "Favoritos",
-            RatingFilter::Excluded => "Excluídos",
-            RatingFilter::Unrated => "Não avaliados",
-        }
-    }
-
-    fn passes(self, mark: &Mark) -> bool {
-        match self {
-            RatingFilter::All => true,
-            RatingFilter::Selected => mark.status == Some(Status::Selecionado),
-            RatingFilter::Excluded => mark.status == Some(Status::Excluir),
-            RatingFilter::Unrated => mark.status.is_none(),
-        }
-    }
-}
-
-/// Filtro pelo tipo: fundos (a maioria) ou contadores (tag "contador").
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub enum KindFilter {
-    #[default]
-    All,
-    Backgrounds,
-    Counters,
-}
-
-impl KindFilter {
-    pub const ALL: [KindFilter; 3] = [
-        KindFilter::All,
-        KindFilter::Backgrounds,
-        KindFilter::Counters,
-    ];
-
-    pub fn label(self) -> &'static str {
-        match self {
-            KindFilter::All => "Todos",
-            KindFilter::Backgrounds => "Fundos",
-            KindFilter::Counters => "Contadores",
-        }
-    }
-
-    fn passes(self, mark: &Mark) -> bool {
-        match self {
-            KindFilter::All => true,
-            KindFilter::Backgrounds => !mark.has_tag(TAG_CONTADOR),
-            KindFilter::Counters => mark.has_tag(TAG_CONTADOR),
-        }
-    }
-}
-
-/// O próximo da lista, dando a volta.
-fn cycle<T: Copy + PartialEq>(list: &[T], current: T) -> T {
-    let i = list.iter().position(|x| *x == current).unwrap_or(0);
-    list[(i + 1) % list.len()]
-}
-
 /// Tamanhos da grade da galeria (colunas, linhas), do maior quadrinho para o
 /// menor.
 pub const GRIDS: &[(usize, usize)] = &[(2, 2), (3, 2), (4, 3), (5, 4), (6, 4), (8, 6)];
@@ -192,8 +119,6 @@ pub struct GalleryPage {
     pub page: usize,
     pub pages: usize,
 }
-
-pub use crate::curation::{TAG_CONTADOR, TAG_DEVAGAR, TAG_ESCURECER, TAG_LETRA_PRETA};
 
 /// Tecla de atalho de cada tag padrão. Tags extras (criadas no
 /// curadoria.json) não têm tecla: só o botão no rodapé.

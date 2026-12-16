@@ -7,13 +7,14 @@
 //! visível toca a sua prévia em loop por um processo ffmpeg que entrega os
 //! quadros prontos (RGBA) para uma textura.
 
-use crate::colors::tool;
+use crate::ffmpeg::tool;
+use crate::jobs::{for_each_parallel, Job};
 use eframe::egui;
 use std::collections::{HashMap, HashSet};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -94,8 +95,7 @@ fn make_preview(dir: &Path, name: &str) -> Result<(), String> {
 /// Geração das prévias que faltam, em segundo plano.
 pub struct PreviewJob {
     pub dir: PathBuf,
-    shared: Arc<Mutex<JobState>>,
-    cancel: Arc<AtomicBool>,
+    job: Job<JobState>,
 }
 
 #[derive(Default)]
@@ -110,7 +110,8 @@ struct JobState {
 
 impl PreviewJob {
     /// Gera as prévias que faltam (ou estão velhas) entre `names`. Devolve
-    /// `None` se não falta nenhuma.
+    /// `None` se não falta nenhuma. Descartar o trabalho para a geração
+    /// (as prévias em andamento terminam).
     pub fn start_missing(dir: &Path, names: &[String]) -> Option<Self> {
         let todo: Vec<String> = names
             .iter()
@@ -120,86 +121,62 @@ impl PreviewJob {
         if todo.is_empty() {
             return None;
         }
-        let shared = Arc::new(Mutex::new(JobState {
+        let state = JobState {
             todo: todo.len(),
             ..Default::default()
-        }));
-        let cancel = Arc::new(AtomicBool::new(false));
-        let (thread_dir, thread_shared, thread_cancel) =
-            (dir.to_path_buf(), shared.clone(), cancel.clone());
-        std::thread::spawn(move || {
-            if !crate::colors::ffmpeg_available() {
-                let hint = if cfg!(windows) {
-                    "coloque o ffmpeg.exe na pasta do video-curator.exe"
-                } else {
-                    "instale o ffmpeg (no Ubuntu: sudo apt install ffmpeg)"
-                };
-                let mut st = thread_shared.lock().unwrap();
-                st.failed
-                    .push((String::new(), format!("Sem ffmpeg: {}", hint)));
-                st.finished = true;
+        };
+        let thread_dir = dir.to_path_buf();
+        let job = Job::spawn(state, move |worker| {
+            if !crate::ffmpeg::available() {
+                let error = format!("Sem ffmpeg. {}", crate::ffmpeg::missing_hint());
+                worker.with(|st| {
+                    st.failed.push((String::new(), error));
+                    st.finished = true;
+                });
                 return;
             }
             // Cada ffmpeg usa 2 threads
             let workers = std::thread::available_parallelism()
                 .map(|n| n.get() / 2)
-                .unwrap_or(2)
-                .clamp(1, todo.len());
-            let next = AtomicUsize::new(0);
-            std::thread::scope(|s| {
-                for _ in 0..workers {
-                    s.spawn(|| loop {
-                        if thread_cancel.load(Ordering::Relaxed) {
-                            break;
-                        }
-                        let i = next.fetch_add(1, Ordering::Relaxed);
-                        let Some(name) = todo.get(i) else {
-                            break;
-                        };
-                        let result = make_preview(&thread_dir, name);
-                        let mut st = thread_shared.lock().unwrap();
+                .unwrap_or(2);
+            for_each_parallel(
+                &todo,
+                workers,
+                || worker.cancelled(),
+                |name| {
+                    let result = make_preview(&thread_dir, name);
+                    worker.with(|st| {
                         st.done += 1;
                         match result {
                             Ok(()) => st.ready.push(name.clone()),
                             Err(e) => st.failed.push((name.clone(), e)),
                         }
                     });
-                }
-            });
-            thread_shared.lock().unwrap().finished = true;
+                },
+            );
+            worker.with(|st| st.finished = true);
         });
         Some(PreviewJob {
             dir: dir.to_path_buf(),
-            shared,
-            cancel,
+            job,
         })
     }
 
     /// (feitas, total).
     pub fn progress(&self) -> (usize, usize) {
-        let st = self.shared.lock().unwrap();
-        (st.done, st.todo)
+        self.job.with(|st| (st.done, st.todo))
     }
 
     /// Prévias que ficaram prontas desde a última chamada.
     pub fn take_ready(&self) -> Vec<String> {
-        std::mem::take(&mut self.shared.lock().unwrap().ready)
+        self.job.with(|st| std::mem::take(&mut st.ready))
     }
 
     /// Terminou: devolve as falhas (nome, erro).
     pub fn finished(&self) -> Option<Vec<(String, String)>> {
-        let st = self.shared.lock().unwrap();
-        st.finished.then(|| st.failed.clone())
+        self.job.with(|st| st.finished.then(|| st.failed.clone()))
     }
 }
-
-impl Drop for PreviewJob {
-    fn drop(&mut self) {
-        self.cancel.store(true, Ordering::Relaxed);
-    }
-}
-
-// ------------------------------------------------------------ reprodução
 
 /// Um quadrinho tocando: um ffmpeg decodifica a prévia em loop, já no tamanho
 /// do quadrinho, e uma thread entrega os quadros no ritmo do vídeo.
