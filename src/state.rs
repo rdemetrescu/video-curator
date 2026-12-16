@@ -47,7 +47,8 @@ pub enum Action {
     ToggleProjection,
     /// Fecha a projeção em todos os monitores.
     StopProjection,
-    /// Esc: se estiver projetando, fecha a projeção; senão, encerra o app.
+    /// Esc: fecha a janela aberta, sai da galeria ou para a projeção (nunca
+    /// fecha o app).
     Escape,
     /// Mostra/esconde a janela de escolha de monitores (M).
     ToggleMonitorPanel,

@@ -70,7 +70,7 @@ pub(super) fn shortcuts(ui: &mut egui::Ui) {
         (&["G"], "Galeria"),
         (&["L"], "Esconder letra"),
         (&["F11"], "Projetar"),
-        (&["Esc"], "Sair"),
+        (&["Alt+F4"], "Sair"),
         (&["M"], "Monitores"),
         (&["Shift+X"], "Apagar excluídos"),
         (&["P"], "Pasta"),

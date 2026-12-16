@@ -43,7 +43,8 @@ Teclas:
           PageUp/PageDown página, + − tamanho da grade, Esc ou G volta)
   L       Esconde/mostra a letra
   Esc  Fecha a janela aberta (fonte/texto/filtros/monitores/apagar); senão sai
-       da galeria (ou volta a ela); senão para a projeção; senão sai do app
+       da galeria (ou volta a ela); senão para a projeção
+  Alt+F4  Fecha o app (no projetor, para a projeção)
   Na janela de fonte (F): ↑ ↓ percorrem as fontes, ← → tamanho da letra
 
 Opções:

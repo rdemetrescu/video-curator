@@ -99,7 +99,8 @@ video-curator ~/Vídeos/fundos
 | P | Trocar a pasta dos vídeos |
 | M | Escolher os monitores da projeção (padrão: os secundários) |
 | F11 | Projetar / parar a projeção |
-| Esc | Fecha a janela aberta (fonte, texto, filtros, monitores, apagar). Sem janela aberta, sai da galeria (ou volta para ela, se o vídeo foi aberto por lá). Depois, para a projeção. Por último, fecha o app |
+| Esc | Fecha a janela aberta (fonte, texto, filtros, monitores, apagar). Sem janela aberta, sai da galeria (ou volta para ela, se o vídeo foi aberto por lá). Depois, para a projeção. Não fecha o app |
+| Alt+F4 | Fecha o app (numa janela de projeção, para a projeção) |
 
 As janelas de fonte, texto, filtros, monitores e apagar também aparecem na
 projeção em tela cheia, em todos os projetores.

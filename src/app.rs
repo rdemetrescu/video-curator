@@ -277,7 +277,7 @@ impl Core {
             Action::StopProjection => self.projection.active = false,
             // Esc fecha primeiro a janela aberta; depois sai da galeria (ou
             // volta a ela, se o vídeo foi aberto por lá); depois para a
-            // projeção e, por último, encerra o app
+            // projeção. Nunca fecha o app (isso é com Alt+F4, como de costume)
             Action::Escape if self.panels.font => self.panels.font = false,
             Action::Escape if self.panels.filter => self.panels.filter = false,
             Action::Escape if self.panels.purge => self.panels.purge = false,
@@ -290,9 +290,7 @@ impl Core {
                 self.state.from_gallery = false;
             }
             Action::Escape if self.projection.active => self.projection.active = false,
-            Action::Escape => {
-                ctx.send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::Close)
-            }
+            Action::Escape => {}
             Action::ToggleMonitorPanel => self.panels.monitor = !self.panels.monitor,
             Action::PrevFont => self.panels.font_nav -= 1,
             Action::NextFont => self.panels.font_nav += 1,
