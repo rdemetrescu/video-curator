@@ -273,7 +273,7 @@ Um vídeo marcado com X aparece com uma borda vermelha. Com o filtro
 Sites com vídeos de fundo que combinam com louvor e funcionam bem em loop no
 Holyrics:
 
-- [tommyvideo no Pixabay](https://pixabay.com/pt/users/tommyvideo-3092371/):
+- [tommyvideo no Pixabay](https://pixabay.com/pt/users/tommyvideo-3092371/?tab=videos&order=ec):
   vários fundos em loop, gratuitos pela licença do Pixabay.
 
 Antes de usar, confira a licença de cada site. O Pixabay, por exemplo, não
