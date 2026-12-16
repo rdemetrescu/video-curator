@@ -215,10 +215,20 @@ impl Player {
     ) -> Result<Self, String> {
         let mpv = Mpv::with_initializer(|init| {
             init.set_option("vo", "libmpv")?;
-            init.set_option("hwdec", "auto-safe")?;
-            // Sem driver NVIDIA, o mpv ainda tenta a interop CUDA e imprime
-            // "Cannot load libcuda.so.1": nesse caso usa só a VA-API (Intel/AMD).
-            if cfg!(target_os = "linux") && !std::path::Path::new("/proc/driver/nvidia").exists() {
+            let no_nvidia =
+                cfg!(target_os = "linux") && !std::path::Path::new("/proc/driver/nvidia").exists();
+            // Linux sem NVIDIA (Intel/AMD): decodifica na GPU pela VA-API, mas
+            // copia cada quadro para a memória antes de desenhar (vaapi-copy).
+            // Passando o quadro direto da GPU para o OpenGL (vaapi), Intel
+            // Lunar Lake às vezes mostrava blocos pretos com o desenho do vídeo
+            // anterior, que só sumiam ao trocar de vídeo ou de tela.
+            // VIDEO_CURATOR_HWDEC troca o modo (ex.: "no", "vaapi", "auto-safe").
+            let hwdec = std::env::var("VIDEO_CURATOR_HWDEC")
+                .unwrap_or_else(|_| if no_nvidia { "vaapi-copy" } else { "auto-safe" }.to_string());
+            init.set_option("hwdec", hwdec.as_str())?;
+            // Sem driver NVIDIA, o mpv ainda tentaria a interop CUDA e imprimiria
+            // "Cannot load libcuda.so.1"
+            if no_nvidia {
                 init.set_option("gpu-hwdec-interop", "vaapi")?;
             }
             init.set_option("loop-file", "inf")?;

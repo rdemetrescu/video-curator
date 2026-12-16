@@ -279,6 +279,20 @@ impl Core {
         }
     }
 
+    /// As janelas aparecem nesta janela? `Some(true)` na hospedeira, que
+    /// recebe os passos das setas e o foco do texto; `Some(false)` nas outras
+    /// projeções em tela cheia, que mostram uma cópia (com mais de um
+    /// projetor, as janelas aparecem em todos).
+    fn panels_role(&self, id: egui::ViewportId) -> Option<bool> {
+        if id == self.panels_host() {
+            Some(true)
+        } else if self.root_minimized && self.projection_ids().contains(&id) {
+            Some(false)
+        } else {
+            None
+        }
+    }
+
     fn any_panel_open(&self) -> bool {
         self.show_font_panel
             || self.show_color_panel
@@ -387,7 +401,9 @@ impl Core {
     }
 
     /// Desenha as janelas abertas e devolve as ações clicadas nelas.
-    fn draw_panels(&mut self, ctx: &egui::Context) -> Vec<Action> {
+    /// `primary`: a janela hospedeira, que consome os passos das setas, o foco
+    /// do texto e a rolagem da lista de fontes. As cópias só acompanham.
+    fn draw_panels(&mut self, ctx: &egui::Context, primary: bool) -> Vec<Action> {
         let mut clicked = Vec::new();
         if self.show_monitor_panel {
             clicked.extend(view::draw_monitor_panel(
@@ -406,7 +422,7 @@ impl Core {
                 ctx,
                 &mut self.show_text_panel,
                 self.state.style(),
-                std::mem::take(&mut self.focus_text),
+                primary && std::mem::take(&mut self.focus_text),
                 (index, total),
                 &mut self.slide_timer,
             );
@@ -420,17 +436,35 @@ impl Core {
         }
         if self.show_font_panel {
             let catalog = self.catalog.as_ref().and_then(|c| c.get());
-            let scroll = self.font_scroll && catalog.is_some();
-            if scroll {
-                self.font_scroll = false;
-            }
+            let scroll = if primary {
+                let scroll = self.font_scroll && catalog.is_some();
+                if scroll {
+                    self.font_scroll = false;
+                }
+                scroll
+            } else {
+                // A cópia rola a lista quando a fonte muda (ou ao aparecer)
+                let seen = egui::Id::unique(("fonte_vista", ctx.viewport_id()));
+                let font = self.state.style().font.as_ref().map(|f| f.family.clone());
+                let changed = ctx.data_mut(|d| {
+                    let last = d.get_temp::<Option<String>>(seen);
+                    d.insert_temp(seen, font.clone());
+                    last != Some(font)
+                });
+                changed && catalog.is_some()
+            };
+            let nav = if primary {
+                std::mem::take(&mut self.font_nav)
+            } else {
+                0
+            };
             let changed = view::draw_font_panel(
                 ctx,
                 &mut self.show_font_panel,
                 catalog,
                 &mut self.font_search,
                 self.state.style(),
-                std::mem::take(&mut self.font_nav),
+                nav,
                 scroll,
             );
             if let Some(style) = changed {
@@ -740,8 +774,8 @@ fn projection_ui(ui: &mut egui::Ui, cell: &CoreCell) {
     let mut clicked = view::draw_main(ui, &core.state, &scene, fps, None);
     // Em tela cheia a principal fica minimizada: as janelas (fonte, texto,
     // cores, monitores) aparecem aqui
-    if core.panels_host() == ctx.viewport_id() {
-        clicked.extend(core.draw_panels(&ctx));
+    if let Some(primary) = core.panels_role(ctx.viewport_id()) {
+        clicked.extend(core.draw_panels(&ctx, primary));
     }
     // Avisos rápidos (o temporizador deles corre na janela principal)
     if let Some((text, since)) = &core.toast {
@@ -801,8 +835,8 @@ impl eframe::App for CuratorApp {
             .or(core.font_error.as_deref());
         let fps = core.player.as_ref().and_then(|p| p.fps());
         let mut clicked = view::draw_main(ui, &core.state, &scene, fps, extra_error);
-        if core.panels_host() == ctx.viewport_id() {
-            clicked.extend(core.draw_panels(&ctx));
+        if core.panels_role(ctx.viewport_id()) == Some(true) {
+            clicked.extend(core.draw_panels(&ctx, true));
         }
         if let Some((text, since)) = &core.toast {
             match TOAST_DURATION.checked_sub(since.elapsed()) {

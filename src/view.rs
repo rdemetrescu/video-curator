@@ -385,6 +385,74 @@ fn draw_palette(ui: &mut egui::Ui, colors: &crate::colors::VideoColors) {
     });
 }
 
+/// Contador, filtro de cor, paleta, nome do vídeo e fps (a primeira linha da
+/// barra; também aparece sozinha segurando Shift nos modos mais limpos).
+fn info_row(ui: &mut egui::Ui, state: &AppState, fps: Option<f64>) {
+    egui::Frame::new()
+        .fill(BLUE)
+        .corner_radius(CornerRadius::same(6))
+        .inner_margin(Margin::symmetric(10, 4))
+        .show(ui, |ui| {
+            // Com filtro de cor, a posição dentro do grupo
+            let (pos, total) = state.position();
+            let counter = if total == 0 {
+                "0 / 0".to_string()
+            } else {
+                format!("{} / {}", pos + 1, total)
+            };
+            ui.label(RichText::new(counter).strong().color(Color32::WHITE));
+        });
+    if let Some(group) = state.color_filter() {
+        egui::Frame::new()
+            .fill(Color32::from_gray(60))
+            .corner_radius(CornerRadius::same(6))
+            .inner_margin(Margin::symmetric(8, 4))
+            .show(ui, |ui| {
+                ui.label(
+                    RichText::new(format!("Cor: {}", group))
+                        .strong()
+                        .color(Color32::WHITE),
+                );
+            });
+    }
+    if let Some(colors) = state.current_colors() {
+        draw_palette(ui, colors);
+    }
+    let name = state
+        .current_name()
+        .unwrap_or("Nenhum vídeo encontrado nesta pasta.");
+    ui.label(
+        RichText::new(name)
+            .strong()
+            .size(14.0)
+            .color(Color32::WHITE),
+    );
+    if let Some(fps) = fps {
+        ui.label(
+            RichText::new(fps_label(fps, state.playback_speed()))
+                .size(14.0)
+                .color(Color32::from_gray(0xbb)),
+        );
+    }
+}
+
+/// Só a linha de informações, no canto da barra (Shift segurado nos modos
+/// "só indicadores" e "só vídeo").
+fn draw_info_overlay(ctx: &egui::Context, state: &AppState, fps: Option<f64>) {
+    egui::Area::new(egui::Id::unique("info-shift"))
+        .anchor(Align2::LEFT_BOTTOM, Vec2::new(20.0, -20.0))
+        .order(egui::Order::Foreground)
+        .show(ctx, |ui| {
+            egui::Frame::new()
+                .fill(Color32::from_rgba_unmultiplied(15, 15, 15, 191))
+                .corner_radius(CornerRadius::same(12))
+                .inner_margin(Margin::symmetric(14, 8))
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| info_row(ui, state, fps));
+                });
+        });
+}
+
 pub fn draw_hud(
     ctx: &egui::Context,
     screen: Rect,
@@ -412,52 +480,7 @@ pub fn draw_hud(
                     egui::Sides::new().show(
                         ui,
                         |ui| {
-                            egui::Frame::new()
-                                .fill(BLUE)
-                                .corner_radius(CornerRadius::same(6))
-                                .inner_margin(Margin::symmetric(10, 4))
-                                .show(ui, |ui| {
-                                    // Com filtro de cor, a posição dentro do grupo
-                                    let (pos, total) = state.position();
-                                    let counter = if total == 0 {
-                                        "0 / 0".to_string()
-                                    } else {
-                                        format!("{} / {}", pos + 1, total)
-                                    };
-                                    ui.label(RichText::new(counter).strong().color(Color32::WHITE));
-                                });
-                            if let Some(group) = state.color_filter() {
-                                egui::Frame::new()
-                                    .fill(Color32::from_gray(60))
-                                    .corner_radius(CornerRadius::same(6))
-                                    .inner_margin(Margin::symmetric(8, 4))
-                                    .show(ui, |ui| {
-                                        ui.label(
-                                            RichText::new(format!("Cor: {}", group))
-                                                .strong()
-                                                .color(Color32::WHITE),
-                                        );
-                                    });
-                            }
-                            if let Some(colors) = state.current_colors() {
-                                draw_palette(ui, colors);
-                            }
-                            let name = state
-                                .current_name()
-                                .unwrap_or("Nenhum vídeo encontrado nesta pasta.");
-                            ui.label(
-                                RichText::new(name)
-                                    .strong()
-                                    .size(14.0)
-                                    .color(Color32::WHITE),
-                            );
-                            if let Some(fps) = fps {
-                                ui.label(
-                                    RichText::new(fps_label(fps, state.playback_speed()))
-                                        .size(14.0)
-                                        .color(Color32::from_gray(0xbb)),
-                                );
-                            }
+                            info_row(ui, state, fps);
                             for err in [state.error.as_deref(), extra_error].into_iter().flatten() {
                                 ui.label(RichText::new(err).color(ERROR_RED));
                             }
@@ -601,15 +624,7 @@ fn paint_indicator(painter: &egui::Painter, rect: Rect, icon: Indicator) {
             );
         }
         Indicator::Dimmed => paint_crescent(painter, c, 12.0, white),
-        Indicator::Slow => {
-            painter.text(
-                c,
-                Align2::CENTER_CENTER,
-                "0.5×",
-                FontId::proportional(20.0),
-                white,
-            );
-        }
+        Indicator::Slow => paint_turtle(painter, c, white),
         Indicator::Counter => {
             // cronômetro: mostrador, botão em cima e ponteiro
             let center = c + Vec2::new(0.0, 2.5);
@@ -630,6 +645,59 @@ fn paint_indicator(painter: &egui::Painter, rect: Rect, icon: Indicator) {
             painter.circle_filled(center, 2.0, white);
         }
     }
+}
+
+/// Tartaruga de perfil (olhando para a direita), em 46×30.
+fn paint_turtle(painter: &egui::Painter, c: Pos2, color: Color32) {
+    let base = c.y + 5.0; // linha de baixo do casco
+    let sx = c.x - 3.0; // centro do casco
+    let (rx, ry) = (13.0, 11.0);
+    let p = |x: f32, y: f32| Pos2::new(x, y);
+    // patas, rabo, pescoço e cabeça (por baixo do casco)
+    for lx in [sx - 8.0, sx + 6.0] {
+        painter.rect_filled(
+            Rect::from_min_max(p(lx - 2.5, base - 1.0), p(lx + 2.5, base + 5.0)),
+            2.0,
+            color,
+        );
+    }
+    painter.add(egui::Shape::convex_polygon(
+        vec![
+            p(sx - rx + 1.0, base - 3.0),
+            p(sx - rx + 1.0, base),
+            p(sx - rx - 4.0, base),
+        ],
+        color,
+        Stroke::NONE,
+    ));
+    painter.rect_filled(
+        Rect::from_min_max(p(sx + rx - 3.0, base - 6.0), p(sx + rx + 4.0, base - 1.0)),
+        2.0,
+        color,
+    );
+    painter.circle_filled(p(sx + rx + 6.0, base - 6.0), 4.0, color);
+    // casco: meia elipse
+    let dome: Vec<Pos2> = (0..=32)
+        .map(|i| {
+            let t = std::f32::consts::PI * i as f32 / 32.0;
+            p(sx + rx * t.cos(), base - ry * t.sin())
+        })
+        .collect();
+    painter.add(egui::Shape::convex_polygon(dome, color, Stroke::NONE));
+    // desenho do casco
+    let line = Stroke::new(1.6, Color32::from_rgb(30, 30, 36));
+    painter.line_segment([p(sx - rx, base), p(sx + rx, base)], line);
+    painter.add(egui::Shape::line(
+        vec![
+            p(sx - 5.0, base - 1.5),
+            p(sx - 3.0, base - 7.0),
+            p(sx + 3.0, base - 7.0),
+            p(sx + 5.0, base - 1.5),
+        ],
+        line,
+    ));
+    painter.line_segment([p(sx - 3.0, base - 7.0), p(sx - 6.0, base - 9.5)], line);
+    painter.line_segment([p(sx + 3.0, base - 7.0), p(sx + 6.0, base - 9.5)], line);
 }
 
 /// Lua crescente: região do círculo externo fora de um círculo deslocado.
@@ -1306,14 +1374,19 @@ pub fn draw_main(
     if state.current_mark().status == Some(Status::Excluir) {
         draw_exclusion_border(painter, rect);
     }
+    // Shift segurado espia as informações nos modos mais limpos (menos
+    // enquanto se digita num campo de texto)
+    let peek = ui.input(|i| i.modifiers.shift) && !ui.ctx().text_edit_focused();
     match state.display_mode {
-        DisplayMode::Full => draw_hud(ui.ctx(), rect, state, fps, extra_error),
-        DisplayMode::Indicators => {
-            draw_indicators(ui.ctx(), state);
-            Vec::new()
-        }
-        DisplayMode::VideoOnly => Vec::new(),
+        DisplayMode::Full => return draw_hud(ui.ctx(), rect, state, fps, extra_error),
+        DisplayMode::Indicators => draw_indicators(ui.ctx(), state),
+        DisplayMode::VideoOnly if peek => draw_indicators(ui.ctx(), state),
+        DisplayMode::VideoOnly => {}
     }
+    if peek {
+        draw_info_overlay(ui.ctx(), state, fps);
+    }
+    Vec::new()
 }
 
 #[cfg(test)]

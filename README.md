@@ -71,6 +71,7 @@ video-curator ~/Vídeos/fundos
 | T | Próximo slide |
 | Ctrl+T | Liga/desliga a troca automática dos slides (começa ligada) |
 | H | Modo de exibição: tudo → só indicadores → só vídeo (vale também na projeção) |
+| Shift (segurado) | Nos modos "só indicadores" e "só vídeo", mostra os indicadores e a linha com contador, paleta, nome e fps enquanto estiver apertado |
 | G | Janela de cores: analisa as cores (na primeira vez) e filtra por grupo; ↑ ↓ escolhem o grupo (← → só andam dentro dele; os outros atalhos continuam valendo) |
 | Shift+G | Desliga o filtro de cor (volta a todas) |
 | P | Trocar a pasta dos vídeos |
@@ -119,6 +120,17 @@ eles ocupam. Se você confirmar, eles vão para a **lixeira** do sistema, de ond
 ainda dá para recuperar. A mesma limpeza tira do `curadoria.json` as marcações
 de vídeos que não existem mais.
 
+## Onde achar bons vídeos em loop
+
+Sites com vídeos de fundo que combinam com louvor e funcionam bem em loop no
+Holyrics:
+
+- [tommyvideo no Pixabay](https://pixabay.com/pt/users/tommyvideo-3092371/):
+  vários fundos em loop, gratuitos pela licença do Pixabay.
+
+Antes de usar, confira a licença de cada site. O Pixabay, por exemplo, não
+permite baixar em massa de forma automática, então baixe um por um.
+
 ## Linha de comando (opcional)
 
 Tudo também funciona pelo terminal, o que é útil para automatizar:
@@ -162,7 +174,12 @@ sudo apt install libmpv-dev
 cargo build --release
 ```
 
-No Linux, o app usa X11. Em sessões Wayland, ele roda via XWayland. A janela de
+No Linux, o app usa X11. Em sessões Wayland, ele roda via XWayland.
+
+Sem NVIDIA, os vídeos são decodificados pela VA-API no modo `vaapi-copy`. No modo
+direto (`vaapi`), placas Intel Lunar Lake às vezes mostravam blocos pretos depois de
+trocar de vídeo. A variável `VIDEO_CURATOR_HWDEC` troca o modo, por exemplo `no`
+(só processador) ou `auto-safe`. A janela de
 escolher pasta usa o xdg-desktop-portal, que já vem no GNOME e no KDE.
 
 ### Gerar o .exe para Windows (a partir do Linux)

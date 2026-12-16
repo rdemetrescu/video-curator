@@ -29,6 +29,7 @@ Teclas:
   Shift+T Editar o texto (slides)  t  Próximo slide  Ctrl+T  Liga/desliga o temporizador
   H       Modo de exibição       M       Monitores       F11  Projetar/parar
   P       Trocar a pasta dos vídeos
+  Shift   (segurado) espia indicadores e informações nos modos mais limpos do H
   G       Janela de cores: analisa as cores e filtra por grupo (↑ ↓)
   Shift+G Desliga o filtro de cor
   Shift+X Apagar os excluídos (vão para a lixeira)
