@@ -53,6 +53,9 @@ struct Core {
     /// Shift segurado na janela com o foco (e qual é ela): todas as janelas
     /// espiam as informações juntas, não só a que recebe o teclado.
     peek: Option<egui::ViewportId>,
+    /// Espiar sempre, como se o Shift estivesse segurado
+    /// (`VIDEO_CURATOR_PEEK=1`): para tirar capturas de tela.
+    always_peek: bool,
 }
 
 /// Monitores e projeção em tela cheia (F11, M).
@@ -480,7 +483,7 @@ impl Core {
             .is_none()
             .then(|| self.player.as_ref().and_then(|p| p.fps()))
             .flatten();
-        let peek = self.peek.is_some();
+        let peek = self.always_peek || self.peek.is_some();
         let mut clicked = view::draw_main(
             ui,
             &self.state,
@@ -1022,6 +1025,7 @@ impl CuratorApp {
             analysis_error: None,
             folder_pick: None,
             peek: None,
+            always_peek: std::env::var("VIDEO_CURATOR_PEEK").is_ok_and(|v| v == "1"),
         };
         CuratorApp {
             core: Arc::new(CoreCell(Mutex::new(core))),

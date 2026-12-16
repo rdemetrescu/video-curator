@@ -30,17 +30,19 @@ Teclas:
   ← →     Trocar vídeo           Espaço  Selecionar      X  Marcar para excluir
   E D C B Tags escurecer/devagar/contador/letra-preta (letra preta neste vídeo)
   ↑ ↓     Estilo da letra        F       Fonte da letra
-  Shift+T Editar o texto (slides)  t  Próximo slide  Ctrl+T  Liga/desliga o temporizador
+  Shift+T Editar o texto (slides)  T  Próximo slide  Ctrl+T  Liga/desliga o temporizador
   H       Modo de exibição       M       Monitores       F11  Projetar/parar
   P       Trocar a pasta dos vídeos
   Shift   (segurado) espia indicadores e informações nos modos mais limpos do H
-  V       Filtros: avaliação, tipo e cor (analisa as cores; ↑ ↓ escolhem a cor)
+  V       Filtros: avaliação, tipo e cor (↑ ↓ escolhem a cor; o botão
+          \"Analisar as cores\" prepara o filtro de cor)
   Shift+V Desliga todos os filtros
   A       Filtro de avaliação: todos → favoritos → excluídos → não avaliados
   Shift+C Filtro de tipo: todos → fundos → contadores
   Shift+X Apagar os excluídos (vão para a lixeira)
   G       Galeria: grade com vários vídeos (setas escolhem, Enter abre,
-          PageUp/PageDown página, + − tamanho da grade, Esc ou G volta)
+          PageUp/PageDown página, Home/End primeiro/último, + − tamanho
+          da grade, Esc ou G volta)
   L       Esconde/mostra a letra
   Esc  Fecha a janela aberta (fonte/texto/filtros/monitores/apagar); senão sai
        da galeria (ou volta a ela); senão para a projeção

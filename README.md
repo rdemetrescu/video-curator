@@ -3,6 +3,8 @@
 Ferramenta para **escolher os vídeos de fundo** que vão para o Holyrics (ou outro
 software de projeção do culto).
 
+![Tela principal: vídeo de fundo com a letra por cima e a barra com as teclas e as marcações](docs/screenshots/tela-principal.jpg)
+
 Quem baixa pacotes de fundos acaba com dezenas de vídeos parecidos e precisa
 decidir quais valem a pena. O curador mostra um vídeo de cada vez, já com um
 trecho de letra por cima (na fonte, no tamanho e no estilo que você usa). Assim
@@ -105,6 +107,67 @@ video-curator ~/Vídeos/fundos
 As janelas de fonte, texto, filtros, monitores e apagar também aparecem na
 projeção em tela cheia, em todos os projetores.
 
+## Marcações
+
+Cada vídeo pode receber uma avaliação e algumas tags. Algumas tags são
+lembretes do que ajustar depois no Holyrics, e o app já mostra o vídeo com o
+ajuste aplicado, para você ver se fica bom:
+
+| Tecla | Marcação | Para que serve | No app |
+|---|---|---|---|
+| Espaço | <img src="docs/screenshots/icone-favorito.png" height="22" alt="estrela"> **Favorito** | Vídeo que vale importar | Estrela nos indicadores |
+| X | **Excluir** | Vídeo que não serve; Shift+X apaga | Borda vermelha |
+| E | <img src="docs/screenshots/icone-escurecer.png" height="22" alt="lua"> **escurecer** | Fundo claro ou forte demais para a letra | O vídeo aparece escurecido |
+| D | <img src="docs/screenshots/icone-devagar.png" height="22" alt="tartaruga"> **devagar** | Movimento rápido demais | O vídeo toca na metade da velocidade |
+| C | **contador** | Contagem regressiva antes do culto | Sem letra por cima (veja Contadores) |
+| B | **letra-preta** | Fundo claro, que pede letra preta | A letra fica preta (veja A letra) |
+
+Nos modos mais discretos do H, as marcações aparecem como ícones no canto
+inferior direito, e também em cada quadrinho da galeria:
+
+<img src="docs/screenshots/indicadores.png" width="216" alt="Indicadores: estrela (favorito), lua (escurecer) e tartaruga (devagar)">
+
+## A letra
+
+A letra de exemplo serve para ver se o texto fica legível em cada vídeo, do
+jeito que vai aparecer no culto. A janela **F** escolhe a fonte (entre as
+instaladas no computador), o peso e o tamanho; ↑ ↓ fora da janela trocam o
+efeito (normal, sombra ou borda). **Shift+T** edita o texto: cada bloco
+separado por uma linha em branco vira um slide. Tudo isso fica gravado e vale
+para todos os vídeos.
+
+![Janela de fonte (F) aberta sobre o vídeo: lista das fontes instaladas, peso, efeito e tamanho, com a letra ao fundo](docs/screenshots/fonte.jpg)
+
+<img src="docs/screenshots/texto.png" width="450" alt="Janela de texto (Shift+T): três blocos separados por linhas em branco viram três slides, trocados sozinhos a cada 5 segundos">
+
+A cor da letra é a exceção: ela é branca em todos os vídeos, e só fica preta
+(com borda e sombra brancas) naqueles em que você aperta **B**, os de fundo
+claro. A escolha fica gravada em cada vídeo (tag `letra-preta`) e vale também
+na galeria e na projeção.
+
+![Vídeo de fundo claro com a letra preta ligada (B): o botão "letra-preta" aparece aceso na barra](docs/screenshots/letra-preta.jpg)
+
+## Contadores
+
+Alguns vídeos são **contadores**: a contagem regressiva que roda antes do culto
+começar. Marque esses com **C** (tag `contador`). Eles aparecem **sem a letra
+por cima**, na tela normal, na galeria e na projeção, porque no culto eles não
+levam texto. O filtro de tipo (**Shift+C**) separa os fundos dos contadores.
+
+![Contador (tag "contador" acesa na barra): o vídeo aparece sem a letra por cima](docs/screenshots/contador.jpg)
+
+## Projeção
+
+Para ver como o vídeo fica no telão ou na TV de verdade, escolha os monitores
+com **M** (um ou mais; o padrão são os secundários) e aperte **F11**. A
+projeção em tela cheia mostra o mesmo que a janela principal: vídeo, letra e,
+conforme o modo do **H**, a barra e as marcações. As janelas (fonte, filtros
+etc.) também aparecem nos projetores. Se a janela principal estiver num
+monitor que recebe a projeção, ela é minimizada. **F11** ou **Esc** param a
+projeção.
+
+<img src="docs/screenshots/monitores.png" width="450" alt="Janela de monitores (M): lista dos monitores com resolução e posição, e o botão Projetar (F11)">
+
 ## Fluxo sugerido
 
 1. Abra a pasta com os vídeos baixados.
@@ -125,13 +188,15 @@ filtros (V) e aparece também em todos os projetores. As marcações dos
 quadrinhos seguem o modo do H (e o Shift), e o L esconde a letra, como na tela
 normal. Enquanto a galeria está aberta, o vídeo grande fica pausado.
 
+![Galeria em grade 4×3: o quadrinho escolhido tem borda branca, os marcados para excluir têm borda vermelha, e cada um mostra as suas marcações (estrela de favorito, lua de escurecer)](docs/screenshots/galeria.jpg)
+
 | Tecla | Na galeria |
 |---|---|
-| Setas | Escolhem o vídeo (passando da borda, vira a página) |
+| Setas (ou um clique) | Escolhem o vídeo (passando da borda, vira a página) |
 | PageUp / PageDown, Home / End | Página anterior / seguinte, primeiro / último vídeo |
 | + / − | Quadrinhos maiores ou menores: 2x2, 3x2, 4x3 (padrão), 5x4, 6x4, 8x6 |
 | Enter (ou dois cliques) | Abre o vídeo em tamanho real; Esc volta para a grade |
-| Espaço, X, E, D, C | Marcam o vídeo selecionado, como na tela normal |
+| Espaço, X, E, D, C, B | Marcam o vídeo selecionado, como na tela normal |
 | G ou Esc | Volta para a tela normal |
 
 Tocar os vídeos originais em grade seria pesado demais (cada um é decodificado
@@ -153,6 +218,8 @@ azuis"). Eles valem na tela normal e na galeria:
   (tag `contador`).
 - **Cor** (↑ ↓ com a janela aberta): os grupos da análise de cores, abaixo.
 
+![Janela de filtros (V) sobre a galeria, com o filtro de cor "Azul": a contagem de cada opção aparece ao lado, e o rodapé mostra "1 / 29" e o chip "Cor: Azul"](docs/screenshots/filtros.jpg)
+
 Os filtros ligados aparecem no rodapé e **Shift+V** desliga todos. Trocar
 qualquer filtro volta para o primeiro vídeo da lista (1/N). Ao marcar um
 vídeo que sai do filtro (por exemplo, favoritar com "não avaliados"), ele
@@ -171,7 +238,10 @@ a mesma janela oferece analisar só eles.
 A família de cor vem só das partes coloridas do vídeo. Uma galáxia escura com
 estrelas azuladas fica em "Azul". Em "Sem cor" ficam só os vídeos realmente sem
 cor (pretos, cinzas ou brancos). No app, o rodapé mostra a paleta do vídeo
-atual.
+atual: uma faixa com as cores principais, cada uma com a largura proporcional
+à presença dela no vídeo (passando o mouse, aparece a família).
+
+![Modo "só indicadores" do H com o Shift segurado: no canto esquerdo, o contador, a paleta (azul-escuro, lilás e rosa, as cores do céu do vídeo), o nome e o fps; no direito, os indicadores de favorito e escurecer](docs/screenshots/paleta.jpg)
 
 A análise de cores e as prévias da galeria precisam do **ffmpeg**:
 
@@ -185,8 +255,14 @@ A análise de cores e as prévias da galeria precisam do **ffmpeg**:
 
 **Shift+X** abre uma janela com a lista dos vídeos marcados com X e o espaço que
 eles ocupam. Se você confirmar, eles vão para a **lixeira** do sistema, de onde
-ainda dá para recuperar (as prévias da galeria deles são apagadas). A mesma limpeza tira do `curadoria.json` as marcações
-de vídeos que não existem mais.
+ainda dá para recuperar. A mesma limpeza apaga as prévias da galeria que
+ficaram sem vídeo e tira do `curadoria.json` as marcações de vídeos que não
+existem mais.
+
+Um vídeo marcado com X aparece com uma borda vermelha. Com o filtro
+"Excluídos" (A), dá para revisar todos eles antes de apagar.
+
+![Janela de apagar (Shift+X) sobre um vídeo marcado para excluir: a borda vermelha, o filtro "Excluídos" e o botão "✕ Excluir" aceso na barra](docs/screenshots/apagar.jpg)
 
 ## Onde achar bons vídeos em loop
 
@@ -248,7 +324,13 @@ No Linux, o app usa X11. Em sessões Wayland, ele roda via XWayland.
 Sem NVIDIA, os vídeos são decodificados pela VA-API no modo `vaapi-copy`. No modo
 direto (`vaapi`), placas Intel Lunar Lake às vezes mostravam blocos pretos depois de
 trocar de vídeo. A variável `VIDEO_CURATOR_HWDEC` troca o modo, por exemplo `no`
-(só processador) ou `auto-safe`. A janela de
+(só processador) ou `auto-safe`.
+
+Para tirar capturas de tela, `VIDEO_CURATOR_PEEK=1` faz os modos "só
+indicadores" e "só vídeo" do H mostrarem sempre o que o Shift segurado mostra
+(contador, paleta, nome e fps), sem precisar segurar a tecla.
+
+A janela de
 escolher pasta usa o xdg-desktop-portal, que já vem no GNOME e no KDE.
 
 ### Gerar o .exe para Windows (a partir do Linux)
