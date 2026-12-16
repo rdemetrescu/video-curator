@@ -65,8 +65,8 @@ pub enum Action {
     PrevFont,
     NextFont,
     /// V: abre/fecha a janela de filtros (avaliação, tipo e cor).
-    ToggleColorPanel,
-    /// ↑ / ↓ com a janela de cores aberta: grupo anterior / próximo da lista
+    ToggleFilterPanel,
+    /// ↑ / ↓ com a janela de filtros aberta: grupo anterior / próximo da lista
     /// (que começa por "todas").
     PrevColorGroup,
     NextColorGroup,
@@ -483,7 +483,7 @@ impl AppState {
         groups
     }
 
-    /// Opções da janela de cores: todas (None) e depois os grupos, do maior
+    /// Opções de cor da janela de filtros: todas (None) e depois os grupos, do maior
     /// para o menor, com quantos vídeos cada uma mostraria (com os filtros de
     /// avaliação e tipo como estão).
     pub fn color_options(&self) -> Vec<(Option<String>, usize)> {
@@ -739,7 +739,7 @@ impl AppState {
             | Action::ToggleSlideTimer
             | Action::PrevFont
             | Action::NextFont
-            | Action::ToggleColorPanel
+            | Action::ToggleFilterPanel
             | Action::ChangeFolder
             | Action::TogglePurgePanel => return false,
             Action::ToggleGallery => {

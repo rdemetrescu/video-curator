@@ -1,0 +1,588 @@
+//! O que aparece por cima da cena: a barra (HUD) com as informações e os
+//! botões, os indicadores das marcações (desenhados com formas, sem depender
+//! de emojis), a paleta de cores e os avisos rápidos.
+
+use super::*;
+
+pub(super) fn kbd_job(job: &mut LayoutJob, key: &str) {
+    job.append(
+        &format!(" {} ", key),
+        0.0,
+        TextFormat {
+            font_id: FontId::monospace(12.0),
+            color: Color32::WHITE,
+            background: KBD_BG,
+            ..Default::default()
+        },
+    );
+}
+
+pub(super) fn text_job(job: &mut LayoutJob, text: &str, color: Color32, leading: f32) {
+    job.append(
+        text,
+        leading,
+        TextFormat {
+            font_id: FontId::proportional(14.0),
+            color,
+            ..Default::default()
+        },
+    );
+}
+
+pub(super) fn key_button(
+    key: &str,
+    label: &str,
+    active: Option<Color32>,
+    active_text: Color32,
+) -> egui::Button<'static> {
+    let mut job = LayoutJob::default();
+    kbd_job(&mut job, key);
+    let text_color = if active.is_some() {
+        active_text
+    } else {
+        Color32::WHITE
+    };
+    text_job(&mut job, label, text_color, 6.0);
+    let mut b = egui::Button::new(job).corner_radius(6.0);
+    b = match active {
+        Some(c) => b.fill(c).stroke(Stroke::new(1.0, c)),
+        None => b
+            .fill(Color32::TRANSPARENT)
+            .stroke(Stroke::new(1.0, BORDER_GRAY)),
+    };
+    b
+}
+
+/// Dicas de atalho, um item por label para que a quebra de linha (em janelas
+/// estreitas) nunca separe a tecla do nome.
+pub(super) fn shortcuts(ui: &mut egui::Ui) {
+    let gray = Color32::from_gray(230);
+    let items: &[(&[&str], &str)] = &[
+        (&["←", "→"], "Trocar"),
+        (&["↑", "↓"], "Estilo da letra"),
+        (&["Shift+T"], "Texto"),
+        (&["T"], "Próximo slide"),
+        (&["Ctrl+T"], "Temporizador"),
+        (&["F"], "Fonte"),
+        (&["B"], "Letra preta neste vídeo"),
+        (&["H"], "Modo de Exibição"),
+        (&["V"], "Filtros"),
+        (&["G"], "Galeria"),
+        (&["L"], "Esconder letra"),
+        (&["F11"], "Projetar"),
+        (&["Esc"], "Sair"),
+        (&["M"], "Monitores"),
+        (&["Shift+X"], "Apagar excluídos"),
+        (&["P"], "Pasta"),
+    ];
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = Vec2::new(0.0, 4.0);
+        for (i, (keys, label)) in items.iter().enumerate() {
+            let mut job = LayoutJob::default();
+            for (k, key) in keys.iter().enumerate() {
+                if k > 0 {
+                    text_job(&mut job, " ", gray, 0.0);
+                }
+                kbd_job(&mut job, key);
+            }
+            text_job(&mut job, label, gray, 6.0);
+            if i + 1 < items.len() {
+                text_job(&mut job, "  |  ", gray, 0.0);
+            }
+            ui.add(egui::Label::new(job).wrap_mode(egui::TextWrapMode::Extend));
+        }
+    });
+}
+
+/// Paleta do vídeo: uma faixa com as cores principais, cada uma com largura
+/// proporcional à presença dela no vídeo. Passando o mouse, mostra a família.
+pub(super) fn draw_palette(ui: &mut egui::Ui, colors: &crate::colors::VideoColors) {
+    let size = Vec2::new(90.0, 16.0);
+    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::hover());
+    let painter = ui.painter_at(rect);
+    let mut x = rect.left();
+    for sw in &colors.paleta {
+        let Ok(color) = Color32::from_hex(&sw.cor) else {
+            continue;
+        };
+        let w = sw.peso * size.x;
+        painter.rect_filled(
+            Rect::from_min_size(Pos2::new(x, rect.top()), Vec2::new(w + 0.5, size.y)),
+            0.0,
+            color,
+        );
+        x += w;
+    }
+    painter.rect_stroke(
+        rect,
+        CornerRadius::same(3),
+        Stroke::new(1.0, Color32::from_white_alpha(80)),
+        egui::StrokeKind::Inside,
+    );
+    response.on_hover_ui(|ui| {
+        ui.strong(format!(
+            "{} · brilho {:.0}%",
+            colors.familia,
+            colors.brilho * 100.0
+        ));
+        for sw in &colors.paleta {
+            ui.horizontal(|ui| {
+                let (r, _) = ui.allocate_exact_size(Vec2::new(12.0, 12.0), egui::Sense::hover());
+                if let Ok(c) = Color32::from_hex(&sw.cor) {
+                    ui.painter().rect_filled(r, 2.0, c);
+                }
+                let of = if sw.nome.starts_with("Fundo") {
+                    "da imagem"
+                } else {
+                    "das cores"
+                };
+                ui.label(format!("{} · {:.0}% {}", sw.nome, sw.parte * 100.0, of));
+            });
+        }
+    });
+}
+
+/// Contador, filtro de cor, paleta, nome do vídeo e fps (a primeira linha da
+/// barra; também aparece sozinha segurando Shift nos modos mais limpos).
+pub(super) fn info_row(ui: &mut egui::Ui, state: &AppState, fps: Option<f64>) {
+    egui::Frame::new()
+        .fill(BLUE)
+        .corner_radius(CornerRadius::same(6))
+        .inner_margin(Margin::symmetric(10, 4))
+        .show(ui, |ui| {
+            // Com filtro de cor, a posição dentro do grupo
+            let (pos, total) = state.position();
+            let counter = if total == 0 {
+                "0 / 0".to_string()
+            } else if !state.current_visible() {
+                // O vídeo atual saiu do filtro (ex.: acabou de ser marcado)
+                format!("– / {}", total)
+            } else {
+                format!("{} / {}", pos + 1, total)
+            };
+            ui.label(RichText::new(counter).strong().color(Color32::WHITE));
+        });
+    let mut chips = Vec::new();
+    if state.rating_filter() != RatingFilter::All {
+        chips.push(state.rating_filter().label().to_string());
+    }
+    if state.kind_filter() != KindFilter::All {
+        chips.push(state.kind_filter().label().to_string());
+    }
+    if let Some(group) = state.color_filter() {
+        chips.push(format!("Cor: {}", group));
+    }
+    for chip in chips {
+        egui::Frame::new()
+            .fill(Color32::from_gray(60))
+            .corner_radius(CornerRadius::same(6))
+            .inner_margin(Margin::symmetric(8, 4))
+            .show(ui, |ui| {
+                ui.label(RichText::new(chip).strong().color(Color32::WHITE));
+            });
+    }
+    if let Some(colors) = state.current_colors() {
+        draw_palette(ui, colors);
+    }
+    let name = state
+        .current_name()
+        .unwrap_or("Nenhum vídeo encontrado nesta pasta.");
+    ui.label(
+        RichText::new(name)
+            .strong()
+            .size(14.0)
+            .color(Color32::WHITE),
+    );
+    if let Some(fps) = fps {
+        ui.label(
+            RichText::new(fps_label(fps, state.playback_speed()))
+                .size(14.0)
+                .color(Color32::from_gray(0xbb)),
+        );
+    }
+}
+
+/// Só a linha de informações, no canto da barra (Shift segurado nos modos
+/// "só indicadores" e "só vídeo").
+pub(super) fn draw_info_overlay(ctx: &egui::Context, state: &AppState, fps: Option<f64>) {
+    egui::Area::new(egui::Id::unique("info-shift"))
+        .anchor(Align2::LEFT_BOTTOM, Vec2::new(20.0, -20.0))
+        .order(egui::Order::Foreground)
+        .show(ctx, |ui| {
+            egui::Frame::new()
+                .fill(Color32::from_rgba_unmultiplied(15, 15, 15, 191))
+                .corner_radius(CornerRadius::same(12))
+                .inner_margin(Margin::symmetric(14, 8))
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| info_row(ui, state, fps));
+                });
+        });
+}
+
+/// Barra inferior completa (modo "tudo" do H). Devolve as ações dos botões
+/// clicados.
+pub fn draw_hud(
+    ctx: &egui::Context,
+    screen: Rect,
+    state: &AppState,
+    fps: Option<f64>,
+    extra_error: Option<&str>,
+) -> Vec<Action> {
+    let mut actions = Vec::new();
+    let width = (screen.width() - 40.0).max(200.0);
+
+    egui::Area::new(egui::Id::unique("hud"))
+        .anchor(Align2::LEFT_BOTTOM, Vec2::new(20.0, -20.0))
+        .order(egui::Order::Foreground)
+        .show(ctx, |ui| {
+            egui::Frame::new()
+                .fill(Color32::from_rgba_unmultiplied(15, 15, 15, 191))
+                .stroke(Stroke::new(1.0, Color32::from_white_alpha(38)))
+                .corner_radius(CornerRadius::same(12))
+                .inner_margin(Margin::symmetric(20, 12))
+                .show(ui, |ui| {
+                    ui.set_width(width - 40.0);
+                    ui.spacing_mut().item_spacing = Vec2::new(8.0, 10.0);
+
+                    // Linha 1: contador, nome do arquivo, erro | resumo
+                    egui::Sides::new().show(
+                        ui,
+                        |ui| {
+                            info_row(ui, state, fps);
+                            for err in [state.error.as_deref(), extra_error].into_iter().flatten() {
+                                ui.label(RichText::new(err).color(ERROR_RED));
+                            }
+                        },
+                        |ui| {
+                            let (sel, del) = state.counts();
+                            ui.label(
+                                RichText::new(format!(
+                                    "★ {} selecionados · ✕ {} p/ excluir",
+                                    sel, del
+                                ))
+                                .size(14.0)
+                                .color(Color32::from_gray(0xbb)),
+                            );
+                        },
+                    );
+
+                    // Linha 2: atalhos | Selecionar, Excluir e tags
+                    // (em janelas estreitas os atalhos quebram em mais linhas)
+                    egui::Sides::new().shrink_left().wrap().show(
+                        ui,
+                        |ui| {
+                            shortcuts(ui);
+                        },
+                        |ui| {
+                            // Sides desenha o lado direito da direita para a esquerda
+                            let mark = state.current_mark();
+                            for (i, tag) in state.tags().iter().enumerate().rev() {
+                                let key = crate::state::tag_key(tag).unwrap_or("");
+                                let active = mark.has_tag(tag).then_some(TEAL);
+                                if ui
+                                    .add(key_button(key, tag, active, Color32::WHITE))
+                                    .clicked()
+                                {
+                                    actions.push(Action::ToggleTag(i));
+                                }
+                            }
+                            let excluir = mark.status == Some(Status::Excluir);
+                            let label = if excluir { "✕ Excluir" } else { "Excluir" };
+                            if ui
+                                .add(key_button(
+                                    "X",
+                                    label,
+                                    excluir.then_some(RED),
+                                    Color32::WHITE,
+                                ))
+                                .clicked()
+                            {
+                                actions.push(Action::ToggleStatus(Status::Excluir));
+                            }
+                            let sel = mark.status == Some(Status::Selecionado);
+                            let label = if sel {
+                                "★ Selecionado"
+                            } else {
+                                "☆ Selecionar"
+                            };
+                            if ui
+                                .add(key_button(
+                                    "Espaço",
+                                    label,
+                                    sel.then_some(YELLOW),
+                                    Color32::BLACK,
+                                ))
+                                .clicked()
+                            {
+                                actions.push(Action::ToggleStatus(Status::Selecionado));
+                            }
+                        },
+                    );
+                });
+        });
+    actions
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum Indicator {
+    Selected,
+    Dimmed,
+    Slow,
+    Counter,
+}
+
+/// Modo "só indicadores" do H (e o Shift no "só vídeo"): indicadores
+/// compactos no canto inferior direito. Os ícones são
+/// desenhados com formas (não dependem de fontes de emoji do sistema).
+pub fn draw_indicators(ctx: &egui::Context, state: &AppState) {
+    let icons = indicator_icons(&state.current_mark());
+    if icons.is_empty() {
+        return;
+    }
+    egui::Area::new(egui::Id::unique("indicadores"))
+        .anchor(Align2::RIGHT_BOTTOM, Vec2::new(-20.0, -20.0))
+        .order(egui::Order::Foreground)
+        .interactable(false)
+        .show(ctx, |ui| {
+            egui::Frame::new()
+                .fill(Color32::from_rgba_unmultiplied(15, 15, 15, 153))
+                .corner_radius(CornerRadius::same(12))
+                .inner_margin(Margin::symmetric(14, 8))
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 12.0;
+                        for icon in icons {
+                            let (rect, _) = ui.allocate_exact_size(
+                                Vec2::new(indicator_width(icon), 30.0),
+                                egui::Sense::hover(),
+                            );
+                            paint_indicator(ui.painter(), rect, icon);
+                        }
+                    });
+                });
+        });
+}
+
+pub(super) fn indicator_width(icon: Indicator) -> f32 {
+    if matches!(icon, Indicator::Slow) {
+        46.0
+    } else {
+        30.0
+    }
+}
+
+/// Ícones das marcações de um vídeo, na ordem em que aparecem.
+pub(super) fn indicator_icons(mark: &crate::curation::Mark) -> Vec<Indicator> {
+    let mut icons = Vec::new();
+    if mark.status == Some(Status::Selecionado) {
+        icons.push(Indicator::Selected);
+    }
+    if mark.has_tag(TAG_ESCURECER) {
+        icons.push(Indicator::Dimmed);
+    }
+    if mark.has_tag(TAG_DEVAGAR) {
+        icons.push(Indicator::Slow);
+    }
+    if mark.has_tag(TAG_CONTADOR) {
+        icons.push(Indicator::Counter);
+    }
+    icons
+}
+
+pub(super) fn paint_indicator(painter: &egui::Painter, rect: Rect, icon: Indicator) {
+    let c = rect.center();
+    let white = Color32::WHITE;
+    match icon {
+        Indicator::Selected => {
+            painter.text(
+                c,
+                Align2::CENTER_CENTER,
+                "★",
+                FontId::proportional(28.0),
+                YELLOW,
+            );
+        }
+        Indicator::Dimmed => paint_crescent(painter, c, 12.0, white),
+        Indicator::Slow => paint_turtle(painter, c, white),
+        Indicator::Counter => {
+            // cronômetro: mostrador, botão em cima e ponteiro
+            let center = c + Vec2::new(0.0, 2.5);
+            let r = 11.0;
+            painter.circle_stroke(center, r, Stroke::new(2.5, white));
+            painter.rect_filled(
+                Rect::from_center_size(
+                    Pos2::new(center.x, center.y - r - 2.5),
+                    Vec2::new(7.0, 3.5),
+                ),
+                1.0,
+                white,
+            );
+            painter.line_segment(
+                [center, center + Vec2::new(4.5, -6.0)],
+                Stroke::new(2.5, white),
+            );
+            painter.circle_filled(center, 2.0, white);
+        }
+    }
+}
+
+/// Tartaruga de perfil (olhando para a direita), em 46×30.
+pub(super) fn paint_turtle(painter: &egui::Painter, c: Pos2, color: Color32) {
+    let base = c.y + 5.0; // linha de baixo do casco
+    let sx = c.x - 3.0; // centro do casco
+    let (rx, ry) = (13.0, 11.0);
+    let p = |x: f32, y: f32| Pos2::new(x, y);
+    // patas, rabo, pescoço e cabeça (por baixo do casco)
+    for lx in [sx - 8.0, sx + 6.0] {
+        painter.rect_filled(
+            Rect::from_min_max(p(lx - 2.5, base - 1.0), p(lx + 2.5, base + 5.0)),
+            2.0,
+            color,
+        );
+    }
+    painter.add(egui::Shape::convex_polygon(
+        vec![
+            p(sx - rx + 1.0, base - 3.0),
+            p(sx - rx + 1.0, base),
+            p(sx - rx - 4.0, base),
+        ],
+        color,
+        Stroke::NONE,
+    ));
+    painter.rect_filled(
+        Rect::from_min_max(p(sx + rx - 3.0, base - 6.0), p(sx + rx + 4.0, base - 1.0)),
+        2.0,
+        color,
+    );
+    painter.circle_filled(p(sx + rx + 6.0, base - 6.0), 4.0, color);
+    // casco: meia elipse
+    let dome: Vec<Pos2> = (0..=32)
+        .map(|i| {
+            let t = std::f32::consts::PI * i as f32 / 32.0;
+            p(sx + rx * t.cos(), base - ry * t.sin())
+        })
+        .collect();
+    painter.add(egui::Shape::convex_polygon(dome, color, Stroke::NONE));
+    // desenho do casco
+    let line = Stroke::new(1.6, Color32::from_rgb(30, 30, 36));
+    painter.line_segment([p(sx - rx, base), p(sx + rx, base)], line);
+    painter.add(egui::Shape::line(
+        vec![
+            p(sx - 5.0, base - 1.5),
+            p(sx - 3.0, base - 7.0),
+            p(sx + 3.0, base - 7.0),
+            p(sx + 5.0, base - 1.5),
+        ],
+        line,
+    ));
+    painter.line_segment([p(sx - 3.0, base - 7.0), p(sx - 6.0, base - 9.5)], line);
+    painter.line_segment([p(sx + 3.0, base - 7.0), p(sx + 6.0, base - 9.5)], line);
+}
+
+/// Lua crescente: região do círculo externo fora de um círculo deslocado.
+pub(super) fn paint_crescent(painter: &egui::Painter, c: Pos2, r1: f32, color: Color32) {
+    let d = Vec2::new(r1 * 0.55, -r1 * 0.35); // deslocamento do círculo que "morde"
+    let r2 = r1 * 0.9;
+    let dist = d.length();
+    let u = d / dist;
+    let perp = Vec2::new(-u.y, u.x);
+    // interseções dos dois círculos
+    let a = (r1 * r1 - r2 * r2 + dist * dist) / (2.0 * dist);
+    let h = (r1 * r1 - a * a).max(0.0).sqrt();
+    let p_plus = c + u * a + perp * h;
+    let p_minus = c + u * a - perp * h;
+
+    // arco de cada círculo de p+ a p-, passando pela direção oposta a `d`
+    let base = (-u).angle();
+    let wrap = |x: f32| {
+        let tau = std::f32::consts::TAU;
+        (x + std::f32::consts::PI).rem_euclid(tau) - std::f32::consts::PI
+    };
+    let arc = |center: Pos2, radius: f32, n: usize| -> Vec<Pos2> {
+        let d0 = wrap((p_plus - center).angle() - base);
+        let d1 = wrap((p_minus - center).angle() - base);
+        (0..=n)
+            .map(|i| {
+                let t = i as f32 / n as f32;
+                let ang = base + d0 + (d1 - d0) * t;
+                center + Vec2::angled(ang) * radius
+            })
+            .collect()
+    };
+    let n = 32;
+    let outer = arc(c, r1, n);
+    let inner = arc(c + d, r2, n);
+
+    let mut mesh = egui::Mesh::default();
+    for (o, i) in outer.iter().zip(&inner) {
+        mesh.colored_vertex(*o, color);
+        mesh.colored_vertex(*i, color);
+    }
+    for k in 0..n as u32 {
+        let (o0, i0, o1, i1) = (2 * k, 2 * k + 1, 2 * k + 2, 2 * k + 3);
+        mesh.add_triangle(o0, i0, o1);
+        mesh.add_triangle(i0, i1, o1);
+    }
+    painter.add(egui::Shape::mesh(mesh));
+    // contorno fino para suavizar as bordas (antialiasing)
+    let mut outline = outer;
+    outline.extend(inner.into_iter().rev());
+    painter.add(egui::Shape::closed_line(outline, Stroke::new(1.0, color)));
+}
+
+/// Aviso rápido no topo da janela (ex.: efeito da letra trocado pelas setas).
+pub fn draw_toast(ctx: &egui::Context, text: &str) {
+    egui::Area::new(egui::Id::unique("aviso"))
+        .anchor(Align2::CENTER_TOP, Vec2::new(0.0, 30.0))
+        .interactable(false)
+        .show(ctx, |ui| {
+            egui::Frame::new()
+                .fill(Color32::from_black_alpha(200))
+                .corner_radius(CornerRadius::same(8))
+                .inner_margin(Margin::symmetric(16, 8))
+                .show(ui, |ui| {
+                    ui.add(
+                        egui::Label::new(RichText::new(text).size(20.0).color(Color32::WHITE))
+                            .wrap_mode(egui::TextWrapMode::Extend),
+                    );
+                });
+        });
+}
+
+pub(super) fn fmt_number(x: f64) -> String {
+    if (x - x.round()).abs() < 0.005 {
+        format!("{}", x.round() as i64)
+    } else {
+        format!("{:.2}", x)
+            .trim_end_matches('0')
+            .trim_end_matches('.')
+            .replace('.', ",")
+    }
+}
+
+/// "29,97 fps", ou com a tag devagar "30 fps · 0,5× → 15 fps".
+pub fn fps_label(fps: f64, speed: f64) -> String {
+    if (speed - 1.0).abs() < f64::EPSILON {
+        format!("{} fps", fmt_number(fps))
+    } else {
+        format!(
+            "{} fps · {}× → {} fps",
+            fmt_number(fps),
+            fmt_number(speed),
+            fmt_number(fps * speed)
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rotulo_de_fps() {
+        assert_eq!(fps_label(30.0, 1.0), "30 fps");
+        assert_eq!(fps_label(29.97002997, 1.0), "29,97 fps");
+        assert_eq!(fps_label(30.0, 0.5), "30 fps · 0,5× → 15 fps");
+        assert_eq!(fps_label(25.0, 0.5), "25 fps · 0,5× → 12,5 fps");
+    }
+}

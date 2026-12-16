@@ -1,0 +1,107 @@
+//! Desenho com egui. Só lê o estado; mudanças voltam como [`Action`].
+//!
+//! - [`scene`]: vídeo, escurecimento, letra e borda de excluído;
+//! - [`hud`]: barra, indicadores, paleta e avisos;
+//! - [`panels`]: janelas de monitores, fonte, texto, filtros e apagar;
+//! - [`gallery`]: a grade da galeria;
+//! - [`keys`]: o mapa de teclas.
+
+mod gallery;
+mod hud;
+mod keys;
+mod panels;
+mod scene;
+
+pub use gallery::*;
+pub use hud::*;
+pub use keys::*;
+pub use panels::*;
+pub use scene::*;
+
+use crate::curation::Status;
+use crate::fonts::FontCatalog;
+use crate::monitors::Monitor;
+use crate::state::{
+    Action, AppState, DisplayMode, KindFilter, RatingFilter, TAG_CONTADOR, TAG_DEVAGAR,
+    TAG_ESCURECER, TAG_LETRA_PRETA,
+};
+use crate::style::{FontChoice, LyricsStyle};
+use eframe::egui::{
+    self, text::LayoutJob, Align, Align2, Color32, CornerRadius, FontFamily, FontId, Key, Margin,
+    Pos2, Rect, RichText, Sense, Stroke, StrokeKind, TextFormat, Vec2,
+};
+
+const LYRICS_FAMILY: &str = "letra";
+
+const BLUE: Color32 = Color32::from_rgb(0x25, 0x63, 0xeb);
+const YELLOW: Color32 = Color32::from_rgb(0xea, 0xb3, 0x08);
+const RED: Color32 = Color32::from_rgb(0xdc, 0x26, 0x26);
+const TEAL: Color32 = Color32::from_rgb(0x0d, 0x94, 0x88);
+const ERROR_RED: Color32 = Color32::from_rgb(0xf8, 0x71, 0x71);
+const KBD_BG: Color32 = Color32::from_rgb(0x33, 0x33, 0x33);
+const BORDER_GRAY: Color32 = Color32::from_rgb(0x55, 0x55, 0x55);
+
+/// O que as janelas de projeção precisam para desenhar o mesmo quadro.
+#[derive(Clone, Default)]
+pub struct Scene {
+    /// Textura do vídeo e tamanho do vídeo em pixels.
+    pub video: Option<(egui::TextureId, Vec2)>,
+    pub dimmed: bool,
+    pub show_lyrics: bool,
+    pub lyrics_white: bool,
+    pub outline: bool,
+    pub shadow: bool,
+    /// Texto da letra, como foi digitado.
+    pub text: String,
+    /// Multiplicador do tamanho padrão da letra (1.0 = 100%).
+    pub size_scale: f32,
+}
+
+impl Scene {
+    pub fn from_state(state: &AppState, video: Option<(egui::TextureId, Vec2)>) -> Self {
+        Scene {
+            video,
+            dimmed: state.is_dimmed(),
+            show_lyrics: state.shows_lyrics(),
+            lyrics_white: state.lyrics_white(),
+            outline: state.style().outline,
+            shadow: state.style().shadow,
+            text: state.style().text.clone(),
+            size_scale: state.style().size_percent() as f32 / 100.0,
+        }
+    }
+}
+
+/// Desenha a janela principal conforme o modo de exibição (ou a galeria).
+///
+/// `peek`: Shift segurado (em qualquer janela) espia as informações nos modos
+/// mais limpos do H.
+pub fn draw_main(
+    ui: &mut egui::Ui,
+    state: &AppState,
+    scene: &Scene,
+    gallery: Option<&GalleryView>,
+    peek: bool,
+    fps: Option<f64>,
+    extra_error: Option<&str>,
+) -> Vec<Action> {
+    if let Some(gallery) = gallery {
+        return draw_gallery(ui, state, scene, gallery, peek, fps, extra_error);
+    }
+    let rect = ui.max_rect();
+    let painter = ui.painter();
+    draw_scene(painter, rect, scene);
+    if state.current_mark().status == Some(Status::Excluir) {
+        draw_exclusion_border(painter, rect);
+    }
+    match state.display_mode {
+        DisplayMode::Full => return draw_hud(ui.ctx(), rect, state, fps, extra_error),
+        DisplayMode::Indicators => draw_indicators(ui.ctx(), state),
+        DisplayMode::VideoOnly if peek => draw_indicators(ui.ctx(), state),
+        DisplayMode::VideoOnly => {}
+    }
+    if peek {
+        draw_info_overlay(ui.ctx(), state, fps);
+    }
+    Vec::new()
+}

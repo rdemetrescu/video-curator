@@ -509,7 +509,7 @@ pub fn run_analysis(video_dir: &Path, videos: &[String]) -> i32 {
     0
 }
 
-/// Análise rodando em segundo plano (pela janela de cores).
+/// Análise rodando em segundo plano (pela janela de filtros).
 pub struct AnalysisJob {
     pub dir: PathBuf,
     shared: Arc<Mutex<JobState>>,

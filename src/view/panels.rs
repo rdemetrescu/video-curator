@@ -1,0 +1,484 @@
+//! Janelas sobre o vídeo: monitores (M), fonte (F), texto (Shift+T),
+//! filtros (V) e apagar os excluídos (Shift+X).
+
+use super::*;
+
+/// Janela (tecla M) para escolher os monitores de projeção.
+pub fn draw_monitor_panel(
+    ctx: &egui::Context,
+    open: &mut bool,
+    monitors: &[Monitor],
+    monitor_error: Option<&str>,
+    selected: &mut [bool],
+    projecting: bool,
+) -> Vec<Action> {
+    let mut actions = Vec::new();
+    egui::Window::new("Monitores de projeção")
+        .open(open)
+        .collapsible(false)
+        .resizable(false)
+        .anchor(Align2::RIGHT_TOP, Vec2::new(-20.0, 20.0))
+        .show(ctx, |ui| {
+            if let Some(e) = monitor_error {
+                ui.colored_label(ERROR_RED, e);
+            }
+            if monitors.is_empty() {
+                ui.label("Nenhum monitor encontrado.");
+            }
+            for (m, sel) in monitors.iter().zip(selected.iter_mut()) {
+                ui.checkbox(sel, m.describe());
+            }
+            ui.separator();
+            ui.horizontal(|ui| {
+                if projecting {
+                    if ui.button("⏹ Parar projeção (Esc)").clicked() {
+                        actions.push(Action::StopProjection);
+                    }
+                } else if ui.button("▶ Projetar (F11)").clicked() {
+                    actions.push(Action::ToggleProjection);
+                }
+            });
+        });
+    actions
+}
+
+/// Janela (tecla F) para escolher a fonte da letra, o estilo e o tamanho.
+/// `nav`: quantas fontes andar na lista (↑ ↓) neste quadro.
+/// Devolve o estilo novo quando algo muda.
+pub fn draw_font_panel(
+    ctx: &egui::Context,
+    open: &mut bool,
+    catalog: Option<&FontCatalog>,
+    search: &mut String,
+    style: &LyricsStyle,
+    nav: isize,
+    scroll_to_current: bool,
+) -> Option<LyricsStyle> {
+    let mut new = style.clone();
+    egui::Window::new("Fonte da letra")
+        .open(open)
+        .collapsible(false)
+        .resizable(false)
+        .default_width(340.0)
+        .default_pos(Pos2::new(20.0, 20.0))
+        .show(ctx, |ui| {
+            ui.horizontal(|ui| {
+                ui.strong("Fonte:");
+                match &style.font {
+                    Some(f) => ui.strong(&f.family),
+                    None => ui.strong("Padrão (negrito)"),
+                };
+            });
+            let Some(catalog) = catalog else {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label("Procurando as fontes instaladas…");
+                });
+                return;
+            };
+
+            ui.add(
+                egui::TextEdit::singleline(search)
+                    .id(font_search_id())
+                    .hint_text("Buscar fonte…")
+                    .desired_width(f32::INFINITY),
+            );
+            let query = search.to_lowercase();
+            let shown: Vec<_> = catalog
+                .families
+                .iter()
+                .filter(|f| f.name.to_lowercase().contains(&query))
+                .collect();
+            // Mantém o peso/itálico anteriores, se a família nova tiver
+            let (w, it) = style
+                .font
+                .as_ref()
+                .map(|f| (f.weight, f.italic))
+                .unwrap_or((700, false));
+            let pick = |fam: &crate::fonts::Family| Some(fam.closest(w, it).choice(&fam.name));
+            // Posição na lista (uma variante agrupada conta como a família
+            // que a representa)
+            let position = |font: &Option<FontChoice>| {
+                let name = catalog.find(&font.as_ref()?.family)?.name.as_str();
+                shown.iter().position(|f| f.name == name)
+            };
+
+            // ↑ ↓: anda na lista (filtrada pela busca) a partir da fonte atual
+            let mut scroll_to = None;
+            if nav != 0 && !shown.is_empty() {
+                let last = shown.len() as isize - 1;
+                let idx = match position(&style.font) {
+                    Some(i) => (i as isize + nav).clamp(0, last),
+                    None if nav > 0 => 0,
+                    None => last,
+                } as usize;
+                new.font = pick(shown[idx]);
+                scroll_to = Some(idx);
+            } else if scroll_to_current {
+                // Ao abrir a janela, a lista já mostra a fonte atual
+                scroll_to = position(&style.font);
+            }
+
+            let row_h = ui.text_style_height(&egui::TextStyle::Body) + 4.0;
+            let list_h = 220.0;
+            let mut area = egui::ScrollArea::vertical()
+                .max_height(list_h)
+                .auto_shrink([false, true]);
+            if let Some(idx) = scroll_to {
+                // Mantém a fonte escolhida no meio da lista visível
+                let pitch = row_h + ui.spacing().item_spacing.y;
+                let offset = idx as f32 * pitch - (list_h - pitch) / 2.0;
+                area = area.vertical_scroll_offset(offset.max(0.0));
+            }
+            let selected_idx = position(&new.font);
+            area.show_rows(ui, row_h, shown.len(), |ui, range| {
+                for i in range {
+                    let fam = shown[i];
+                    if ui
+                        .selectable_label(selected_idx == Some(i), &fam.name)
+                        .clicked()
+                    {
+                        new.font = pick(fam);
+                    }
+                }
+            });
+            if shown.is_empty() {
+                ui.label("Nenhuma fonte encontrada.");
+            }
+
+            if let Some(font) = &style.font {
+                if let Some(fam) = catalog.find(&font.family) {
+                    let current = fam.closest(font.weight, font.italic);
+                    egui::ComboBox::from_label("Peso")
+                        .selected_text(current.label())
+                        .show_ui(ui, |ui| {
+                            for face in &fam.faces {
+                                let sel =
+                                    face.weight == current.weight && face.italic == current.italic;
+                                if ui.selectable_label(sel, face.label()).clicked() {
+                                    new.font = Some(face.choice(&fam.name));
+                                }
+                            }
+                        });
+                }
+            }
+            if ui.button("Usar fonte padrão").clicked() {
+                new.font = None;
+            }
+
+            ui.separator();
+            ui.horizontal(|ui| {
+                let mut effect = new.effect();
+                for (i, label) in ["Normal", "Sombra", "Borda"].iter().enumerate() {
+                    ui.radio_value(&mut effect, i, *label);
+                }
+                new.set_effect(effect);
+            });
+            ui.horizontal(|ui| {
+                // Tamanho da fonte que está escolhida (cada uma guarda o seu)
+                ui.label("Tamanho:");
+                let mut size = new.size_percent();
+                ui.add(
+                    egui::DragValue::new(&mut size)
+                        .range(crate::style::SIZE_MIN..=crate::style::SIZE_MAX)
+                        .speed(1.0)
+                        .suffix("%"),
+                );
+                if size != 100 && ui.button("100%").clicked() {
+                    size = 100;
+                }
+                new.set_size_percent(size);
+            });
+            ui.weak(
+                "↑ ↓ percorrem as fontes, ← → mudam o tamanho. Feche (F) para as setas \
+                 voltarem a trocar vídeo e estilo.",
+            );
+        });
+    (new != *style).then_some(new)
+}
+
+/// Janela (Shift+T) para editar o texto da letra. Blocos separados por linha
+/// em branco viram slides. `focus`: põe o cursor no texto (ao abrir).
+/// `slide`: (slide exibido, total). `timer`: troca automática dos slides.
+/// Devolve o estilo novo quando o texto ou o intervalo mudam.
+pub fn draw_text_panel(
+    ctx: &egui::Context,
+    open: &mut bool,
+    style: &LyricsStyle,
+    focus: bool,
+    slide: (usize, usize),
+    timer: &mut bool,
+) -> Option<LyricsStyle> {
+    let mut new = style.clone();
+    egui::Window::new("Texto da letra")
+        .open(open)
+        .collapsible(false)
+        .resizable(true)
+        .default_width(420.0)
+        .default_pos(Pos2::new(380.0, 20.0))
+        .show(ctx, |ui| {
+            ui.weak("Uma linha em branco separa os slides.");
+            let editor = egui::ScrollArea::vertical()
+                .max_height(360.0)
+                .show(ui, |ui| {
+                    ui.add(
+                        egui::TextEdit::multiline(&mut new.text)
+                            .desired_rows(10)
+                            .desired_width(f32::INFINITY),
+                    )
+                })
+                .inner;
+            if focus {
+                editor.request_focus();
+            }
+            ui.horizontal(|ui| {
+                let (shown, total) = slide;
+                match total {
+                    0 => ui.label("Sem texto"),
+                    1 => ui.label("1 slide"),
+                    _ => ui.label(format!("Slide {} de {}", shown + 1, total)),
+                };
+                if new.text != crate::style::SAMPLE_LYRICS
+                    && ui.button("Texto de exemplo").clicked()
+                {
+                    new.text = crate::style::SAMPLE_LYRICS.to_string();
+                }
+            });
+            ui.horizontal(|ui| {
+                ui.checkbox(timer, "Trocar sozinho a cada");
+                ui.add(
+                    egui::DragValue::new(&mut new.slide_interval_secs)
+                        .range(1..=600)
+                        .suffix(" s"),
+                );
+                ui.weak("(Ctrl+T)");
+            });
+            ui.weak("t: próximo slide · Esc sai do campo de texto; de novo, fecha a janela");
+        });
+    (new != *style).then_some(new)
+}
+
+/// Cor de amostra de cada grupo na janela de filtros.
+pub(super) fn family_color(name: &str) -> Color32 {
+    let hex = match name {
+        "Rosa" => "#ec4899",
+        "Vermelho" => "#dc2626",
+        "Laranja" => "#ea7a0c",
+        "Amarelo" => "#eab308",
+        "Verde" => "#16a34a",
+        "Ciano" => "#06b6d4",
+        "Azul" => "#2563eb",
+        "Roxo" => "#7c3aed",
+        _ => "#6b7280",
+    };
+    Color32::from_hex(hex).unwrap_or(Color32::GRAY)
+}
+
+/// O que foi clicado na janela de filtros.
+pub enum FilterPanelEvent {
+    /// Filtrar pelo grupo (None = todas).
+    Pick(Option<String>),
+    /// Analisar as cores (os vídeos ainda não analisados).
+    Analyze,
+    /// Filtros de avaliação e tipo (clicados).
+    Action(Action),
+}
+
+/// Janela (tecla V) de filtros: avaliação, tipo e grupo de cor. ↑ ↓ trocam o
+/// grupo (tratados em `input_actions`); um clique também. Sem análise, ou com
+/// vídeos novos, oferece analisar; `analyzing` é o andamento (feitos, total).
+pub fn draw_filter_panel(
+    ctx: &egui::Context,
+    open: &mut bool,
+    state: &AppState,
+    analyzing: Option<(usize, usize)>,
+    analysis_error: Option<&str>,
+) -> Option<FilterPanelEvent> {
+    let mut event = None;
+    egui::Window::new("Filtros")
+        .open(open)
+        .collapsible(false)
+        .resizable(false)
+        .default_width(260.0)
+        .default_pos(Pos2::new(20.0, 20.0))
+        .show(ctx, |ui| {
+            ui.set_max_width(300.0);
+            ui.strong("Avaliação (A)");
+            ui.horizontal_wrapped(|ui| {
+                for f in RatingFilter::ALL {
+                    let label = format!("{} ({})", f.label(), state.count_with_rating(f));
+                    let selected = state.rating_filter() == f;
+                    if ui.selectable_label(selected, label).clicked() && !selected {
+                        event = Some(FilterPanelEvent::Action(Action::SetRatingFilter(f)));
+                    }
+                }
+            });
+            ui.add_space(4.0);
+            ui.strong("Tipo (Shift+C)");
+            ui.horizontal_wrapped(|ui| {
+                for f in KindFilter::ALL {
+                    let label = format!("{} ({})", f.label(), state.count_with_kind(f));
+                    let selected = state.kind_filter() == f;
+                    if ui.selectable_label(selected, label).clicked() && !selected {
+                        event = Some(FilterPanelEvent::Action(Action::SetKindFilter(f)));
+                    }
+                }
+            });
+            ui.add_space(4.0);
+            ui.strong("Cor (↑ ↓)");
+            if state.has_analysis() {
+                let current = state.color_filter();
+                for (option, count) in state.color_options() {
+                    let selected = option.as_deref() == current;
+                    let resp = ui
+                        .horizontal(|ui| {
+                            let (rect, _) =
+                                ui.allocate_exact_size(Vec2::new(14.0, 14.0), Sense::hover());
+                            match &option {
+                                Some(g) => {
+                                    ui.painter().rect_filled(rect, 3.0, family_color(g));
+                                }
+                                None => {
+                                    // "Todas": um arco-íris pequeno
+                                    let colors = ["Vermelho", "Amarelo", "Verde", "Azul"];
+                                    let w = rect.width() / colors.len() as f32;
+                                    for (k, c) in colors.iter().enumerate() {
+                                        let r = Rect::from_min_size(
+                                            rect.min + Vec2::new(w * k as f32, 0.0),
+                                            Vec2::new(w, rect.height()),
+                                        );
+                                        ui.painter().rect_filled(r, 0.0, family_color(c));
+                                    }
+                                }
+                            }
+                            let label =
+                                format!("{} ({})", option.as_deref().unwrap_or("Todas"), count);
+                            ui.selectable_label(selected, label)
+                        })
+                        .inner;
+                    if resp.clicked() && !selected {
+                        event = Some(FilterPanelEvent::Pick(option.clone()));
+                    }
+                }
+                ui.add_space(4.0);
+                ui.weak("Shift+V limpa todos os filtros · V ou Esc fecha");
+                ui.separator();
+            } else {
+                ui.label("As cores dos vídeos desta pasta ainda não foram analisadas.");
+                ui.add_space(4.0);
+            }
+
+            let pending = state.unanalyzed_count();
+            match analyzing {
+                Some((done, total)) => {
+                    let frac = if total == 0 {
+                        0.0
+                    } else {
+                        done as f32 / total as f32
+                    };
+                    ui.label("Analisando as cores…");
+                    ui.add(
+                        egui::ProgressBar::new(frac)
+                            .text(format!("{} de {}", done, total))
+                            .desired_width(220.0),
+                    );
+                    ui.weak("Dá para continuar usando o app enquanto isso.");
+                }
+                None if pending > 0 => {
+                    let label = if state.has_analysis() {
+                        format!("Analisar {} vídeo(s) novo(s)", pending)
+                    } else {
+                        "Analisar as cores".to_string()
+                    };
+                    if ui.button(label).clicked() {
+                        event = Some(FilterPanelEvent::Analyze);
+                    }
+                    if !state.has_analysis() {
+                        ui.weak("Leva alguns segundos por vídeo.");
+                    }
+                }
+                None => {}
+            }
+            if let Some(e) = analysis_error {
+                ui.colored_label(ERROR_RED, e);
+            }
+        });
+    event
+}
+
+/// Janela (Shift+X) que confirma e manda para a lixeira os vídeos marcados
+/// para excluir. Devolve true quando o usuário confirma.
+pub fn draw_purge_panel(
+    ctx: &egui::Context,
+    open: &mut bool,
+    plan: &crate::curation::PurgePlan,
+) -> bool {
+    use crate::curation::human_size;
+    let mut confirmed = false;
+    let mut cancel = false;
+    egui::Window::new("Apagar excluídos")
+        .open(open)
+        .collapsible(false)
+        .resizable(false)
+        .default_width(380.0)
+        .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
+        .show(ctx, |ui| {
+            if plan.is_empty() {
+                ui.label("Nenhum vídeo marcado para excluir (X).");
+                return;
+            }
+            let n = plan.to_delete.len();
+            if n > 0 {
+                ui.label(format!(
+                    "{} vídeo(s) marcado(s) com X ({}) vão para a lixeira:",
+                    n,
+                    human_size(plan.total_bytes())
+                ));
+                egui::ScrollArea::vertical()
+                    .max_height(220.0)
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| {
+                        for (name, size) in &plan.to_delete {
+                            ui.horizontal(|ui| {
+                                ui.label(name);
+                                ui.weak(human_size(*size));
+                            });
+                        }
+                    });
+            }
+            if !plan.orphans.is_empty() {
+                ui.add_space(4.0);
+                ui.weak(format!(
+                    "Também tira do {} {} marcação(ões) de vídeos que não existem mais.",
+                    crate::curation::CURATION_FILE,
+                    plan.orphans.len()
+                ));
+            }
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                let label = if n > 0 {
+                    format!("Mover {} para a lixeira", n)
+                } else {
+                    "Limpar as marcações".to_string()
+                };
+                let button =
+                    egui::Button::new(RichText::new(label).color(Color32::WHITE)).fill(RED);
+                if ui.add(button).clicked() {
+                    confirmed = true;
+                }
+                if ui.button("Cancelar").clicked() {
+                    cancel = true;
+                }
+            });
+            ui.weak("Dá para recuperar os vídeos pela lixeira do sistema.");
+        });
+    if cancel {
+        *open = false;
+    }
+    confirmed
+}
+
+/// Id fixo do campo de busca de fonte (para as setas saberem onde está o foco).
+pub(super) fn font_search_id() -> egui::Id {
+    egui::Id::unique("busca-fonte")
+}

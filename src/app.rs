@@ -12,7 +12,7 @@ use crate::fonts::LazyCatalog;
 use crate::monitors::{self, Monitor};
 use crate::player::Player;
 use crate::state::{Action, AppState, DisplayMode};
-use crate::style::FontChoice;
+use crate::style::{FontChoice, LyricsStyle};
 use crate::view::{self, Scene};
 use eframe::egui;
 use std::path::PathBuf;
@@ -30,35 +30,14 @@ struct Core {
     state: AppState,
     player: Option<Player>,
     player_error: Option<String>,
+    /// Índice do vídeo carregado no mpv.
     loaded: Option<usize>,
-    monitors: Vec<Monitor>,
-    monitor_error: Option<String>,
-    selected: Vec<bool>,
-    projecting: bool,
-    show_monitor_panel: bool,
-    projection_error: Option<String>,
     /// Janela condutora (também lida pela thread do mpv).
     driver: Arc<Mutex<egui::ViewportId>>,
-    /// A janela principal foi minimizada por estar sob a projeção.
-    root_minimized: bool,
-    show_font_panel: bool,
-    /// Janela de filtros (V): avaliação, tipo e cor.
-    show_color_panel: bool,
-    font_search: String,
-    /// Passos pendentes na lista de fontes (↑ ↓), aplicados pela janela.
-    font_nav: isize,
-    /// Rolar a lista até a fonte atual (ao abrir, assim que houver catálogo).
-    font_scroll: bool,
-    show_text_panel: bool,
-    /// Pôr o cursor no editor de texto no próximo quadro (ao abrir com T).
-    focus_text: bool,
-    /// Texto cujos slides estão passando (ao mudar, volta ao primeiro slide).
-    slides_text: String,
-    /// Slide exibido e desde quando (para o temporizador).
-    slide_index: usize,
-    slide_since: Instant,
-    /// Troca automática dos slides (Ctrl+T). Começa ligada.
-    slide_timer: bool,
+    projection: Projection,
+    panels: Panels,
+    slides: Slides,
+    gallery: GalleryRuntime,
     /// Fontes do sistema, procuradas na primeira vez que a janela abre.
     catalog: Option<LazyCatalog>,
     /// Fonte já carregada no egui (para recarregar só quando muda).
@@ -69,23 +48,178 @@ struct Core {
     /// Análise de cores rodando (pela janela de filtros) e o último erro dela.
     analysis_job: Option<crate::colors::AnalysisJob>,
     analysis_error: Option<String>,
-    /// Janela de apagar os excluídos (Shift+X) e o que ela vai apagar
-    /// (calculado ao abrir e de novo depois de cada marcação, não a cada
-    /// quadro: consulta o disco para cada vídeo).
-    show_purge_panel: bool,
-    purge_plan: Option<crate::curation::PurgePlan>,
     /// Janela de escolher pasta aberta (P): a resposta chega por aqui.
     folder_pick: Option<mpsc::Receiver<Option<PathBuf>>>,
-    /// Quadrinhos tocando, enquanto a galeria está aberta.
-    gallery: Option<crate::gallery::Gallery>,
-    /// Geração das prévias que faltam e o último erro dela.
-    preview_job: Option<crate::gallery::PreviewJob>,
-    preview_error: Option<String>,
-    /// Largura (em pixels) dos quadrinhos na janela condutora.
-    gallery_cell_px: f32,
     /// Shift segurado na janela com o foco (e qual é ela): todas as janelas
     /// espiam as informações juntas, não só a que recebe o teclado.
     peek: Option<egui::ViewportId>,
+}
+
+/// Monitores e projeção em tela cheia (F11, M).
+struct Projection {
+    monitors: Vec<Monitor>,
+    monitor_error: Option<String>,
+    /// Monitores escolhidos para a projeção (mesma ordem de `monitors`).
+    selected: Vec<bool>,
+    /// Projetando agora.
+    active: bool,
+    error: Option<String>,
+    /// A janela principal foi minimizada por estar sob a projeção.
+    root_minimized: bool,
+}
+
+impl Projection {
+    /// Os monitores escolhidos.
+    fn chosen(&self) -> impl Iterator<Item = &Monitor> {
+        self.monitors
+            .iter()
+            .zip(&self.selected)
+            .filter(|(_, s)| **s)
+            .map(|(m, _)| m)
+    }
+
+    /// As janelas de projeção abertas (nenhuma, se não está projetando).
+    fn ids(&self) -> Vec<egui::ViewportId> {
+        if !self.active {
+            return Vec::new();
+        }
+        self.chosen().map(projection_id).collect()
+    }
+
+    /// A janela principal (`ctx`) está num monitor que recebe a projeção?
+    fn covers_root(&self, ctx: &egui::Context) -> bool {
+        if !self.active {
+            return false;
+        }
+        let (rect, ppp) = ctx.input(|i| {
+            let v = i.viewport();
+            (v.outer_rect, v.native_pixels_per_point.unwrap_or(1.0))
+        });
+        let root_monitor = rect.and_then(|r| {
+            let c = r.center() * ppp; // em pixels físicos, como os monitores
+            self.monitors.iter().position(|m| {
+                c.x >= m.x as f32
+                    && c.x < (m.x + m.width as i32) as f32
+                    && c.y >= m.y as f32
+                    && c.y < (m.y + m.height as i32) as f32
+            })
+        });
+        match root_monitor {
+            Some(i) => self.selected.get(i).copied().unwrap_or(false),
+            // Sem como saber: com um monitor só, a projeção certamente o cobre
+            None => self.monitors.len() <= 1,
+        }
+    }
+}
+
+/// As janelas sobre o vídeo: quais estão abertas e o estado de cada uma.
+#[derive(Default)]
+struct Panels {
+    monitor: bool,
+    font: bool,
+    /// Filtros (V): avaliação, tipo e cor.
+    filter: bool,
+    text: bool,
+    /// Apagar os excluídos (Shift+X).
+    purge: bool,
+    font_search: String,
+    /// Passos pendentes na lista de fontes (↑ ↓), aplicados pela janela.
+    font_nav: isize,
+    /// Rolar a lista até a fonte atual (ao abrir, assim que houver catálogo).
+    font_scroll: bool,
+    /// Pôr o cursor no editor de texto no próximo quadro (ao abrir com T).
+    focus_text: bool,
+    /// O que a janela de apagar vai apagar: calculado ao abrir e de novo
+    /// depois de cada marcação, não a cada quadro (consulta o disco para cada
+    /// vídeo).
+    purge_plan: Option<crate::curation::PurgePlan>,
+}
+
+impl Panels {
+    fn any_open(&self) -> bool {
+        self.font || self.filter || self.text || self.monitor || self.purge
+    }
+}
+
+/// Os slides da letra (blocos separados por linha em branco) e o temporizador.
+/// O estado é único, então todas as janelas mostram o mesmo slide.
+struct Slides {
+    /// Texto cujos slides estão passando (ao mudar, volta ao primeiro).
+    text: String,
+    /// Slide exibido e desde quando (para o temporizador).
+    index: usize,
+    since: Instant,
+    /// Troca automática (Ctrl+T). Começa ligada.
+    timer: bool,
+}
+
+impl Slides {
+    fn new() -> Self {
+        Slides {
+            text: String::new(),
+            index: 0,
+            since: Instant::now(),
+            timer: true,
+        }
+    }
+
+    /// Slide a exibir agora: (texto, índice, total). Com o temporizador
+    /// ligado, avança a cada `slide_interval_secs`; quando o texto muda, volta
+    /// ao primeiro.
+    fn current(&mut self, ctx: &egui::Context, style: &LyricsStyle) -> (String, usize, usize) {
+        if style.text != self.text {
+            self.text = style.text.clone();
+            self.index = 0;
+            self.since = Instant::now();
+        }
+        let slides = crate::style::split_slides(&style.text);
+        let total = slides.len();
+        if total <= 1 {
+            self.index = 0;
+            return (slides.into_iter().next().unwrap_or_default(), 0, total);
+        }
+        if self.timer {
+            let interval = Duration::from_secs(style.slide_interval_secs.max(1) as u64);
+            if self.since.elapsed() >= interval {
+                self.index += 1;
+                self.since = Instant::now();
+            }
+            // Garante o redesenho na hora da troca, mesmo sem quadro novo do vídeo
+            let left = interval.saturating_sub(self.since.elapsed());
+            ctx.request_repaint_after(left);
+        }
+        self.index %= total;
+        (slides[self.index].clone(), self.index, total)
+    }
+
+    /// T: próximo slide. Devolve (slide, total) para o aviso, se há mais de um.
+    fn next(&mut self, style: &LyricsStyle) -> Option<(usize, usize)> {
+        let total = crate::style::split_slides(&style.text).len();
+        if total <= 1 {
+            return None;
+        }
+        self.index = (self.index + 1) % total;
+        self.since = Instant::now();
+        Some((self.index + 1, total))
+    }
+
+    /// Ctrl+T: liga/desliga o temporizador (e recomeça a contagem).
+    fn toggle_timer(&mut self) {
+        self.timer = !self.timer;
+        self.since = Instant::now();
+    }
+}
+
+/// A galeria em funcionamento: os quadrinhos tocando e a geração de prévias.
+#[derive(Default)]
+struct GalleryRuntime {
+    /// Quadrinhos tocando, enquanto a galeria está aberta.
+    cells: Option<crate::gallery::Gallery>,
+    /// Geração das prévias que faltam e o último erro dela.
+    job: Option<crate::gallery::PreviewJob>,
+    error: Option<String>,
+    /// Largura (em pixels) dos quadrinhos na janela condutora.
+    cell_px: f32,
 }
 
 /// O `Core` guarda recursos OpenGL e do mpv que não são `Send`. As closures das
@@ -110,145 +244,66 @@ fn projection_id(monitor: &Monitor) -> egui::ViewportId {
 }
 
 impl Core {
-    fn projection_monitors(&self) -> impl Iterator<Item = &Monitor> {
-        self.monitors
-            .iter()
-            .zip(&self.selected)
-            .filter(|(_, s)| **s)
-            .map(|(m, _)| m)
-    }
-
-    fn projection_ids(&self) -> Vec<egui::ViewportId> {
-        if !self.projecting {
-            return Vec::new();
-        }
-        self.projection_monitors().map(projection_id).collect()
-    }
-
-    /// A janela principal está num monitor que está recebendo a projeção?
-    fn root_under_projection(&self, ctx: &egui::Context) -> bool {
-        if !self.projecting {
-            return false;
-        }
-        let (rect, ppp) = ctx.input(|i| {
-            let v = i.viewport();
-            (v.outer_rect, v.native_pixels_per_point.unwrap_or(1.0))
-        });
-        let root_monitor = rect.and_then(|r| {
-            let c = r.center() * ppp; // em pixels físicos, como os monitores
-            self.monitors.iter().position(|m| {
-                c.x >= m.x as f32
-                    && c.x < (m.x + m.width as i32) as f32
-                    && c.y >= m.y as f32
-                    && c.y < (m.y + m.height as i32) as f32
-            })
-        });
-        match root_monitor {
-            Some(i) => self.selected.get(i).copied().unwrap_or(false),
-            // Sem como saber: com um monitor só, a projeção certamente o cobre
-            None => self.monitors.len() <= 1,
-        }
-    }
-
     /// Projetando: a primeira janela de projeção; senão a principal.
     fn driver_id(&self) -> egui::ViewportId {
-        self.projection_ids()
+        self.projection
+            .ids()
             .first()
             .copied()
             .unwrap_or(egui::ViewportId::ROOT)
     }
 
+    /// Aplica uma ação: as de negócio vão para o `AppState` (seguidas do
+    /// aviso rápido, se houver); as de interface (janelas, projeção, slides)
+    /// são tratadas aqui.
     fn handle(&mut self, ctx: &egui::Context, action: Action) {
         if self.state.apply(action) {
-            self.purge_plan = None; // as marcações podem ter mudado
-            if matches!(action, Action::NextLyricsEffect | Action::PrevLyricsEffect) {
-                let label = self.state.style().effect_label();
-                self.toast(ctx, format!("Letra: {}", label));
-            }
-            if let Action::GridZoom(_) = action {
-                let (cols, rows) = self.state.grid();
-                self.toast(ctx, format!("Grade {}x{}", cols, rows));
-            }
-            if action == Action::ToggleLyrics {
-                let msg = if self.state.lyrics_hidden {
-                    "Letra escondida (L mostra)"
-                } else {
-                    "Letra visível"
-                };
-                self.toast(ctx, msg.to_string());
-            }
-            if matches!(action, Action::BiggerLyrics | Action::SmallerLyrics) {
-                let size = self.state.style().size_percent();
-                self.toast(ctx, format!("Tamanho da letra: {}%", size));
-            }
-            if matches!(action, Action::NextColorGroup | Action::PrevColorGroup)
-                && !self.state.has_analysis()
-            {
-                self.toast(
-                    ctx,
-                    "Cores não analisadas: use o botão da janela de filtros (V)".to_string(),
-                );
-            } else if matches!(
-                action,
-                Action::NextColorGroup
-                    | Action::PrevColorGroup
-                    | Action::ClearFilters
-                    | Action::CycleRatingFilter
-                    | Action::CycleKindFilter
-                    | Action::SetRatingFilter(_)
-                    | Action::SetKindFilter(_)
-            ) {
-                let msg = self.filter_summary();
-                self.toast(ctx, msg);
-            }
+            self.panels.purge_plan = None; // as marcações podem ter mudado
+            self.toast_after(ctx, action);
             return;
         }
         match action {
             Action::ToggleProjection => {
-                if self.projecting {
-                    self.projecting = false;
-                } else if self.selected.iter().any(|s| *s) {
-                    self.projecting = true;
-                    self.projection_error = None;
+                if self.projection.active {
+                    self.projection.active = false;
+                } else if self.projection.selected.iter().any(|s| *s) {
+                    self.projection.active = true;
+                    self.projection.error = None;
                 } else {
-                    self.projection_error =
+                    self.projection.error =
                         Some("Nenhum monitor selecionado para projeção (tecla M)".into());
                 }
             }
-            Action::StopProjection => self.projecting = false,
+            Action::StopProjection => self.projection.active = false,
             // Esc fecha primeiro a janela aberta; depois sai da galeria (ou
             // volta a ela, se o vídeo foi aberto por lá); depois para a
             // projeção e, por último, encerra o app
-            Action::Escape if self.show_font_panel => self.show_font_panel = false,
-            Action::Escape if self.show_color_panel => self.show_color_panel = false,
-            Action::Escape if self.show_purge_panel => self.show_purge_panel = false,
-            Action::Escape if self.show_text_panel => self.show_text_panel = false,
-            Action::Escape if self.show_monitor_panel => self.show_monitor_panel = false,
+            Action::Escape if self.panels.font => self.panels.font = false,
+            Action::Escape if self.panels.filter => self.panels.filter = false,
+            Action::Escape if self.panels.purge => self.panels.purge = false,
+            Action::Escape if self.panels.text => self.panels.text = false,
+            Action::Escape if self.panels.monitor => self.panels.monitor = false,
             // Da galeria volta ao vídeo; do vídeo aberto pela galeria, volta a ela
             Action::Escape if self.state.gallery => self.state.gallery = false,
             Action::Escape if self.state.from_gallery => {
                 self.state.gallery = true;
                 self.state.from_gallery = false;
             }
-            Action::Escape if self.projecting => self.projecting = false,
+            Action::Escape if self.projection.active => self.projection.active = false,
             Action::Escape => {
                 ctx.send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::Close)
             }
-            Action::ToggleMonitorPanel => self.show_monitor_panel = !self.show_monitor_panel,
-            Action::PrevFont => self.font_nav -= 1,
-            Action::NextFont => self.font_nav += 1,
+            Action::ToggleMonitorPanel => self.panels.monitor = !self.panels.monitor,
+            Action::PrevFont => self.panels.font_nav -= 1,
+            Action::NextFont => self.panels.font_nav += 1,
             Action::NextSlide => {
-                let total = crate::style::split_slides(&self.state.style().text).len();
-                if total > 1 {
-                    self.slide_index = (self.slide_index + 1) % total;
-                    self.slide_since = Instant::now();
-                    self.toast(ctx, format!("Slide {} de {}", self.slide_index + 1, total));
+                if let Some((slide, total)) = self.slides.next(self.state.style()) {
+                    self.toast(ctx, format!("Slide {} de {}", slide, total));
                 }
             }
             Action::ToggleSlideTimer => {
-                self.slide_timer = !self.slide_timer;
-                self.slide_since = Instant::now();
-                let msg = if self.slide_timer {
+                self.slides.toggle_timer();
+                let msg = if self.slides.timer {
                     "Temporizador dos slides ligado"
                 } else {
                     "Temporizador dos slides parado (t avança)"
@@ -256,12 +311,12 @@ impl Core {
                 self.toast(ctx, msg.to_string());
             }
             Action::ToggleTextPanel => {
-                self.show_text_panel = !self.show_text_panel;
-                self.focus_text = self.show_text_panel;
+                self.panels.text = !self.panels.text;
+                self.panels.focus_text = self.panels.text;
             }
             Action::TogglePurgePanel => {
-                self.show_purge_panel = !self.show_purge_panel;
-                self.purge_plan = None;
+                self.panels.purge = !self.panels.purge;
+                self.panels.purge_plan = None;
             }
             Action::ChangeFolder if self.folder_pick.is_none() => {
                 // A janela do sistema bloqueia até ser fechada: roda em outra
@@ -276,24 +331,69 @@ impl Core {
                 self.folder_pick = Some(rx);
             }
             // As janelas de fonte e de cores usam ↑ ↓: só uma fica aberta
-            Action::ToggleColorPanel => {
-                self.show_color_panel = !self.show_color_panel;
-                if self.show_color_panel {
-                    self.show_font_panel = false;
+            Action::ToggleFilterPanel => {
+                self.panels.filter = !self.panels.filter;
+                if self.panels.filter {
+                    self.panels.font = false;
                 }
             }
             Action::ToggleFontPanel => {
-                self.show_font_panel = !self.show_font_panel;
-                if self.show_font_panel {
-                    self.show_color_panel = false;
+                self.panels.font = !self.panels.font;
+                if self.panels.font {
+                    self.panels.filter = false;
                 }
-                self.font_nav = 0;
-                self.font_scroll = self.show_font_panel;
-                if self.show_font_panel && self.catalog.is_none() {
+                self.panels.font_nav = 0;
+                self.panels.font_scroll = self.panels.font;
+                if self.panels.font && self.catalog.is_none() {
                     self.catalog = Some(LazyCatalog::start(ctx));
                 }
             }
             _ => {}
+        }
+    }
+
+    /// Aviso rápido depois de uma ação do estado (estilo, tamanho, grade,
+    /// filtros...).
+    fn toast_after(&mut self, ctx: &egui::Context, action: Action) {
+        if matches!(action, Action::NextLyricsEffect | Action::PrevLyricsEffect) {
+            let label = self.state.style().effect_label();
+            self.toast(ctx, format!("Letra: {}", label));
+        }
+        if let Action::GridZoom(_) = action {
+            let (cols, rows) = self.state.grid();
+            self.toast(ctx, format!("Grade {}x{}", cols, rows));
+        }
+        if action == Action::ToggleLyrics {
+            let msg = if self.state.lyrics_hidden {
+                "Letra escondida (L mostra)"
+            } else {
+                "Letra visível"
+            };
+            self.toast(ctx, msg.to_string());
+        }
+        if matches!(action, Action::BiggerLyrics | Action::SmallerLyrics) {
+            let size = self.state.style().size_percent();
+            self.toast(ctx, format!("Tamanho da letra: {}%", size));
+        }
+        if matches!(action, Action::NextColorGroup | Action::PrevColorGroup)
+            && !self.state.has_analysis()
+        {
+            self.toast(
+                ctx,
+                "Cores não analisadas: use o botão da janela de filtros (V)".to_string(),
+            );
+        } else if matches!(
+            action,
+            Action::NextColorGroup
+                | Action::PrevColorGroup
+                | Action::ClearFilters
+                | Action::CycleRatingFilter
+                | Action::CycleKindFilter
+                | Action::SetRatingFilter(_)
+                | Action::SetKindFilter(_)
+        ) {
+            let msg = self.filter_summary();
+            self.toast(ctx, msg);
         }
     }
 
@@ -323,9 +423,9 @@ impl Core {
 
     /// Para que servem as setas agora (depende da janela aberta).
     fn arrows(&self) -> view::Arrows {
-        if self.show_font_panel {
+        if self.panels.font {
             view::Arrows::Fonts
-        } else if self.show_color_panel {
+        } else if self.panels.filter {
             view::Arrows::Colors
         } else if self.state.gallery {
             view::Arrows::Gallery
@@ -334,13 +434,12 @@ impl Core {
         }
     }
 
-    /// Janela onde aparecem as janelas (fonte, texto, filtros, monitores,
-    /// apagar):
-    /// a principal ou, se ela está minimizada sob a projeção em tela cheia, a
-    /// projeção condutora. Uma só, para não aparecerem em dobro (e os passos
-    /// das setas não se dividirem entre elas).
+    /// Janela hospedeira das janelas (fonte, texto, filtros, monitores,
+    /// apagar): a principal ou, se ela está minimizada sob a projeção em tela
+    /// cheia, a projeção condutora. As outras projeções mostram cópias (ver
+    /// `panels_role`); só a hospedeira consome os passos das setas.
     fn panels_host(&self) -> egui::ViewportId {
-        if self.root_minimized {
+        if self.projection.root_minimized {
             self.driver_id()
         } else {
             egui::ViewportId::ROOT
@@ -354,19 +453,11 @@ impl Core {
     fn panels_role(&self, id: egui::ViewportId) -> Option<bool> {
         if id == self.panels_host() {
             Some(true)
-        } else if self.root_minimized && self.projection_ids().contains(&id) {
+        } else if self.projection.root_minimized && self.projection.ids().contains(&id) {
             Some(false)
         } else {
             None
         }
-    }
-
-    fn any_panel_open(&self) -> bool {
-        self.show_font_panel
-            || self.show_color_panel
-            || self.show_text_panel
-            || self.show_monitor_panel
-            || self.show_purge_panel
     }
 
     fn start_analysis(&mut self, ctx: &egui::Context) {
@@ -425,7 +516,7 @@ impl Core {
             player.stop();
         }
         // Os quadrinhos seguram as prévias abertas
-        self.gallery = None;
+        self.gallery.cells = None;
         let mut curation = self.state.curation().clone();
         let result = crate::curation::execute_purge(&dir, &mut curation, plan, |path| {
             // O mpv fecha o arquivo logo depois do stop: tenta mais algumas vezes
@@ -482,41 +573,41 @@ impl Core {
     /// do texto e a rolagem da lista de fontes. As cópias só acompanham.
     fn draw_panels(&mut self, ctx: &egui::Context, primary: bool) -> Vec<Action> {
         let mut clicked = Vec::new();
-        if self.show_monitor_panel {
+        if self.panels.monitor {
             clicked.extend(view::draw_monitor_panel(
                 ctx,
-                &mut self.show_monitor_panel,
-                &self.monitors,
-                self.monitor_error.as_deref(),
-                &mut self.selected,
-                self.projecting,
+                &mut self.panels.monitor,
+                &self.projection.monitors,
+                self.projection.monitor_error.as_deref(),
+                &mut self.projection.selected,
+                self.projection.active,
             ));
         }
-        if self.show_text_panel {
-            let (_, index, total) = self.current_slide(ctx);
-            let timer_before = self.slide_timer;
+        if self.panels.text {
+            let (_, index, total) = self.slides.current(ctx, self.state.style());
+            let timer_before = self.slides.timer;
             let changed = view::draw_text_panel(
                 ctx,
-                &mut self.show_text_panel,
+                &mut self.panels.text,
                 self.state.style(),
-                primary && std::mem::take(&mut self.focus_text),
+                primary && std::mem::take(&mut self.panels.focus_text),
                 (index, total),
-                &mut self.slide_timer,
+                &mut self.slides.timer,
             );
-            if self.slide_timer != timer_before {
-                self.slide_since = Instant::now();
+            if self.slides.timer != timer_before {
+                self.slides.since = Instant::now();
             }
             if let Some(style) = changed {
                 self.state.set_style(style);
                 self.repaint_all(ctx);
             }
         }
-        if self.show_font_panel {
+        if self.panels.font {
             let catalog = self.catalog.as_ref().and_then(|c| c.get());
             let scroll = if primary {
-                let scroll = self.font_scroll && catalog.is_some();
+                let scroll = self.panels.font_scroll && catalog.is_some();
                 if scroll {
-                    self.font_scroll = false;
+                    self.panels.font_scroll = false;
                 }
                 scroll
             } else {
@@ -531,15 +622,15 @@ impl Core {
                 changed && catalog.is_some()
             };
             let nav = if primary {
-                std::mem::take(&mut self.font_nav)
+                std::mem::take(&mut self.panels.font_nav)
             } else {
                 0
             };
             let changed = view::draw_font_panel(
                 ctx,
-                &mut self.show_font_panel,
+                &mut self.panels.font,
                 catalog,
-                &mut self.font_search,
+                &mut self.panels.font_search,
                 self.state.style(),
                 nav,
                 scroll,
@@ -549,33 +640,34 @@ impl Core {
                 self.repaint_all(ctx);
             }
         }
-        if self.show_color_panel {
+        if self.panels.filter {
             let analyzing = self.analysis_job.as_ref().map(|j| j.progress());
-            let event = view::draw_color_panel(
+            let event = view::draw_filter_panel(
                 ctx,
-                &mut self.show_color_panel,
+                &mut self.panels.filter,
                 &self.state,
                 analyzing,
                 self.analysis_error.as_deref(),
             );
             match event {
-                Some(view::ColorPanelEvent::Pick(filter)) => {
+                Some(view::FilterPanelEvent::Pick(filter)) => {
                     self.state.set_color_filter(filter);
                     self.repaint_all(ctx);
                 }
-                Some(view::ColorPanelEvent::Analyze) => self.start_analysis(ctx),
-                Some(view::ColorPanelEvent::Action(a)) => clicked.push(a),
+                Some(view::FilterPanelEvent::Analyze) => self.start_analysis(ctx),
+                Some(view::FilterPanelEvent::Action(a)) => clicked.push(a),
                 None => {}
             }
         }
-        if self.show_purge_panel {
+        if self.panels.purge {
             let (dir, curation) = (self.state.video_dir(), self.state.curation());
             let plan = self
+                .panels
                 .purge_plan
                 .get_or_insert_with(|| crate::curation::plan_purge(dir, curation));
-            if view::draw_purge_panel(ctx, &mut self.show_purge_panel, plan) {
-                let plan = self.purge_plan.take().unwrap_or_default();
-                self.show_purge_panel = false;
+            if view::draw_purge_panel(ctx, &mut self.panels.purge, plan) {
+                let plan = self.panels.purge_plan.take().unwrap_or_default();
+                self.panels.purge = false;
                 self.purge(ctx, &plan);
             }
         }
@@ -614,9 +706,9 @@ impl Core {
         state.display_mode = self.state.display_mode;
         state.lyrics_hidden = self.state.lyrics_hidden;
         state.gallery = self.state.gallery;
-        self.gallery = None;
-        self.preview_job = None;
-        self.purge_plan = None;
+        self.gallery.cells = None;
+        self.gallery.job = None;
+        self.panels.purge_plan = None;
         self.state = state;
         self.loaded = None;
         crate::folder::remember(&dir);
@@ -640,38 +732,6 @@ impl Core {
         ctx.request_repaint_of(egui::ViewportId::ROOT);
     }
 
-    /// Slide da letra a exibir agora: (texto, índice, total). Com o
-    /// temporizador ligado, avança a cada `slide_interval_secs`; quando o texto
-    /// muda, volta ao primeiro. O estado é único, então todas as janelas
-    /// mostram o mesmo slide.
-    fn current_slide(&mut self, ctx: &egui::Context) -> (String, usize, usize) {
-        let style = self.state.style();
-        if style.text != self.slides_text {
-            self.slides_text = style.text.clone();
-            self.slide_index = 0;
-            self.slide_since = Instant::now();
-        }
-        let slides = crate::style::split_slides(&style.text);
-        let total = slides.len();
-        if total <= 1 {
-            self.slide_index = 0;
-            return (slides.into_iter().next().unwrap_or_default(), 0, total);
-        }
-        if self.slide_timer {
-            let interval = Duration::from_secs(style.slide_interval_secs.max(1) as u64);
-            let elapsed = self.slide_since.elapsed();
-            if elapsed >= interval {
-                self.slide_index += 1;
-                self.slide_since = Instant::now();
-            }
-            // Garante o redesenho na hora da troca, mesmo sem quadro novo do vídeo
-            let left = interval.saturating_sub(self.slide_since.elapsed());
-            ctx.request_repaint_after(left);
-        }
-        self.slide_index %= total;
-        (slides[self.slide_index].clone(), self.slide_index, total)
-    }
-
     /// Lê o Shift da janela que tem o foco. Só ela recebe o teclado; as outras
     /// usam o que ela leu. Se ela perde o foco, o Shift deixa de valer (não
     /// dá para saber quando ele foi solto).
@@ -688,7 +748,7 @@ impl Core {
         }
         if self.peek != before {
             self.repaint_all(ctx);
-            for p in self.projection_ids() {
+            for p in self.projection.ids() {
                 ctx.request_repaint_of(p);
             }
         }
@@ -698,34 +758,34 @@ impl Core {
     /// mantém tocando os da página atual.
     fn sync_gallery(&mut self, ctx: &egui::Context) {
         let dir = self.state.video_dir().to_path_buf();
-        if let Some(job) = &self.preview_job {
+        if let Some(job) = &self.gallery.job {
             let ready = job.take_ready();
-            if let Some(g) = self.gallery.as_mut().filter(|g| g.dir == job.dir) {
+            if let Some(g) = self.gallery.cells.as_mut().filter(|g| g.dir == job.dir) {
                 for name in ready {
                     g.mark_ready(name);
                 }
             }
             if let Some(failed) = job.finished() {
-                self.preview_error = failed.first().map(|(name, e)| {
+                self.gallery.error = failed.first().map(|(name, e)| {
                     if name.is_empty() {
                         e.clone()
                     } else {
                         format!("{} prévia(s) falharam (ex.: {}: {})", failed.len(), name, e)
                     }
                 });
-                self.preview_job = None;
+                self.gallery.job = None;
             }
         }
         if !self.state.gallery {
-            self.gallery = None;
+            self.gallery.cells = None;
             return;
         }
-        if self.gallery.as_ref().is_none_or(|g| g.dir != dir) {
+        if self.gallery.cells.as_ref().is_none_or(|g| g.dir != dir) {
             let names = self.state.video_names();
-            self.gallery = Some(crate::gallery::Gallery::new(&dir, names));
-            if self.preview_job.is_none() {
-                self.preview_error = None;
-                self.preview_job = crate::gallery::PreviewJob::start_missing(&dir, names);
+            self.gallery.cells = Some(crate::gallery::Gallery::new(&dir, names));
+            if self.gallery.job.is_none() {
+                self.gallery.error = None;
+                self.gallery.job = crate::gallery::PreviewJob::start_missing(&dir, names);
             }
         }
         // O tamanho dos quadrinhos vem da janela condutora (a do projetor,
@@ -735,7 +795,7 @@ impl Core {
             let (cols, rows) = self.state.grid();
             let area = view::gallery_area(screen, self.state.display_mode);
             if let Some(cell) = view::grid_cells(area, cols, rows).first() {
-                self.gallery_cell_px = cell.width() * ctx.pixels_per_point();
+                self.gallery.cell_px = cell.width() * ctx.pixels_per_point();
             }
         }
         let wanted: Vec<(String, bool)> = self
@@ -751,17 +811,17 @@ impl Core {
                 (name, slow)
             })
             .collect();
-        let size = crate::gallery::Gallery::decode_size(self.gallery_cell_px);
-        if let Some(g) = self.gallery.as_mut() {
+        let size = crate::gallery::Gallery::decode_size(self.gallery.cell_px);
+        if let Some(g) = self.gallery.cells.as_mut() {
             g.sync(ctx, &wanted, size);
         }
     }
 
     /// A página atual da galeria, para desenhar (se ela estiver aberta).
     fn gallery_view(&self) -> Option<view::GalleryView> {
-        let g = self.gallery.as_ref()?;
+        let g = self.gallery.cells.as_ref()?;
         let page = self.state.gallery_page();
-        let generating = self.preview_job.as_ref().map(|j| j.progress());
+        let generating = self.gallery.job.as_ref().map(|j| j.progress());
         let cells = page
             .items
             .into_iter()
@@ -777,7 +837,7 @@ impl Core {
             page: page.page,
             pages: page.pages,
             generating,
-            error: self.preview_error.clone(),
+            error: self.gallery.error.clone(),
         })
     }
 
@@ -844,12 +904,12 @@ impl Core {
 
         if is_driver {
             // As outras janelas de projeção mostram o quadro recém-desenhado
-            for id in self.projection_ids().into_iter().filter(|id| *id != driver) {
+            for id in self.projection.ids().into_iter().filter(|id| *id != driver) {
                 ctx.request_repaint_of(id);
             }
         }
         let mut scene = Scene::from_state(&self.state, video);
-        scene.text = self.current_slide(ctx).0;
+        scene.text = self.slides.current(ctx, self.state.style()).0;
         scene
     }
 }
@@ -897,39 +957,29 @@ impl CuratorApp {
             player,
             player_error,
             loaded: None,
-            monitors,
-            monitor_error,
-            selected,
-            projecting: false,
-            show_monitor_panel: false,
-            projection_error: None,
             driver,
-            root_minimized: false,
-            show_font_panel: false,
-            show_color_panel: false,
-            font_search: String::new(),
-            font_nav: 0,
-            font_scroll: false,
-            show_text_panel: false,
-            focus_text: false,
-            slides_text: String::new(),
-            slide_index: 0,
-            slide_since: Instant::now(),
-            slide_timer: true,
+            projection: Projection {
+                monitors,
+                monitor_error,
+                selected,
+                active: false,
+                error: None,
+                root_minimized: false,
+            },
+            panels: Panels::default(),
+            slides: Slides::new(),
+            gallery: GalleryRuntime {
+                cell_px: 480.0,
+                ..Default::default()
+            },
             catalog: None,
             applied_font,
             font_error,
             toast: None,
-            folder_pick: None,
-            gallery: None,
-            preview_job: None,
-            preview_error: None,
-            gallery_cell_px: 480.0,
-            peek: None,
             analysis_job: None,
             analysis_error: None,
-            show_purge_panel: false,
-            purge_plan: None,
+            folder_pick: None,
+            peek: None,
         };
         CuratorApp {
             core: Arc::new(CoreCell(Mutex::new(core))),
@@ -937,7 +987,7 @@ impl CuratorApp {
     }
 
     fn show_projections(&self, ctx: &egui::Context, core: &Core) {
-        for m in core.projection_monitors().filter(|_| core.projecting) {
+        for m in core.projection.chosen().filter(|_| core.projection.active) {
             let id = projection_id(m);
             let builder = egui::ViewportBuilder::default()
                 .with_title(format!("Projeção — {}", m.name))
@@ -979,7 +1029,7 @@ fn projection_ui(ui: &mut egui::Ui, cell: &CoreCell) {
     // projeção segue o modo do H, com barra, marcações e borda de excluído.
     // (na galeria o mouse escolhe os quadrinhos)
     if core.state.display_mode == DisplayMode::VideoOnly
-        && !core.any_panel_open()
+        && !core.panels.any_open()
         && !core.state.gallery
     {
         ctx.set_cursor_icon(egui::CursorIcon::None);
@@ -1020,14 +1070,14 @@ impl eframe::App for CuratorApp {
         // segura a troca de buffers dela (com vsync) por até ~1s, travando a
         // projeção junto (as janelas são desenhadas na mesma thread). Por isso
         // ela é minimizada enquanto a projeção a cobre, e restaurada depois.
-        if !core.root_minimized && core.root_under_projection(ctx) {
-            core.root_minimized = true;
+        if !core.projection.root_minimized && core.projection.covers_root(ctx) {
+            core.projection.root_minimized = true;
             ctx.send_viewport_cmd_to(
                 egui::ViewportId::ROOT,
                 egui::ViewportCommand::Minimized(true),
             );
-        } else if core.root_minimized && !core.projecting {
-            core.root_minimized = false;
+        } else if core.projection.root_minimized && !core.projection.active {
+            core.projection.root_minimized = false;
             ctx.send_viewport_cmd_to(
                 egui::ViewportId::ROOT,
                 egui::ViewportCommand::Minimized(false),
@@ -1050,7 +1100,7 @@ impl eframe::App for CuratorApp {
             .player_error
             .as_deref()
             .or(playback_error.as_deref())
-            .or(core.projection_error.as_deref())
+            .or(core.projection.error.as_deref())
             .or(core.font_error.as_deref());
         let gallery = core.gallery_view();
         let fps = gallery
@@ -1085,7 +1135,7 @@ impl eframe::App for CuratorApp {
             ctx.request_repaint();
         }
 
-        if core.projecting {
+        if core.projection.active {
             // Prévia: a projeção é que conduz o vídeo
             ctx.request_repaint_after(PREVIEW_INTERVAL);
         } else if core.state.gallery {
