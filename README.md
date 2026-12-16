@@ -33,15 +33,32 @@ e ainda assim vão para a lixeira do sistema.
 
 ## Como abrir
 
+Os pacotes prontos ficam na página de
+[Releases](https://github.com/rdemetrescu/video-curator/releases).
+
 ### Windows
 
-Deixe `video-curator.exe` e `libmpv-2.dll` juntos na mesma pasta e dê dois
-cliques no `video-curator.exe`.
+1. Baixe o `video-curator-<versão>-windows-x86_64.zip`.
+2. Extraia o zip inteiro numa pasta (por exemplo, em Documentos).
+3. Dê dois cliques no `video-curator.exe`.
+
+O zip já traz tudo o que o app precisa: o mpv (`libmpv-2.dll`, que toca os
+vídeos) e o ffmpeg (pasta `ffmpeg`, para as cores e a galeria). Mantenha os
+arquivos juntos.
+
+Como o app não é assinado digitalmente, o Windows pode avisar que "protegeu o
+computador". Clique em **Mais informações** e depois em **Executar assim
+mesmo**.
 
 ### Linux
 
-Rode `video-curator` (pelo menu, por um atalho ou pelo terminal). Funciona no
-Ubuntu (GNOME), no KDE e em outros ambientes.
+1. Baixe o `video-curator-<versão>-linux-x86_64.tar.gz` e extraia.
+2. Instale o mpv e o ffmpeg, uma vez só. No Ubuntu 24.04 ou mais novo:
+   `sudo apt install libmpv2 ffmpeg`.
+3. Rode o `video-curator` da pasta extraída (dois cliques ou
+   `./video-curator`).
+
+Funciona no Ubuntu (GNOME), no KDE e em outros ambientes.
 
 ### Escolhendo a pasta dos vídeos
 
@@ -155,10 +172,10 @@ atual.
 
 A análise de cores e as prévias da galeria precisam do **ffmpeg**:
 
-- **Windows:** baixe o ffmpeg (por exemplo, o "release essentials" de
-  gyan.dev) e copie o `ffmpeg.exe` e o `ffprobe.exe` da pasta `bin` para a
-  mesma pasta do `video-curator.exe`. Se o ffmpeg já estiver instalado
-  (`winget install ffmpeg`), também funciona.
+- **Windows:** o zip da página de Releases já traz o ffmpeg. Se você montou o
+  app por conta própria, copie o `ffmpeg.exe` e o `ffprobe.exe` para a mesma
+  pasta do `video-curator.exe` (ou para uma subpasta `ffmpeg` dela). Um ffmpeg
+  instalado no sistema (`winget install ffmpeg`) também funciona.
 - **Ubuntu:** `sudo apt install ffmpeg`.
 
 ## Apagar os excluídos
@@ -246,11 +263,42 @@ arquivos `libmpv.dll.a` e `libmpv-2.dll`. Depois:
 MPV_LIB_DIR=/caminho/mpv-dev cargo build --release --target x86_64-pc-windows-gnu
 ```
 
-Para distribuir, entregue estes arquivos juntos, na mesma pasta:
+Para rodar, o `video-curator.exe` precisa do `libmpv-2.dll` na mesma pasta (e,
+para as cores e a galeria, do ffmpeg).
 
-- `target/x86_64-pc-windows-gnu/release/video-curator.exe`
-- `libmpv-2.dll`
-- opcional, para a análise de cores e a galeria: `ffmpeg.exe` e `ffprobe.exe`
+### Gerar os pacotes
+
+Os pacotes da página de Releases são montados por dois scripts:
+
+- `packaging/windows.sh`: compila o `.exe` (no Linux, com o mingw), baixa o
+  `libmpv-2.dll` mais novo (shinchiro/mpv-winbuild-cmake) e o ffmpeg estável
+  mais novo (BtbN/FFmpeg-Builds), e monta o zip com um `LEIA-ME.txt` que traz
+  as licenças. Precisa de `mingw-w64`, `p7zip-full`, `zip` e `unzip`.
+- `packaging/linux.sh`: compila e monta o `tar.gz`.
+
+Os dois deixam o pacote em `target/`. O GitHub Actions
+(`.github/workflows/release.yml`) roda esses scripts sozinho: ao enviar uma tag
+de versão, ele cria a release com os dois pacotes.
+
+```bash
+git tag v0.2.0
+git push origin v0.2.0
+```
+
+Pela aba Actions do GitHub ("Run workflow"), ele só gera os pacotes, sem
+publicar, para testar.
 
 No Windows, o `.exe` abre sem a janela preta do console. Quando é chamado pelo
 terminal com opções, ele escreve a saída nesse terminal.
+
+## Licença
+
+Copyright (C) 2026 Roger Constantin Demetrescu
+
+Este programa é software livre: você pode redistribuí-lo e modificá-lo sob os
+termos da GNU General Public License, versão 3 ou (a seu critério) qualquer
+versão posterior. Ele é distribuído na esperança de ser útil, mas SEM NENHUMA
+GARANTIA. Veja o arquivo [LICENSE](LICENSE).
+
+Os pacotes para Windows incluem o mpv (GPL 2 ou posterior) e o FFmpeg (GPL 3);
+as licenças e os links para o código-fonte deles estão no `LEIA-ME.txt` do zip.

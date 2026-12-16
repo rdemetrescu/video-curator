@@ -1,0 +1,22 @@
+Curador de Vídeos - Louvor {VERSAO} (Linux)
+==============================================
+
+Ferramenta para escolher os vídeos de fundo que vão para o Holyrics.
+
+COMO ABRIR
+----------
+1. Instale o mpv e o ffmpeg (uma vez só). No Ubuntu 24.04 ou mais novo:
+
+     sudo apt install libmpv2 ffmpeg
+
+   Em outras distribuições, instale o pacote da libmpv (versão 2) e o ffmpeg.
+
+2. Rode o video-curator desta pasta (dois cliques ou ./video-curator no
+   terminal). Na primeira vez, escolha a pasta onde estão os seus vídeos.
+
+O manual completo (teclas, galeria, filtros) está em:
+https://github.com/rdemetrescu/video-curator
+
+LICENÇA
+-------
+GPL versão 3 ou posterior (veja LICENSE.txt).

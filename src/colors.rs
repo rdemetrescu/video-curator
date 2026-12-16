@@ -274,16 +274,16 @@ fn palette(pixels: &[[u8; 3]], labs: &[[f32; 3]]) -> Vec<Swatch> {
 
 // ------------------------------------------------------------ ffmpeg
 
-/// `ffmpeg`/`ffprobe`: o que estiver ao lado do executável do app (assim dá
-/// para distribuir junto no Windows); senão, o do PATH. No Windows, sem abrir
-/// uma janela de console a cada chamada.
+/// `ffmpeg`/`ffprobe`: o que estiver ao lado do executável do app ou na
+/// subpasta `ffmpeg` dele (é assim que o pacote do Windows os leva); senão, o
+/// do PATH. No Windows, sem abrir uma janela de console a cada chamada.
 pub fn tool(name: &str) -> Command {
     let beside = std::env::current_exe().ok().and_then(|exe| {
-        let p = exe
-            .parent()?
-            .join(name)
-            .with_extension(std::env::consts::EXE_EXTENSION);
-        p.is_file().then_some(p)
+        let dir = exe.parent()?;
+        [dir.to_path_buf(), dir.join("ffmpeg")]
+            .into_iter()
+            .map(|d| d.join(name).with_extension(std::env::consts::EXE_EXTENSION))
+            .find(|p| p.is_file())
     });
     #[allow(unused_mut)]
     let mut cmd = Command::new(beside.unwrap_or_else(|| PathBuf::from(name)));

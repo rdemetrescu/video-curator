@@ -2,6 +2,7 @@
 name = "video-curator"
 version = "0.1.0"
 edition = "2021"
+license = "GPL-3.0-or-later"
 
 [dependencies]
 # GUI nativa só com OpenGL (glow, sem wgpu/Vulkan). No Linux só X11 (em sessões

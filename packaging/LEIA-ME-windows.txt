@@ -1,0 +1,41 @@
+Curador de Vídeos - Louvor {VERSAO} (Windows)
+================================================
+
+Ferramenta para escolher os vídeos de fundo que vão para o Holyrics.
+
+COMO ABRIR
+----------
+1. Extraia o zip inteiro numa pasta (por exemplo, em Documentos).
+2. Dê dois cliques em video-curator.exe.
+3. Na primeira vez, escolha a pasta onde estão os seus vídeos.
+
+Mantenha os arquivos juntos: o video-curator.exe precisa do libmpv-2.dll e da
+pasta ffmpeg ao lado dele.
+
+Como o app não é assinado digitalmente, o Windows pode mostrar o aviso
+"O Windows protegeu o computador". Clique em "Mais informações" e depois em
+"Executar assim mesmo".
+
+O manual completo (teclas, galeria, filtros) está em:
+https://github.com/rdemetrescu/video-curator
+
+O QUE VEM NO PACOTE
+-------------------
+video-curator.exe   o app
+libmpv-2.dll        toca os vídeos (mpv)
+ffmpeg\             análise de cores e prévias da galeria (ffmpeg)
+LEIA-ME.txt         este arquivo
+LICENSE.txt         licença do app
+
+LICENÇAS
+--------
+Curador de Vídeos: GPL versão 3 ou posterior (veja LICENSE.txt).
+  Código-fonte: https://github.com/rdemetrescu/video-curator
+
+mpv ({MPV}): GPL versão 2 ou posterior.
+  Código-fonte: https://github.com/mpv-player/mpv
+  Build para Windows: https://github.com/shinchiro/mpv-winbuild-cmake
+
+FFmpeg ({FFMPEG}): GPL versão 3 (veja ffmpeg\LICENSE.txt).
+  Código-fonte: https://ffmpeg.org/download.html
+  Build para Windows: https://github.com/BtbN/FFmpeg-Builds
