@@ -81,7 +81,9 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "$GITHUB_REF_NAME" pacotes/* \
+          # Os arquivos podem vir em subpastas (o .exe avulso vem em uma)
+          mapfile -t arquivos < <(find pacotes -type f)
+          gh release create "$GITHUB_REF_NAME" "${arquivos[@]}" \
             --repo "$GITHUB_REPOSITORY" \
             --title "$GITHUB_REF_NAME" \
             --generate-notes
