@@ -95,6 +95,7 @@ pub fn input_actions(ctx: &egui::Context, arrows: Arrows) -> Vec<Action> {
                 Key::T => Some(Action::NextSlide),
                 Key::B => Some(Action::ToggleTagNamed(TAG_LETRA_PRETA)),
                 Key::H => Some(Action::CycleDisplayMode),
+                Key::S => Some(Action::ToggleFill),
                 Key::V if modifiers.shift => Some(Action::ClearFilters),
                 Key::A => Some(Action::CycleRatingFilter),
                 Key::V => Some(Action::ToggleFilterPanel),

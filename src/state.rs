@@ -43,6 +43,8 @@ pub enum Action {
     /// Tag pelo nome (teclas E, D, C, B).
     ToggleTagNamed(&'static str),
     CycleDisplayMode,
+    /// S: vídeo preenchendo a tela ↔ no tamanho original.
+    ToggleFill,
     /// Liga/desliga a projeção nos monitores selecionados (F11).
     ToggleProjection,
     /// Fecha a projeção em todos os monitores.
@@ -145,6 +147,9 @@ pub struct AppState {
     videos: Vec<String>,
     idx: usize,
     pub display_mode: DisplayMode,
+    /// Vídeo preenchendo a tela (cortando o que sobra, padrão) ou no tamanho
+    /// original (tecla S): ver `view::video_rect`.
+    pub fill: bool,
     pub error: Option<String>,
     /// Fonte, borda e sombra da letra (gravados em `style::save`).
     style: LyricsStyle,
@@ -177,6 +182,7 @@ impl AppState {
             videos,
             idx: 0,
             display_mode: DisplayMode::Full,
+            fill: true,
             error: None,
             style: LyricsStyle::default(),
             analysis: None,
@@ -657,6 +663,7 @@ impl AppState {
                 }
             }
             Action::CycleDisplayMode => self.display_mode = self.display_mode.next(),
+            Action::ToggleFill => self.fill = !self.fill,
             Action::NextLyricsEffect => self.cycle_effect(1),
             Action::PrevLyricsEffect => self.cycle_effect(-1),
             Action::BiggerLyrics => self.resize_lyrics(1),

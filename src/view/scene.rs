@@ -81,13 +81,22 @@ pub fn setup_fonts(ctx: &egui::Context, font: Option<&FontChoice>) -> Result<(),
     result
 }
 
-/// Desenha vídeo (preenchendo a área, como `object-fit: cover`), escurecimento
-/// e letra. Usado pela janela principal e pelas de projeção.
-pub fn draw_scene(painter: &egui::Painter, rect: Rect, scene: &Scene) {
+/// Desenha vídeo, escurecimento e letra. Usado pela janela principal e pelas
+/// de projeção. O vídeo preenche a área (como `object-fit: cover`) ou, com o
+/// S, fica no tamanho original (ver [`video_rect`]); `screen` é a tela de
+/// referência em pixels físicos (o projetor, na janela principal).
+pub fn draw_scene(painter: &egui::Painter, rect: Rect, scene: &Scene, screen: Option<(i32, i32)>) {
     painter.rect_filled(rect, 0.0, Color32::BLACK);
 
     if let Some((texture, size)) = scene.video {
-        painter.image(texture, rect, cover_uv(rect.size(), size), Color32::WHITE);
+        if scene.fill {
+            painter.image(texture, rect, cover_uv(rect.size(), size), Color32::WHITE);
+        } else {
+            let ppp = painter.ctx().pixels_per_point();
+            let full = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
+            let target = video_rect(rect, ppp, size, screen);
+            painter.image(texture, target, full, Color32::WHITE);
+        }
     }
     if scene.dimmed {
         // equivalente a brightness(0.6)
@@ -96,6 +105,27 @@ pub fn draw_scene(painter: &egui::Painter, rect: Rect, scene: &Scene) {
     if scene.show_lyrics {
         draw_lyrics(painter, rect, scene, 1.0);
     }
+}
+
+/// Onde fica o vídeo no tamanho original (tecla S): na proporção dele, nunca
+/// ampliado; reduzido só se não couber na tela; centralizado, com o resto
+/// preto. As contas são na tela de referência (`screen`, em pixels físicos):
+/// numa janela menor que ela (a principal, como prévia do projetor) tudo
+/// encolhe na mesma escala, mostrando em miniatura o que a tela mostra.
+pub fn video_rect(area: Rect, ppp: f32, video: Vec2, screen: Option<(i32, i32)>) -> Rect {
+    let area_px = area.size() * ppp;
+    let screen = match screen {
+        Some((w, h)) if w > 0 && h > 0 => Vec2::new(w as f32, h as f32),
+        _ => area_px,
+    };
+    if video.x <= 0.0 || video.y <= 0.0 || screen.x <= 0.0 || screen.y <= 0.0 {
+        return area;
+    }
+    // Tamanho do vídeo na tela de referência, em pixels físicos
+    let on_screen = video * (screen.x / video.x).min(screen.y / video.y).min(1.0);
+    // Da tela de referência para esta área (1 nas janelas de projeção)
+    let k = (area_px.x / screen.x).min(area_px.y / screen.y);
+    Rect::from_center_size(area.center(), on_screen * k / ppp)
 }
 
 /// Recorte de UV para cobrir `area` mantendo o aspecto do vídeo.
@@ -201,6 +231,44 @@ pub fn draw_exclusion_border(painter: &egui::Painter, rect: Rect) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn fhd() -> Rect {
+        Rect::from_min_size(Pos2::ZERO, Vec2::new(1920.0, 1080.0))
+    }
+
+    #[test]
+    fn original_menor_que_a_tela_fica_no_tamanho_dele() {
+        let r = video_rect(fhd(), 1.0, Vec2::new(1280.0, 720.0), Some((1920, 1080)));
+        assert_eq!(r.size(), Vec2::new(1280.0, 720.0));
+        assert_eq!(r.center(), fhd().center());
+        // 4:3 pequeno: bordas pretas dos quatro lados
+        let r = video_rect(fhd(), 1.0, Vec2::new(640.0, 480.0), Some((1920, 1080)));
+        assert_eq!(r.size(), Vec2::new(640.0, 480.0));
+    }
+
+    #[test]
+    fn original_maior_que_a_tela_e_reduzido_para_caber() {
+        let r = video_rect(fhd(), 1.0, Vec2::new(3840.0, 2160.0), Some((1920, 1080)));
+        assert_eq!(r.size(), Vec2::new(1920.0, 1080.0));
+        // Panorâmico: cabe na largura, faixas em cima e embaixo
+        let r = video_rect(fhd(), 1.0, Vec2::new(5760.0, 1080.0), Some((1920, 1080)));
+        assert_eq!(r.size(), Vec2::new(1920.0, 360.0));
+        // 1920×1080 numa tela 1920×1200: tamanho original, faixas de 60
+        let wuxga = Rect::from_min_size(Pos2::ZERO, Vec2::new(1920.0, 1200.0));
+        let r = video_rect(wuxga, 1.0, Vec2::new(1920.0, 1080.0), Some((1920, 1200)));
+        assert_eq!(r.min, Pos2::new(0.0, 60.0));
+    }
+
+    #[test]
+    fn original_na_janela_principal_e_miniatura_do_projetor() {
+        // Janela de 960×540 mostrando o que um projetor 1920×1080 mostra
+        let window = Rect::from_min_size(Pos2::ZERO, Vec2::new(960.0, 540.0));
+        let r = video_rect(window, 1.0, Vec2::new(1280.0, 720.0), Some((1920, 1080)));
+        assert_eq!(r.size(), Vec2::new(640.0, 360.0));
+        // Pontos lógicos com escala 2: o tamanho em pixels é o que conta
+        let r = video_rect(fhd(), 2.0, Vec2::new(1280.0, 720.0), Some((3840, 2160)));
+        assert_eq!(r.size(), Vec2::new(640.0, 360.0));
+    }
 
     #[test]
     fn cover_corta_laterais_de_video_mais_largo() {

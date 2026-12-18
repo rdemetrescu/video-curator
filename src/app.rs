@@ -446,6 +446,14 @@ impl Core {
             let (cols, rows) = self.state.grid();
             self.toast(ctx, format!("Grade {}x{}", cols, rows));
         }
+        if action == Action::ToggleFill {
+            let msg = if self.state.fill {
+                "Vídeo preenchendo a tela (cortando o que sobra)"
+            } else {
+                "Vídeo no tamanho original (S preenche a tela)"
+            };
+            self.toast(ctx, msg.to_string());
+        }
         if action == Action::ToggleLyrics {
             let msg = if self.state.lyrics_hidden {
                 "Letra escondida (L mostra)"

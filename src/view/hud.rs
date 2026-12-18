@@ -66,6 +66,7 @@ pub(super) fn shortcuts(ui: &mut egui::Ui) {
         (&["F"], "Fonte"),
         (&["B"], "Letra preta neste vídeo"),
         (&["H"], "Modo de Exibição"),
+        (&["S"], "Preencher/original"),
         (&["Ctrl+M"], "Diagnóstico das telas"),
         (&["V"], "Filtros"),
         (&["G"], "Galeria"),

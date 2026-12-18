@@ -35,6 +35,8 @@ Teclas:
   H       Modo de exibição       M       Monitores       F11  Projetar/parar
           (com a janela de monitores aberta, 1 2 3… ligam/desligam cada monitor)
   P       Trocar a pasta dos vídeos
+  S       Vídeo preenchendo a tela (corta o que sobra) ↔ no tamanho original
+          (na proporção dele, sem ampliar; reduzido se não couber; bordas pretas)
   Shift   (segurado) espia indicadores e informações nos modos mais limpos do H
   Ctrl+M  Diagnóstico das telas: cada uma mostra o monitor, a resolução e a
           proporção dela, e as do vídeo para comparar (Ctrl+M ou Esc sai)
