@@ -24,7 +24,7 @@ jobs:
   linux:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Dependências
         run: sudo apt-get update && sudo apt-get install -y libmpv-dev
       - uses: dtolnay/rust-toolchain@stable
@@ -37,7 +37,7 @@ jobs:
           VERSION=""
           [[ "$GITHUB_REF" == refs/tags/v* ]] && VERSION="${GITHUB_REF_NAME#v}"
           packaging/linux.sh $VERSION
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: linux
           path: target/video-curator-*-linux-x86_64.tar.gz
@@ -46,7 +46,7 @@ jobs:
     # Compilado no Linux com o mingw (o mesmo caminho do README)
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Dependências
         run: sudo apt-get update && sudo apt-get install -y mingw-w64 p7zip-full zip unzip
       - uses: dtolnay/rust-toolchain@stable
@@ -61,7 +61,7 @@ jobs:
           VERSION=""
           [[ "$GITHUB_REF" == refs/tags/v* ]] && VERSION="${GITHUB_REF_NAME#v}"
           packaging/windows.sh $VERSION
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: windows
           path: |
@@ -73,7 +73,7 @@ jobs:
     needs: [linux, windows]
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: pacotes
           merge-multiple: true
