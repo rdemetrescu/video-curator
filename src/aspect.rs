@@ -23,7 +23,8 @@ const fn near(name: &'static str, a: f64, b: f64) -> Named {
 
 /// Telas e vídeos comuns (largura/altura), do mais estreito ao mais largo:
 ///
-/// - 9:16 e 3:4: vídeos em pé (celular).
+/// - Em pé (monitor girado, celular): 9:21, 9:16 (1080×1920), 10:16
+///   (1200×1920), 2:3, 3:4, 4:5.
 /// - 1:1: 1080×1080.
 /// - 5:4: 1280×1024 (monitores antigos).
 /// - 4:3: 640×480, 800×600, 1024×768, 1400×1050, 1600×1200 (TV e
@@ -43,8 +44,17 @@ const fn near(name: &'static str, a: f64, b: f64) -> Named {
 /// - 32:9: 3840×1080, 5120×1440 (super ultrawide; dois 16:9 lado a lado).
 /// - 48:9: 5760×1080 (três 16:9 lado a lado, para três projetores).
 const NAMED: &[Named] = &[
+    // 21:9 em pé: a mesma faixa larga, invertida
+    Named {
+        name: "9:21",
+        min: 1.0 / 2.42,
+        max: 1.0 / 2.30,
+    },
     near("9:16", 9.0, 16.0),
+    near("10:16", 10.0, 16.0),
+    near("2:3", 2.0, 3.0),
     near("3:4", 3.0, 4.0),
+    near("4:5", 4.0, 5.0),
     near("1:1", 1.0, 1.0),
     near("5:4", 5.0, 4.0),
     near("4:3", 4.0, 3.0),
@@ -126,8 +136,12 @@ mod tests {
     #[test]
     fn nomes_de_mercado_das_telas_comuns() {
         let cases: &[(i32, i32, &str)] = &[
+            (1440, 3440, "9:21"),
             (1080, 1920, "9:16"),
+            (1200, 1920, "10:16"),
+            (1080, 1620, "2:3"),
             (1080, 1440, "3:4"),
+            (1080, 1350, "4:5"),
             (1080, 1080, "1:1"),
             (1280, 1024, "5:4"),
             (640, 480, "4:3"),

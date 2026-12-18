@@ -584,8 +584,47 @@ pub fn draw_identify(ui: &mut egui::Ui, title: &str, info: &VideoInfo) {
     let rect = ui.max_rect();
     let painter = ui.painter();
     painter.rect_filled(rect, 0.0, Color32::BLACK);
-    // Proporcional à tela, para ser legível de longe também no projetor
+    // Proporcional à tela, para ser legível de longe também no projetor; e
+    // reduzido se não couber na largura (monitor em pé)
     let big = (rect.height() / 8.0).clamp(36.0, 160.0);
+    let (natural, _) = identify_lines(painter, title, info, big);
+    let big = (big * (rect.width() * 0.9 / natural).min(1.0)).max(12.0);
+    let (_, (title, screen_line, video_line)) = identify_lines(painter, title, info, big);
+    let small = big * 0.35;
+    let gray = Color32::from_gray(0xbb);
+    let has_video = video_line.len() > 1;
+
+    // O mesmo espaço entre as três linhas
+    let spacing = big * 0.22;
+    let title_h = title.size().y;
+    let total_h = title_h
+        + spacing
+        + line_height(&screen_line, big)
+        + if has_video {
+            spacing + line_height(&video_line, small)
+        } else {
+            0.0
+        };
+    let mut y = rect.center().y - total_h / 2.0;
+    let cx = rect.center().x;
+    painter.galley(Pos2::new(cx - title.size().x / 2.0, y), title, gray);
+    y += title_h + spacing;
+    y += draw_line(painter, cx, y, &screen_line, big);
+    if has_video {
+        draw_line(painter, cx, y + spacing, &video_line, small);
+    }
+}
+
+type IdentifyLines = (std::sync::Arc<egui::Galley>, Vec<Piece>, Vec<Piece>);
+
+/// As três linhas do diagnóstico com a letra grande em `big`, e a largura da
+/// mais larga delas.
+fn identify_lines(
+    painter: &egui::Painter,
+    title: &str,
+    info: &VideoInfo,
+    big: f32,
+) -> (f32, IdentifyLines) {
     let small = big * 0.35;
     let gray = Color32::from_gray(0xbb);
     let galley = |text: String, size: f32, color: Color32| {
@@ -617,27 +656,12 @@ pub fn draw_identify(ui: &mut egui::Ui, title: &str, info: &VideoInfo) {
             Piece::plain(galley(text, small, gray))
         });
     }
-    let has_video = video_line.len() > 1;
-
-    // O mesmo espaço entre as três linhas
-    let spacing = big * 0.22;
-    let title_h = title.size().y;
-    let total_h = title_h
-        + spacing
-        + line_height(&screen_line, big)
-        + if has_video {
-            spacing + line_height(&video_line, small)
-        } else {
-            0.0
-        };
-    let mut y = rect.center().y - total_h / 2.0;
-    let cx = rect.center().x;
-    painter.galley(Pos2::new(cx - title.size().x / 2.0, y), title, gray);
-    y += title_h + spacing;
-    y += draw_line(painter, cx, y, &screen_line, big);
-    if has_video {
-        draw_line(painter, cx, y + spacing, &video_line, small);
-    }
+    let width = title
+        .size()
+        .x
+        .max(line_width(&screen_line, big))
+        .max(line_width(&video_line, small));
+    (width, (title, screen_line, video_line))
 }
 
 /// Moldura de um pedaço da linha do diagnóstico.
@@ -690,11 +714,16 @@ fn line_height(line: &[Piece], size: f32) -> f32 {
     }
 }
 
+/// Largura da linha, com os espaços entre os pedaços.
+fn line_width(line: &[Piece], size: f32) -> f32 {
+    line.iter().map(|p| piece_width(p, size)).sum::<f32>()
+        + size * 0.4 * line.len().saturating_sub(1) as f32
+}
+
 /// Desenha a linha centralizada em `cx`, a partir de `y`; devolve a altura.
 fn draw_line(painter: &egui::Painter, cx: f32, y: f32, line: &[Piece], size: f32) -> f32 {
     let gap = size * 0.4;
-    let width: f32 = line.iter().map(|p| piece_width(p, size)).sum::<f32>()
-        + gap * line.len().saturating_sub(1) as f32;
+    let width = line_width(line, size);
     let height = line_height(line, size);
     let pad = chip_pad(size);
     let radius = CornerRadius::same((size * 0.2).clamp(4.0, 24.0) as u8);
