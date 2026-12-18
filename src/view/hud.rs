@@ -200,21 +200,35 @@ pub(super) fn info_row(ui: &mut egui::Ui, state: &AppState, info: &VideoInfo) {
     // resto fica em texto cinza, separado por " · ".
     let gray = Color32::from_gray(0xbb);
     let mut plain: Vec<String> = Vec::new();
-    let flush = |ui: &mut egui::Ui, plain: &mut Vec<String>| {
+    // Bolinha com um espaço largo (en space) de cada lado, e um respiro a
+    // mais entre os selos e o texto ao lado deles
+    let flush = |ui: &mut egui::Ui, plain: &mut Vec<String>, after_chip: bool| {
         if !plain.is_empty() {
-            ui.label(RichText::new(plain.join(" · ")).size(14.0).color(gray));
+            if after_chip {
+                ui.add_space(6.0);
+            }
+            ui.label(
+                RichText::new(plain.join("\u{2002}·\u{2002}"))
+                    .size(14.0)
+                    .color(gray),
+            );
             plain.clear();
         }
     };
+    let mut after_chip = false;
     for (text, warn) in info.parts(state.playback_speed()) {
         if warn {
-            flush(ui, &mut plain);
+            if !plain.is_empty() {
+                flush(ui, &mut plain, after_chip);
+                ui.add_space(6.0);
+            }
             warning_chip(ui, &text);
+            after_chip = true;
         } else {
             plain.push(text);
         }
     }
-    flush(ui, &mut plain);
+    flush(ui, &mut plain, after_chip);
 }
 
 /// Selo laranja de alerta nos dados do vídeo.
@@ -747,11 +761,13 @@ pub struct VideoInfo {
     pub screen: Option<(i32, i32)>,
     /// Tamanho do arquivo, em bytes.
     pub bytes: Option<u64>,
+    /// Duração, em segundos.
+    pub duration: Option<f64>,
     pub fps: Option<f64>,
 }
 
 impl VideoInfo {
-    /// "1920×1080 · 16:9 · 12,3 MB · 30 fps".
+    /// "1920×1080 · 16:9 · 15 s · 12,3 MB · 30 fps".
     #[cfg(test)]
     pub fn label(&self, speed: f64) -> String {
         let parts: Vec<_> = self.parts(speed).into_iter().map(|(t, _)| t).collect();
@@ -764,6 +780,9 @@ impl VideoInfo {
         if let Some((w, h)) = self.size {
             parts.push((format!("{w}×{h}"), self.smaller_than_screen()));
             parts.push((crate::aspect::label(w, h), self.aspect_differs()));
+        }
+        if let Some(secs) = self.duration {
+            parts.push((duration_label(secs), false));
         }
         if let Some(bytes) = self.bytes {
             parts.push((size_label(bytes), false));
@@ -789,6 +808,19 @@ impl VideoInfo {
             (Some((w, h)), Some((sw, sh))) => w < sw || h < sh,
             _ => false,
         }
+    }
+}
+
+/// Duração: "15 s" até um minuto, depois "1:05" e "1:02:03".
+pub fn duration_label(secs: f64) -> String {
+    let total = secs.round().max(1.0) as u64;
+    let (h, m, s) = (total / 3600, total / 60 % 60, total % 60);
+    if total < 60 {
+        format!("{s} s")
+    } else if h == 0 {
+        format!("{m}:{s:02}")
+    } else {
+        format!("{h}:{m:02}:{s:02}")
     }
 }
 
@@ -842,6 +874,17 @@ mod tests {
     }
 
     #[test]
+    fn rotulo_de_duracao() {
+        assert_eq!(duration_label(0.4), "1 s");
+        assert_eq!(duration_label(10.0), "10 s");
+        assert_eq!(duration_label(14.6), "15 s");
+        assert_eq!(duration_label(59.4), "59 s");
+        assert_eq!(duration_label(60.0), "1:00");
+        assert_eq!(duration_label(65.0), "1:05");
+        assert_eq!(duration_label(3723.0), "1:02:03");
+    }
+
+    #[test]
     fn rotulo_de_tamanho() {
         assert_eq!(size_label(500 * 1024), "500 KB");
         assert_eq!(size_label(4_404_019), "4,2 MB");
@@ -855,9 +898,10 @@ mod tests {
             size: Some((1920, 1080)),
             bytes: Some(12 * 1024 * 1024),
             fps: Some(30.0),
+            duration: Some(15.0),
             ..Default::default()
         };
-        assert_eq!(info.label(1.0), "1920×1080 · 16:9 · 12 MB · 30 fps");
+        assert_eq!(info.label(1.0), "1920×1080 · 16:9 · 15 s · 12 MB · 30 fps");
         let gallery = VideoInfo {
             bytes: Some(12 * 1024 * 1024),
             ..Default::default()

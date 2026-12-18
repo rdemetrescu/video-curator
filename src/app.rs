@@ -975,6 +975,7 @@ impl Core {
             size: player.and_then(|p| p.video_size()),
             bytes: self.file_size.as_ref().and_then(|(_, b)| *b),
             fps: player.and_then(|p| p.fps()),
+            duration: player.and_then(|p| p.duration()),
             screen: None,
         }
     }

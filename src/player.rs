@@ -176,6 +176,8 @@ struct Shared {
     height: AtomicI64,
     /// fps do vídeo (bits de f64; 0 = desconhecido).
     fps_bits: AtomicU64,
+    /// Duração do vídeo em segundos (bits de f64; 0 = desconhecida).
+    duration_bits: AtomicU64,
     error: Mutex<Option<String>>,
     stop: AtomicBool,
 }
@@ -183,6 +185,7 @@ struct Shared {
 const OBSERVE_DWIDTH: u64 = 1;
 const OBSERVE_DHEIGHT: u64 = 2;
 const OBSERVE_FPS: u64 = 3;
+const OBSERVE_DURATION: u64 = 4;
 const REPLY_LOADFILE: u64 = 10;
 
 /// IMPORTANTE: a thread de render (a da interface) nunca faz chamadas
@@ -280,6 +283,12 @@ impl Player {
                 h,
                 OBSERVE_FPS,
                 c"container-fps".as_ptr(),
+                sys::mpv_format_MPV_FORMAT_DOUBLE,
+            );
+            sys::mpv_observe_property(
+                h,
+                OBSERVE_DURATION,
+                c"duration".as_ptr(),
                 sys::mpv_format_MPV_FORMAT_DOUBLE,
             );
         }
@@ -382,6 +391,12 @@ impl Player {
         {
             self.display_fps = hz;
         }
+    }
+
+    /// Duração do vídeo atual em segundos, se conhecida.
+    pub fn duration(&self) -> Option<f64> {
+        let d = f64::from_bits(self.shared.duration_bits.load(Ordering::Relaxed));
+        (d > 0.0).then_some(d)
     }
 
     /// fps do vídeo atual, se conhecido.
@@ -589,17 +604,20 @@ fn event_loop(
                         0
                     }
                 };
+                let double = || {
+                    if prop.format == sys::mpv_format_MPV_FORMAT_DOUBLE {
+                        unsafe { *(prop.data as *const f64) }
+                    } else {
+                        0.0
+                    }
+                };
                 match ev.reply_userdata {
                     OBSERVE_DWIDTH => shared.width.store(int(), Ordering::Relaxed),
                     OBSERVE_DHEIGHT => shared.height.store(int(), Ordering::Relaxed),
-                    OBSERVE_FPS => {
-                        let fps = if prop.format == sys::mpv_format_MPV_FORMAT_DOUBLE {
-                            unsafe { *(prop.data as *const f64) }
-                        } else {
-                            0.0
-                        };
-                        shared.fps_bits.store(fps.to_bits(), Ordering::Relaxed);
-                    }
+                    OBSERVE_FPS => shared.fps_bits.store(double().to_bits(), Ordering::Relaxed),
+                    OBSERVE_DURATION => shared
+                        .duration_bits
+                        .store(double().to_bits(), Ordering::Relaxed),
                     _ => {}
                 }
                 wake();

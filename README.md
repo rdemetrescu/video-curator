@@ -96,7 +96,7 @@ video-curator ~/Vídeos/fundos
 | Ctrl+T | Liga/desliga a troca automática dos slides (começa ligada) |
 | S | Vídeo preenchendo a tela (padrão: cobre a tela toda, cortando o que sobra) ↔ no tamanho original: na proporção do vídeo, nunca ampliado, reduzido só se for maior que a tela, centralizado com bordas pretas. Na janela principal, mostra em miniatura o que o projetor mostra |
 | H | Modo de exibição: tudo → só indicadores → só vídeo (vale também na projeção) |
-| Shift (segurado) | Nos modos "só indicadores" e "só vídeo", mostra os indicadores e a linha com contador, paleta, nome e os dados do vídeo (largura×altura, proporção, tamanho do arquivo e fps) enquanto estiver apertado |
+| Shift (segurado) | Nos modos "só indicadores" e "só vídeo", mostra os indicadores e a linha com contador, paleta, nome e os dados do vídeo (largura×altura, proporção, duração, tamanho do arquivo e fps) enquanto estiver apertado |
 | Ctrl+M | Diagnóstico das telas: no lugar do vídeo e da letra, cada janela (a principal e cada projetor) mostra o monitor dela, a resolução e a proporção, e embaixo as do vídeo atual, em selo laranja o que não casa com aquela tela. Ctrl+M de novo ou Esc sai |
 | V | Filtros de visualização: avaliação, tipo e cor (veja abaixo); ↑ ↓ escolhem a cor (← → só andam dentro dos filtros; os outros atalhos continuam valendo) |
 | Shift+V | Desliga todos os filtros |
