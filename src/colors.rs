@@ -277,24 +277,33 @@ fn palette(pixels: &[[u8; 3]], labs: &[[f32; 3]]) -> Vec<Swatch> {
 
 // ------------------------------------------------------------ ffmpeg
 
+/// Duração da imagem: a da trilha de vídeo, que pode ser menor que a do
+/// arquivo (ex.: áudio mais longo; pedir um quadro depois do fim da imagem
+/// não devolve nada). Sem ela, a do arquivo.
 fn duration_secs(path: &Path) -> Result<f64, String> {
     let out = tool("ffprobe")
         .args([
             "-v",
             "error",
+            "-select_streams",
+            "v:0",
             "-show_entries",
-            "format=duration",
+            "stream=duration:format=duration",
             "-of",
-            "csv=p=0",
+            "default=nw=1:nk=1",
         ])
         .arg(path)
         .stdin(std::process::Stdio::null())
         .output()
         .map_err(|e| format!("ffprobe: {}", e))?;
+    // Uma linha para a trilha de vídeo e outra para o arquivo ("N/A" quando
+    // não se sabe): vale a menor conhecida
     String::from_utf8_lossy(&out.stdout)
-        .trim()
-        .parse::<f64>()
-        .map_err(|_| "duração desconhecida".to_string())
+        .lines()
+        .filter_map(|l| l.trim().parse::<f64>().ok())
+        .filter(|d| *d > 0.0)
+        .reduce(f64::min)
+        .ok_or_else(|| "duração desconhecida".to_string())
 }
 
 /// Um quadro reduzido (FRAME_W×FRAME_H, RGB) no instante `secs`.
@@ -357,13 +366,18 @@ pub enum Progress<'a> {
     },
 }
 
+/// A análise e os vídeos que falharam (nome e erro), ou o erro que impediu
+/// tudo (sem ffmpeg, não gravou o arquivo).
+pub type AnalysisResult = Result<(Analysis, Vec<(String, String)>), String>;
+
 /// Analisa os vídeos novos ou alterados (em paralelo), tira os que não
-/// existem mais e grava `analise.json`. Devolve a análise e quantos falharam.
+/// existem mais e grava `analise.json`. Devolve a análise e os que falharam
+/// (nome e erro).
 pub fn analyze_folder(
     video_dir: &Path,
     videos: &[String],
     on_progress: &(dyn Fn(Progress) + Sync),
-) -> Result<(Analysis, usize), String> {
+) -> AnalysisResult {
     if !crate::ffmpeg::available() {
         return Err(format!(
             "Preciso do ffmpeg para analisar as cores. {}",
@@ -410,15 +424,16 @@ pub fn analyze_folder(
         },
     );
 
-    let mut failed = 0;
+    let mut failed = Vec::new();
     for (name, result) in results.into_inner().unwrap() {
         match result {
             Ok(v) => {
                 analysis.videos.insert(name, v);
             }
-            Err(_) => failed += 1,
+            Err(e) => failed.push((name, e)),
         }
     }
+    failed.sort();
     analysis
         .save(video_dir)
         .map_err(|e| format!("Não consegui gravar {}: {}", ANALYSIS_FILE, e))?;
@@ -465,8 +480,8 @@ pub fn run_analysis(video_dir: &Path, videos: &[String]) -> i32 {
         println!("  {:<10} {}", family, count);
     }
     println!("\n📝 Gravado em {:?}", video_dir.join(ANALYSIS_FILE));
-    if failed > 0 {
-        eprintln!("⚠️  {} vídeo(s) não puderam ser analisados", failed);
+    if !failed.is_empty() {
+        eprintln!("⚠️  {} vídeo(s) não puderam ser analisados", failed.len());
         return 1;
     }
     0
@@ -482,7 +497,7 @@ pub struct AnalysisJob {
 struct JobState {
     done: usize,
     todo: usize,
-    result: Option<Result<(Analysis, usize), String>>,
+    result: Option<AnalysisResult>,
 }
 
 impl AnalysisJob {
@@ -512,7 +527,7 @@ impl AnalysisJob {
     }
 
     /// O resultado, quando terminar.
-    pub fn take_result(&self) -> Option<Result<(Analysis, usize), String>> {
+    pub fn take_result(&self) -> Option<AnalysisResult> {
         self.job.with(|st| st.result.take())
     }
 }

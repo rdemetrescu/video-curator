@@ -20,7 +20,7 @@ pub const TAG_CONTADOR: &str = "contador";
 /// Letra preta (com borda e sombra brancas) neste vídeo: para fundos claros.
 pub const TAG_LETRA_PRETA: &str = "letra-preta";
 pub const DEFAULT_TAGS: &[&str] = &[TAG_ESCURECER, TAG_DEVAGAR, TAG_CONTADOR, TAG_LETRA_PRETA];
-const VIDEO_EXTS: &[&str] = &["mp4", "webm", "mov", "mkv"];
+const VIDEO_EXTS: &[&str] = &["mp4", "webm", "mov", "mkv", "avi"];
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
 #[serde(rename_all = "lowercase")]

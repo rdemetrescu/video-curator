@@ -27,15 +27,42 @@ const PREVIEW_FPS: f64 = 24.0;
 /// Menor largura em que um quadrinho é decodificado.
 const MIN_DECODE_W: usize = 128;
 
-/// Prévia de `name`: `.previas/<nome completo>.mp4` (o nome completo evita
-/// conflito entre `a.mp4` e `a.mov`).
+/// Final do nome de toda prévia.
+const PREVIEW_SUFFIX: &str = " - previa";
+
+/// Prévia de `name`: `fogo.avi` → `.previas/fogo (avi) - previa.mp4`. A
+/// extensão do original entra no nome (evita conflito entre `a.mp4` e
+/// `a.mov`), mas não no lugar de extensão: com as extensões escondidas (o
+/// padrão do Windows Explorer), "fogo.mp4.mp4" apareceria como o próprio
+/// "fogo.mp4".
 pub fn preview_path(dir: &Path, name: &str) -> PathBuf {
-    dir.join(PREVIEW_DIR).join(format!("{}.mp4", name))
+    let stem = match name.rsplit_once('.') {
+        Some((base, ext)) if !base.is_empty() => format!("{base} ({ext})"),
+        _ => name.to_string(),
+    };
+    dir.join(PREVIEW_DIR)
+        .join(format!("{stem}{PREVIEW_SUFFIX}.mp4"))
+}
+
+/// O vídeo de uma prévia (o contrário de [`preview_path`]), pelo nome do
+/// arquivo da prévia ou de uma geração interrompida (`.tmp`).
+fn video_of_preview(file: &str) -> Option<String> {
+    let stem = file
+        .strip_suffix(".mp4")
+        .or_else(|| file.strip_suffix(".tmp"))?
+        .strip_suffix(PREVIEW_SUFFIX)?;
+    Some(
+        match stem.strip_suffix(')').and_then(|s| s.rsplit_once(" (")) {
+            Some((base, ext)) => format!("{base}.{ext}"),
+            None => stem.to_string(),
+        },
+    )
 }
 
 /// Apaga as prévias de vídeos que não existem mais na pasta (apagados pelo
-/// app ou à mão), inclusive restos de uma geração interrompida
-/// (`<vídeo>.tmp`). Devolve quantos arquivos apagou.
+/// app ou à mão), restos de uma geração interrompida (`.tmp`) e prévias com
+/// nome de outro formato (as antigas, "fogo.mp4.mp4"). Devolve quantos
+/// arquivos apagou.
 pub fn remove_orphan_previews(dir: &Path) -> usize {
     let Ok(entries) = std::fs::read_dir(dir.join(PREVIEW_DIR)) else {
         return 0;
@@ -44,13 +71,11 @@ pub fn remove_orphan_previews(dir: &Path) -> usize {
     for entry in entries.flatten() {
         let file = entry.file_name();
         let file = file.to_string_lossy();
-        let Some(video) = file
-            .strip_suffix(".mp4")
-            .or_else(|| file.strip_suffix(".tmp"))
-        else {
+        if !(file.ends_with(".mp4") || file.ends_with(".tmp")) {
             continue;
-        };
-        if !dir.join(video).is_file() && std::fs::remove_file(entry.path()).is_ok() {
+        }
+        let keep = video_of_preview(&file).is_some_and(|v| dir.join(v).is_file());
+        if !keep && std::fs::remove_file(entry.path()).is_ok() {
             removed += 1;
         }
     }
@@ -375,26 +400,33 @@ mod tests {
         std::fs::create_dir_all(&previews).unwrap();
         std::fs::write(dir.join("fica.mp4"), b"1").unwrap();
         for f in [
+            "fica (mp4) - previa.mp4",
+            "sumiu (mp4) - previa.mp4",
+            "sumiu (mov) - previa.tmp",
             "fica.mp4.mp4",
-            "sumiu.mp4.mp4",
-            "sumiu.mov.tmp",
             "outro.txt",
         ] {
             std::fs::write(previews.join(f), b"1").unwrap();
         }
-        assert_eq!(remove_orphan_previews(&dir), 2);
+        assert_eq!(remove_orphan_previews(&dir), 3);
         let mut left: Vec<_> = std::fs::read_dir(&previews)
             .unwrap()
             .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
             .collect();
         left.sort();
-        assert_eq!(left, ["fica.mp4.mp4", "outro.txt"]);
+        assert_eq!(left, ["fica (mp4) - previa.mp4", "outro.txt"]);
         std::fs::remove_dir_all(dir).ok();
     }
 
     #[test]
     fn previa_usa_o_nome_completo() {
         let p = preview_path(Path::new("/v"), "a.mov");
-        assert!(p.ends_with(".previas/a.mov.mp4"));
+        assert!(p.ends_with(".previas/a (mov) - previa.mp4"));
+        // Ida e volta, também com parênteses e pontos no nome
+        for name in ["fogo.mp4", "fogo.avi", "luz (2).azul.mkv", "sem extensao"] {
+            let p = preview_path(Path::new("/v"), name);
+            let file = p.file_name().unwrap().to_string_lossy().into_owned();
+            assert_eq!(video_of_preview(&file).as_deref(), Some(name), "{file}");
+        }
     }
 }

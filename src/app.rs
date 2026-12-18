@@ -636,15 +636,29 @@ impl Core {
             Ok((analysis, failed)) => {
                 let groups = crate::colors::group_counts(&analysis).len();
                 self.state.set_analysis(analysis);
-                let msg = if failed > 0 {
+                let msg = if failed.is_empty() {
+                    format!("Cores analisadas: {} grupos", groups)
+                } else {
                     format!(
                         "Cores analisadas: {} grupos ({} vídeo(s) com erro)",
-                        groups, failed
+                        groups,
+                        failed.len()
                     )
-                } else {
-                    format!("Cores analisadas: {} grupos", groups)
                 };
                 self.toast(ctx, msg);
+                // Quais falharam fica na janela de filtros, embaixo do botão
+                if !failed.is_empty() {
+                    let mut lines: Vec<String> = failed
+                        .iter()
+                        .take(5)
+                        .map(|(name, e)| format!("• {}: {}", name, e))
+                        .collect();
+                    if failed.len() > 5 {
+                        lines.push(format!("… e mais {}", failed.len() - 5));
+                    }
+                    self.analysis_error =
+                        Some(format!("Não deu para analisar:\n{}", lines.join("\n")));
+                }
             }
             Err(e) => self.analysis_error = Some(e),
         }
