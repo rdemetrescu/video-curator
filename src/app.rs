@@ -647,12 +647,13 @@ impl Core {
 
     /// As janelas aparecem nesta janela? `Some(true)` na hospedeira, que
     /// recebe os passos das setas e o foco do texto; `Some(false)` nas outras
-    /// projeções em tela cheia, que mostram uma cópia (com mais de um
-    /// projetor, as janelas aparecem em todos).
+    /// projeções em tela cheia, que mostram uma cópia. A projeção serve para
+    /// ver o vídeo na tela de verdade (não para o culto), então as janelas
+    /// aparecem em todos os projetores, para quem estiver olhando para eles.
     fn panels_role(&self, id: egui::ViewportId) -> Option<bool> {
         if id == self.panels_host() {
             Some(true)
-        } else if self.projection.root_minimized && self.projection.ids().contains(&id) {
+        } else if self.projection.ids().contains(&id) {
             Some(false)
         } else {
             None
@@ -660,8 +661,8 @@ impl Core {
     }
 
     /// O que todas as janelas (principal e projeções) desenham igual: o vídeo
-    /// ou a galeria, a barra, as janelas sobre o vídeo (na hospedeira e, com
-    /// a principal minimizada, cópias nas projeções) e o aviso rápido. Aplica
+    /// ou a galeria, a barra, as janelas sobre o vídeo (na hospedeira e
+    /// cópias nas projeções) e o aviso rápido. Aplica
     /// os cliques. `show_errors`: mostrar na barra os erros do player, da
     /// projeção e da fonte (só na principal).
     fn draw_screen(&mut self, ui: &mut egui::Ui, scene: &view::Scene, show_errors: bool) {
