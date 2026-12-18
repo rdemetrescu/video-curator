@@ -28,6 +28,13 @@ pub fn draw_monitor_panel(
             for (m, sel) in monitors.iter().zip(selected.iter_mut()) {
                 ui.checkbox(sel, m.describe());
             }
+            if !monitors.is_empty() {
+                ui.label(
+                    RichText::new("As teclas 1, 2, 3… ligam e desligam cada monitor")
+                        .size(12.0)
+                        .color(Color32::from_gray(0x99)),
+                );
+            }
             ui.separator();
             ui.horizontal(|ui| {
                 if projecting {

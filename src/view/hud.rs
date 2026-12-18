@@ -66,6 +66,7 @@ pub(super) fn shortcuts(ui: &mut egui::Ui) {
         (&["F"], "Fonte"),
         (&["B"], "Letra preta neste vídeo"),
         (&["H"], "Modo de Exibição"),
+        (&["Ctrl+M"], "Diagnóstico das telas"),
         (&["V"], "Filtros"),
         (&["G"], "Galeria"),
         (&["L"], "Esconder letra"),
@@ -142,9 +143,9 @@ pub(super) fn draw_palette(ui: &mut egui::Ui, colors: &crate::colors::VideoColor
     });
 }
 
-/// Contador, filtro de cor, paleta, nome do vídeo e fps (a primeira linha da
+/// Contador, filtro de cor, paleta, nome do vídeo e os dados dele (a primeira linha da
 /// barra; também aparece sozinha segurando Shift nos modos mais limpos).
-pub(super) fn info_row(ui: &mut egui::Ui, state: &AppState, fps: Option<f64>) {
+pub(super) fn info_row(ui: &mut egui::Ui, state: &AppState, info: &VideoInfo) {
     egui::Frame::new()
         .fill(BLUE)
         .corner_radius(CornerRadius::same(6))
@@ -193,18 +194,47 @@ pub(super) fn info_row(ui: &mut egui::Ui, state: &AppState, fps: Option<f64>) {
             .size(14.0)
             .color(Color32::WHITE),
     );
-    if let Some(fps) = fps {
-        ui.label(
-            RichText::new(fps_label(fps, state.playback_speed()))
-                .size(14.0)
-                .color(Color32::from_gray(0xbb)),
-        );
+    // O que não casa com a tela (resolução menor, outra proporção) vira um
+    // selo laranja próprio, para os dois alertas se distinguirem de longe; o
+    // resto fica em texto cinza, separado por " · ".
+    let gray = Color32::from_gray(0xbb);
+    let mut plain: Vec<String> = Vec::new();
+    let flush = |ui: &mut egui::Ui, plain: &mut Vec<String>| {
+        if !plain.is_empty() {
+            ui.label(RichText::new(plain.join(" · ")).size(14.0).color(gray));
+            plain.clear();
+        }
+    };
+    for (text, warn) in info.parts(state.playback_speed()) {
+        if warn {
+            flush(ui, &mut plain);
+            warning_chip(ui, &text);
+        } else {
+            plain.push(text);
+        }
     }
+    flush(ui, &mut plain);
+}
+
+/// Selo laranja de alerta nos dados do vídeo.
+pub(super) fn warning_chip(ui: &mut egui::Ui, text: &str) {
+    egui::Frame::new()
+        .fill(ORANGE)
+        .corner_radius(CornerRadius::same(6))
+        .inner_margin(Margin::symmetric(8, 2))
+        .show(ui, |ui| {
+            ui.label(
+                RichText::new(text)
+                    .strong()
+                    .size(14.0)
+                    .color(Color32::BLACK),
+            );
+        });
 }
 
 /// Só a linha de informações, no canto da barra (Shift segurado nos modos
 /// "só indicadores" e "só vídeo").
-pub(super) fn draw_info_overlay(ctx: &egui::Context, state: &AppState, fps: Option<f64>) {
+pub(super) fn draw_info_overlay(ctx: &egui::Context, state: &AppState, info: &VideoInfo) {
     egui::Area::new(egui::Id::unique("info-shift"))
         .anchor(Align2::LEFT_BOTTOM, Vec2::new(20.0, -20.0))
         .order(egui::Order::Foreground)
@@ -214,7 +244,7 @@ pub(super) fn draw_info_overlay(ctx: &egui::Context, state: &AppState, fps: Opti
                 .corner_radius(CornerRadius::same(12))
                 .inner_margin(Margin::symmetric(14, 8))
                 .show(ui, |ui| {
-                    ui.horizontal(|ui| info_row(ui, state, fps));
+                    ui.horizontal(|ui| info_row(ui, state, info));
                 });
         });
 }
@@ -225,7 +255,7 @@ pub fn draw_hud(
     ctx: &egui::Context,
     screen: Rect,
     state: &AppState,
-    fps: Option<f64>,
+    info: &VideoInfo,
     extra_error: Option<&str>,
 ) -> Vec<Action> {
     let mut actions = Vec::new();
@@ -248,7 +278,7 @@ pub fn draw_hud(
                     egui::Sides::new().show(
                         ui,
                         |ui| {
-                            info_row(ui, state, fps);
+                            info_row(ui, state, info);
                             for err in [state.error.as_deref(), extra_error].into_iter().flatten() {
                                 ui.label(RichText::new(err).color(ERROR_RED));
                             }
@@ -531,6 +561,151 @@ pub(super) fn paint_crescent(painter: &egui::Painter, c: Pos2, r1: f32, color: C
 }
 
 /// Aviso rápido no topo da janela (ex.: efeito da letra trocado pelas setas).
+/// Diagnóstico das telas (Ctrl+M): no lugar do vídeo e da letra, a identificação desta
+/// tela (monitor, resolução e proporção) e, para comparar, os dados do vídeo
+/// atual em relação a ela (com os mesmos selos laranja da barra). Desenhado
+/// direto no painter, centralizado, sem quebrar linhas.
+pub fn draw_identify(ui: &mut egui::Ui, title: &str, info: &VideoInfo) {
+    let rect = ui.max_rect();
+    let painter = ui.painter();
+    painter.rect_filled(rect, 0.0, Color32::BLACK);
+    // Proporcional à tela, para ser legível de longe também no projetor
+    let big = (rect.height() / 8.0).clamp(36.0, 160.0);
+    let small = big * 0.35;
+    let gray = Color32::from_gray(0xbb);
+    let galley = |text: String, size: f32, color: Color32| {
+        painter.layout_no_wrap(text, FontId::proportional(size), color)
+    };
+
+    let title = galley(title.to_string(), small, gray);
+    // Tela: "1920×1200 [16:10]", a proporção numa caixa contornada
+    let screen_line = match info.screen {
+        Some((w, h)) => vec![
+            Piece::plain(galley(format!("{w}×{h}"), big, Color32::WHITE)),
+            Piece::boxed(
+                galley(crate::aspect::label(w, h), big, Color32::WHITE),
+                Chip::Outline,
+            ),
+        ],
+        None => vec![Piece::plain(galley(
+            "Resolução desconhecida".into(),
+            big,
+            Color32::WHITE,
+        ))],
+    };
+    // Vídeo: "Vídeo: [1920×1080] [16:9]", em selo laranja o que não casa
+    let mut video_line = vec![Piece::plain(galley("Vídeo:".into(), small, gray))];
+    for (text, warn) in info.parts(1.0).into_iter().take(2) {
+        video_line.push(if warn {
+            Piece::boxed(galley(text, small, Color32::BLACK), Chip::Warning)
+        } else {
+            Piece::plain(galley(text, small, gray))
+        });
+    }
+    let has_video = video_line.len() > 1;
+
+    // O mesmo espaço entre as três linhas
+    let spacing = big * 0.22;
+    let title_h = title.size().y;
+    let total_h = title_h
+        + spacing
+        + line_height(&screen_line, big)
+        + if has_video {
+            spacing + line_height(&video_line, small)
+        } else {
+            0.0
+        };
+    let mut y = rect.center().y - total_h / 2.0;
+    let cx = rect.center().x;
+    painter.galley(Pos2::new(cx - title.size().x / 2.0, y), title, gray);
+    y += title_h + spacing;
+    y += draw_line(painter, cx, y, &screen_line, big);
+    if has_video {
+        draw_line(painter, cx, y + spacing, &video_line, small);
+    }
+}
+
+/// Moldura de um pedaço da linha do diagnóstico.
+#[derive(Clone, Copy, PartialEq)]
+enum Chip {
+    None,
+    /// Selo laranja preenchido: não casa com a tela.
+    Warning,
+    /// Caixa contornada em branco: a proporção da tela.
+    Outline,
+}
+
+struct Piece {
+    galley: std::sync::Arc<egui::Galley>,
+    chip: Chip,
+}
+
+impl Piece {
+    fn plain(galley: std::sync::Arc<egui::Galley>) -> Self {
+        Piece {
+            galley,
+            chip: Chip::None,
+        }
+    }
+    fn boxed(galley: std::sync::Arc<egui::Galley>, chip: Chip) -> Self {
+        Piece { galley, chip }
+    }
+}
+
+/// Folga interna das caixas, proporcional ao tamanho da letra.
+fn chip_pad(size: f32) -> Vec2 {
+    Vec2::new(size * 0.35, size * 0.08)
+}
+
+fn piece_width(p: &Piece, size: f32) -> f32 {
+    p.galley.size().x
+        + if p.chip == Chip::None {
+            0.0
+        } else {
+            chip_pad(size).x * 2.0
+        }
+}
+
+fn line_height(line: &[Piece], size: f32) -> f32 {
+    let text = line.iter().map(|p| p.galley.size().y).fold(0.0, f32::max);
+    if line.iter().any(|p| p.chip != Chip::None) {
+        text + chip_pad(size).y * 2.0
+    } else {
+        text
+    }
+}
+
+/// Desenha a linha centralizada em `cx`, a partir de `y`; devolve a altura.
+fn draw_line(painter: &egui::Painter, cx: f32, y: f32, line: &[Piece], size: f32) -> f32 {
+    let gap = size * 0.4;
+    let width: f32 = line.iter().map(|p| piece_width(p, size)).sum::<f32>()
+        + gap * line.len().saturating_sub(1) as f32;
+    let height = line_height(line, size);
+    let pad = chip_pad(size);
+    let radius = CornerRadius::same((size * 0.2).clamp(4.0, 24.0) as u8);
+    let mut x = cx - width / 2.0;
+    for p in line {
+        let w = piece_width(p, size);
+        let text_y = y + (height - p.galley.size().y) / 2.0;
+        let chip = Rect::from_min_size(Pos2::new(x, y), Vec2::new(w, height));
+        let text_x = match p.chip {
+            Chip::None => x,
+            Chip::Warning => {
+                painter.rect_filled(chip, radius, ORANGE);
+                x + pad.x
+            }
+            Chip::Outline => {
+                let stroke = Stroke::new((size * 0.04).max(1.5), Color32::WHITE);
+                painter.rect_stroke(chip, radius, stroke, egui::StrokeKind::Inside);
+                x + pad.x
+            }
+        };
+        painter.galley(Pos2::new(text_x, text_y), p.galley.clone(), Color32::WHITE);
+        x += w + gap;
+    }
+    height
+}
+
 pub fn draw_toast(ctx: &egui::Context, text: &str) {
     egui::Area::new(egui::Id::unique("aviso"))
         .anchor(Align2::CENTER_TOP, Vec2::new(0.0, 30.0))
@@ -560,6 +735,85 @@ pub(super) fn fmt_number(x: f64) -> String {
     }
 }
 
+/// Dados do vídeo atual mostrados ao lado do nome. O que ainda não se sabe
+/// (o mpv não abriu o vídeo, ou na galeria) fica de fora.
+#[derive(Clone, Copy, Default, PartialEq, Debug)]
+pub struct VideoInfo {
+    /// Largura × altura como o vídeo aparece (já com rotação e aspecto).
+    pub size: Option<(i32, i32)>,
+    /// Largura × altura da tela onde o vídeo é exibido (o projetor, quando
+    /// projetando), em pixels físicos.
+    pub screen: Option<(i32, i32)>,
+    /// Tamanho do arquivo, em bytes.
+    pub bytes: Option<u64>,
+    pub fps: Option<f64>,
+}
+
+impl VideoInfo {
+    /// "1920×1080 · 16:9 · 12,3 MB · 30 fps".
+    #[cfg(test)]
+    pub fn label(&self, speed: f64) -> String {
+        let parts: Vec<_> = self.parts(speed).into_iter().map(|(t, _)| t).collect();
+        parts.join(" · ")
+    }
+
+    /// As partes da linha, cada uma com `true` se deve aparecer como alerta.
+    pub fn parts(&self, speed: f64) -> Vec<(String, bool)> {
+        let mut parts = Vec::new();
+        if let Some((w, h)) = self.size {
+            parts.push((format!("{w}×{h}"), self.smaller_than_screen()));
+            parts.push((crate::aspect::label(w, h), self.aspect_differs()));
+        }
+        if let Some(bytes) = self.bytes {
+            parts.push((size_label(bytes), false));
+        }
+        if let Some(fps) = self.fps {
+            parts.push((fps_label(fps, speed), false));
+        }
+        parts
+    }
+
+    /// A proporção do vídeo é outra que a da tela (ver [`crate::aspect::differs`]).
+    pub fn aspect_differs(&self) -> bool {
+        match (self.size, self.screen) {
+            (Some(video), Some(screen)) => crate::aspect::differs(video, screen),
+            _ => false,
+        }
+    }
+
+    /// O vídeo é menor que a tela em alguma das medidas (1920×1080 numa tela
+    /// 1920×1200 também): para preenchê-la, precisa ser ampliado.
+    pub fn smaller_than_screen(&self) -> bool {
+        match (self.size, self.screen) {
+            (Some((w, h)), Some((sw, sh))) => w < sw || h < sh,
+            _ => false,
+        }
+    }
+}
+
+/// Tamanho do arquivo como o Windows mostra (1 MB = 1024 × 1024 bytes):
+/// "850 KB", "4,2 MB", "123 MB", "1,5 GB".
+pub fn size_label(bytes: u64) -> String {
+    const KB: f64 = 1024.0;
+    const MB: f64 = KB * 1024.0;
+    const GB: f64 = MB * 1024.0;
+    let b = bytes as f64;
+    let (value, unit) = if b >= GB {
+        (b / GB, "GB")
+    } else if b >= MB {
+        (b / MB, "MB")
+    } else {
+        (b / KB, "KB")
+    };
+    // Uma casa decimal só abaixo de 10 (como "4,2 MB"); acima, número inteiro
+    let value = if value < 10.0 {
+        (value * 10.0).round() / 10.0
+    } else {
+        value.round()
+    };
+    format!("{} {}", fmt_number(value), unit)
+}
+
 /// "29,97 fps", ou com a tag devagar "30 fps · 0,5× → 15 fps".
 pub fn fps_label(fps: f64, speed: f64) -> String {
     if (speed - 1.0).abs() < f64::EPSILON {
@@ -584,5 +838,70 @@ mod tests {
         assert_eq!(fps_label(29.97002997, 1.0), "29,97 fps");
         assert_eq!(fps_label(30.0, 0.5), "30 fps · 0,5× → 15 fps");
         assert_eq!(fps_label(25.0, 0.5), "25 fps · 0,5× → 12,5 fps");
+    }
+
+    #[test]
+    fn rotulo_de_tamanho() {
+        assert_eq!(size_label(500 * 1024), "500 KB");
+        assert_eq!(size_label(4_404_019), "4,2 MB");
+        assert_eq!(size_label(123 * 1024 * 1024), "123 MB");
+        assert_eq!(size_label(1_610_612_736), "1,5 GB");
+    }
+
+    #[test]
+    fn linha_de_dados_do_video() {
+        let info = VideoInfo {
+            size: Some((1920, 1080)),
+            bytes: Some(12 * 1024 * 1024),
+            fps: Some(30.0),
+            ..Default::default()
+        };
+        assert_eq!(info.label(1.0), "1920×1080 · 16:9 · 12 MB · 30 fps");
+        let gallery = VideoInfo {
+            bytes: Some(12 * 1024 * 1024),
+            ..Default::default()
+        };
+        assert_eq!(gallery.label(1.0), "12 MB");
+        assert_eq!(VideoInfo::default().label(1.0), "");
+    }
+
+    #[test]
+    fn alertas_de_proporcao_e_resolucao() {
+        let on_fhd = |w, h| VideoInfo {
+            size: Some((w, h)),
+            screen: Some((1920, 1080)),
+            ..Default::default()
+        };
+        let warns =
+            |i: VideoInfo| -> (bool, bool) { (i.smaller_than_screen(), i.aspect_differs()) };
+        assert_eq!(warns(on_fhd(1920, 1080)), (false, false));
+        assert_eq!(warns(on_fhd(3840, 2160)), (false, false));
+        assert_eq!(warns(on_fhd(854, 480)), (true, false));
+        assert_eq!(warns(on_fhd(1280, 720)), (true, false));
+        assert_eq!(warns(on_fhd(960, 720)), (true, true));
+        // Basta uma medida menor
+        assert_eq!(warns(on_fhd(1440, 1080)), (true, true));
+        let on_wuxga = VideoInfo {
+            size: Some((1920, 1080)),
+            screen: Some((1920, 1200)),
+            ..Default::default()
+        };
+        assert_eq!(warns(on_wuxga), (true, true));
+        assert_eq!(warns(on_fhd(5760, 1080)), (false, true));
+        // Os dois são "21:9", mesmo com números um pouco diferentes
+        let on_ultrawide = VideoInfo {
+            size: Some((2560, 1080)),
+            screen: Some((3440, 1440)),
+            ..Default::default()
+        };
+        assert_eq!(warns(on_ultrawide), (true, false));
+        // Sem saber a tela, nada de alerta
+        let unknown = VideoInfo {
+            size: Some((640, 480)),
+            ..Default::default()
+        };
+        assert_eq!(warns(unknown), (false, false));
+        let parts = on_fhd(960, 720).parts(1.0);
+        assert_eq!(parts, vec![("960×720".into(), true), ("4:3".into(), true)]);
     }
 }

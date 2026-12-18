@@ -45,15 +45,14 @@ pub fn input_actions(ctx: &egui::Context, arrows: Arrows) -> Vec<Action> {
             };
             let ctrl = modifiers.ctrl || modifiers.command || modifiers.mac_cmd;
             if ctrl || modifiers.alt {
-                // Único atalho com Ctrl: Ctrl+T liga/desliga o temporizador
-                if *key == Key::T
-                    && ctrl
-                    && !modifiers.alt
-                    && !modifiers.shift
-                    && !*repeat
-                    && !typing
-                {
-                    out.push(Action::ToggleSlideTimer);
+                // Atalhos com Ctrl: Ctrl+T liga/desliga o temporizador e
+                // Ctrl+M o diagnóstico das telas
+                if ctrl && !modifiers.alt && !modifiers.shift && !*repeat && !typing {
+                    match key {
+                        Key::T => out.push(Action::ToggleSlideTimer),
+                        Key::M => out.push(Action::ToggleIdentify),
+                        _ => {}
+                    }
                 }
                 continue;
             }
@@ -102,6 +101,15 @@ pub fn input_actions(ctx: &egui::Context, arrows: Arrows) -> Vec<Action> {
                 Key::M => Some(Action::ToggleMonitorPanel),
                 Key::P => Some(Action::ChangeFolder),
                 Key::F11 => Some(Action::ToggleProjection),
+                Key::Num1 => Some(Action::ToggleMonitor(1)),
+                Key::Num2 => Some(Action::ToggleMonitor(2)),
+                Key::Num3 => Some(Action::ToggleMonitor(3)),
+                Key::Num4 => Some(Action::ToggleMonitor(4)),
+                Key::Num5 => Some(Action::ToggleMonitor(5)),
+                Key::Num6 => Some(Action::ToggleMonitor(6)),
+                Key::Num7 => Some(Action::ToggleMonitor(7)),
+                Key::Num8 => Some(Action::ToggleMonitor(8)),
+                Key::Num9 => Some(Action::ToggleMonitor(9)),
                 Key::Escape => Some(Action::Escape),
                 _ => None,
             };

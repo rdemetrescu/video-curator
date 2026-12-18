@@ -95,7 +95,8 @@ video-curator ~/Vídeos/fundos
 | T | Próximo slide |
 | Ctrl+T | Liga/desliga a troca automática dos slides (começa ligada) |
 | H | Modo de exibição: tudo → só indicadores → só vídeo (vale também na projeção) |
-| Shift (segurado) | Nos modos "só indicadores" e "só vídeo", mostra os indicadores e a linha com contador, paleta, nome e fps enquanto estiver apertado |
+| Shift (segurado) | Nos modos "só indicadores" e "só vídeo", mostra os indicadores e a linha com contador, paleta, nome e os dados do vídeo (largura×altura, proporção, tamanho do arquivo e fps) enquanto estiver apertado |
+| Ctrl+M | Diagnóstico das telas: no lugar do vídeo e da letra, cada janela (a principal e cada projetor) mostra o monitor dela, a resolução e a proporção, e embaixo as do vídeo atual, em selo laranja o que não casa com aquela tela. Ctrl+M de novo ou Esc sai |
 | V | Filtros de visualização: avaliação, tipo e cor (veja abaixo); ↑ ↓ escolhem a cor (← → só andam dentro dos filtros; os outros atalhos continuam valendo) |
 | Shift+V | Desliga todos os filtros |
 | A | Filtro de avaliação: todos → favoritos → excluídos → não avaliados |
@@ -103,10 +104,10 @@ video-curator ~/Vídeos/fundos
 | G | Galeria: vários vídeos ao mesmo tempo numa grade (veja abaixo) |
 | L | Esconde / mostra a letra (na tela normal e na galeria) |
 | P | Trocar a pasta dos vídeos |
-| M | Escolher os monitores da projeção (padrão: os secundários) |
+| M | Escolher os monitores da projeção (padrão: os secundários). Com a janela aberta, as teclas 1, 2, 3… ligam e desligam cada monitor |
 | F11 | Projetar / parar a projeção |
-| Esc | Fecha a janela aberta (fonte, texto, filtros, monitores, apagar). Sem janela aberta, sai da galeria (ou volta para ela, se o vídeo foi aberto por lá). Depois, para a projeção. Não fecha o app |
-| Alt+F4 | Fecha o app (numa janela de projeção, para a projeção) |
+| Esc | Sai do diagnóstico das telas (Ctrl+M). Fecha a janela aberta (fonte, texto, filtros, monitores, apagar). Sem janela aberta, sai da galeria (ou volta para ela, se o vídeo foi aberto por lá). Depois, para a projeção. Não fecha o app |
+| Alt+F4 | Fecha o app, de qualquer tela (inclusive do projetor) |
 
 As janelas de fonte, texto, filtros, monitores e apagar também aparecem na
 projeção em tela cheia, em todos os projetores.
@@ -332,7 +333,7 @@ trocar de vídeo. A variável `VIDEO_CURATOR_HWDEC` troca o modo, por exemplo `n
 
 Para tirar capturas de tela, `VIDEO_CURATOR_PEEK=1` faz os modos "só
 indicadores" e "só vídeo" do H mostrarem sempre o que o Shift segurado mostra
-(contador, paleta, nome e fps), sem precisar segurar a tecla.
+(contador, paleta, nome e dados do vídeo), sem precisar segurar a tecla.
 
 A janela de
 escolher pasta usa o xdg-desktop-portal, que já vem no GNOME e no KDE.

@@ -53,9 +53,14 @@ struct Core {
     /// Shift segurado na janela com o foco (e qual é ela): todas as janelas
     /// espiam as informações juntas, não só a que recebe o teclado.
     peek: Option<egui::ViewportId>,
+    /// Diagnóstico das telas (Ctrl+M liga, Ctrl+M ou Esc desliga): todas as
+    /// janelas mostram a identificação da própria tela no lugar do vídeo.
+    identify: bool,
     /// Espiar sempre, como se o Shift estivesse segurado
     /// (`VIDEO_CURATOR_PEEK=1`): para tirar capturas de tela.
     always_peek: bool,
+    /// Tamanho do arquivo do vídeo atual (lido uma vez por vídeo).
+    file_size: Option<(PathBuf, Option<u64>)>,
 }
 
 /// Monitores e projeção em tela cheia (F11, M).
@@ -89,16 +94,13 @@ impl Projection {
         self.chosen().map(projection_id).collect()
     }
 
-    /// A janela principal (`ctx`) está num monitor que recebe a projeção?
-    fn covers_root(&self, ctx: &egui::Context) -> bool {
-        if !self.active {
-            return false;
-        }
+    /// O monitor onde está o centro da janela de `ctx`, se dá para saber.
+    fn monitor_of(&self, ctx: &egui::Context) -> Option<usize> {
         let (rect, ppp) = ctx.input(|i| {
             let v = i.viewport();
             (v.outer_rect, v.native_pixels_per_point.unwrap_or(1.0))
         });
-        let root_monitor = rect.and_then(|r| {
+        rect.and_then(|r| {
             let c = r.center() * ppp; // em pixels físicos, como os monitores
             self.monitors.iter().position(|m| {
                 c.x >= m.x as f32
@@ -106,8 +108,61 @@ impl Projection {
                     && c.y >= m.y as f32
                     && c.y < (m.y + m.height as i32) as f32
             })
-        });
-        match root_monitor {
+        })
+    }
+
+    /// A tela com que comparar o vídeo (proporção e resolução), em pixels
+    /// físicos: numa janela de projeção, o monitor dela; na principal, o
+    /// primeiro projetor, se está projetando, senão o monitor onde ela está.
+    fn screen_for(&self, ctx: &egui::Context) -> Option<(i32, i32)> {
+        let id = ctx.viewport_id();
+        let size = |m: &Monitor| (m.width as i32, m.height as i32);
+        if let Some(m) = self.chosen().find(|m| projection_id(m) == id) {
+            return Some(size(m));
+        }
+        if let Some(m) = self.chosen().next().filter(|_| self.active) {
+            return Some(size(m));
+        }
+        if let Some(i) = self.monitor_of(ctx) {
+            return Some(size(&self.monitors[i]));
+        }
+        // Sem a lista de monitores: o que o egui sabe do monitor desta janela
+        self.viewport_monitor_size(ctx)
+    }
+
+    /// Nome e tamanho (pixels físicos) do monitor onde está a janela de
+    /// `ctx`, para o diagnóstico das telas (Ctrl+M).
+    fn identify(&self, ctx: &egui::Context) -> (String, Option<(i32, i32)>) {
+        let id = ctx.viewport_id();
+        let monitor = self
+            .chosen()
+            .find(|m| projection_id(m) == id)
+            .or_else(|| self.monitor_of(ctx).map(|i| &self.monitors[i]));
+        match monitor {
+            Some(m) => (
+                format!("Monitor {} · {}", m.index + 1, m.name),
+                Some((m.width as i32, m.height as i32)),
+            ),
+            None => ("Esta tela".to_string(), self.viewport_monitor_size(ctx)),
+        }
+    }
+
+    /// O que o egui sabe do monitor da janela de `ctx`, em pixels físicos.
+    fn viewport_monitor_size(&self, ctx: &egui::Context) -> Option<(i32, i32)> {
+        ctx.input(|i| {
+            let v = i.viewport();
+            let ppp = v.native_pixels_per_point.unwrap_or(1.0);
+            v.monitor_size
+                .map(|s| ((s.x * ppp).round() as i32, (s.y * ppp).round() as i32))
+        })
+    }
+
+    /// A janela principal (`ctx`) está num monitor que recebe a projeção?
+    fn covers_root(&self, ctx: &egui::Context) -> bool {
+        if !self.active {
+            return false;
+        }
+        match self.monitor_of(ctx) {
             Some(i) => self.selected.get(i).copied().unwrap_or(false),
             // Sem como saber: com um monitor só, a projeção certamente o cobre
             None => self.monitors.len() <= 1,
@@ -141,6 +196,20 @@ struct Panels {
 impl Panels {
     fn any_open(&self) -> bool {
         self.font || self.filter || self.text || self.monitor || self.purge
+    }
+
+    /// Abre ou fecha a janela de `field`. Abrir fecha as outras: só uma fica
+    /// aberta por vez, para as teclas (↑ ↓, números, texto) terem um dono só.
+    /// Devolve se ela ficou aberta.
+    fn toggle(&mut self, field: fn(&mut Panels) -> &mut bool) -> bool {
+        let open = !*field(self);
+        self.monitor = false;
+        self.font = false;
+        self.filter = false;
+        self.text = false;
+        self.purge = false;
+        *field(self) = open;
+        open
     }
 }
 
@@ -278,9 +347,11 @@ impl Core {
                 }
             }
             Action::StopProjection => self.projection.active = false,
+            // Esc sai primeiro do diagnóstico das telas (Ctrl+M), que cobre tudo
+            Action::Escape if self.identify => self.identify = false,
             // Esc fecha primeiro a janela aberta; depois sai da galeria (ou
             // volta a ela, se o vídeo foi aberto por lá); depois para a
-            // projeção. Nunca fecha o app (isso é com Alt+F4, como de costume)
+            // projeção. Nunca fecha o app (isso é com Alt+F4, de qualquer tela)
             Action::Escape if self.panels.font => self.panels.font = false,
             Action::Escape if self.panels.filter => self.panels.filter = false,
             Action::Escape if self.panels.purge => self.panels.purge = false,
@@ -294,7 +365,26 @@ impl Core {
             }
             Action::Escape if self.projection.active => self.projection.active = false,
             Action::Escape => {}
-            Action::ToggleMonitorPanel => self.panels.monitor = !self.panels.monitor,
+            Action::ToggleIdentify => {
+                self.identify = !self.identify;
+                self.repaint_all(ctx);
+                for p in self.projection.ids() {
+                    ctx.request_repaint_of(p);
+                }
+            }
+            Action::ToggleMonitorPanel => {
+                self.panels.toggle(|p| &mut p.monitor);
+            }
+            // Só com a janela de monitores aberta; número sem monitor não faz nada
+            Action::ToggleMonitor(n) if self.panels.monitor => {
+                if let Some(sel) = n
+                    .checked_sub(1)
+                    .and_then(|i| self.projection.selected.get_mut(i))
+                {
+                    *sel = !*sel;
+                }
+            }
+            Action::ToggleMonitor(_) => {}
             Action::PrevFont => self.panels.font_nav -= 1,
             Action::NextFont => self.panels.font_nav += 1,
             Action::NextSlide => {
@@ -312,11 +402,10 @@ impl Core {
                 self.toast(ctx, msg.to_string());
             }
             Action::ToggleTextPanel => {
-                self.panels.text = !self.panels.text;
-                self.panels.focus_text = self.panels.text;
+                self.panels.focus_text = self.panels.toggle(|p| &mut p.text);
             }
             Action::TogglePurgePanel => {
-                self.panels.purge = !self.panels.purge;
+                self.panels.toggle(|p| &mut p.purge);
                 self.panels.purge_plan = None;
             }
             Action::ChangeFolder if self.folder_pick.is_none() => {
@@ -331,18 +420,11 @@ impl Core {
                 });
                 self.folder_pick = Some(rx);
             }
-            // As janelas de fonte e de cores usam ↑ ↓: só uma fica aberta
             Action::ToggleFilterPanel => {
-                self.panels.filter = !self.panels.filter;
-                if self.panels.filter {
-                    self.panels.font = false;
-                }
+                self.panels.toggle(|p| &mut p.filter);
             }
             Action::ToggleFontPanel => {
-                self.panels.font = !self.panels.font;
-                if self.panels.font {
-                    self.panels.filter = false;
-                }
+                self.panels.toggle(|p| &mut p.font);
                 self.panels.font_nav = 0;
                 self.panels.font_scroll = self.panels.font;
                 if self.panels.font && self.catalog.is_none() {
@@ -468,6 +550,18 @@ impl Core {
     /// projeção e da fonte (só na principal).
     fn draw_screen(&mut self, ui: &mut egui::Ui, scene: &view::Scene, show_errors: bool) {
         let ctx = ui.ctx().clone();
+        if self.identify {
+            // Cada janela identifica a própria tela (também a principal
+            // durante a projeção) e compara o vídeo com ela
+            let mut info = self.video_info(false);
+            let (title, screen) = self.projection.identify(&ctx);
+            info.screen = screen;
+            view::draw_identify(ui, &title, &info);
+            return;
+        }
+        let gallery = self.gallery_view();
+        let mut info = self.video_info(gallery.is_some());
+        info.screen = self.projection.screen_for(&ctx);
         let playback_error = self.player.as_ref().and_then(|p| p.last_error());
         let extra_error = if show_errors {
             self.player_error
@@ -478,11 +572,6 @@ impl Core {
         } else {
             None
         };
-        let gallery = self.gallery_view();
-        let fps = gallery
-            .is_none()
-            .then(|| self.player.as_ref().and_then(|p| p.fps()))
-            .flatten();
         let peek = self.always_peek || self.peek.is_some();
         let mut clicked = view::draw_main(
             ui,
@@ -490,7 +579,7 @@ impl Core {
             scene,
             gallery.as_ref(),
             peek,
-            fps,
+            &info,
             extra_error,
         );
         if let Some(primary) = self.panels_role(ctx.viewport_id()) {
@@ -863,6 +952,25 @@ impl Core {
     }
 
     /// A página atual da galeria, para desenhar (se ela estiver aberta).
+    /// Dados do vídeo atual para a barra. Na galeria o mpv não está tocando
+    /// o selecionado: só o tamanho do arquivo.
+    fn video_info(&mut self, in_gallery: bool) -> view::VideoInfo {
+        let path = self.state.current_path();
+        if self.file_size.as_ref().map(|(p, _)| p) != path.as_ref() {
+            self.file_size = path.map(|p| {
+                let bytes = std::fs::metadata(&p).ok().map(|m| m.len());
+                (p, bytes)
+            });
+        }
+        let player = self.player.as_ref().filter(|_| !in_gallery);
+        view::VideoInfo {
+            size: player.and_then(|p| p.video_size()),
+            bytes: self.file_size.as_ref().and_then(|(_, b)| *b),
+            fps: player.and_then(|p| p.fps()),
+            screen: None,
+        }
+    }
+
     fn gallery_view(&self) -> Option<view::GalleryView> {
         let g = self.gallery.cells.as_ref()?;
         let page = self.state.gallery_page();
@@ -1025,7 +1133,9 @@ impl CuratorApp {
             analysis_error: None,
             folder_pick: None,
             peek: None,
+            identify: false,
             always_peek: std::env::var("VIDEO_CURATOR_PEEK").is_ok_and(|v| v == "1"),
+            file_size: None,
         };
         CuratorApp {
             core: Arc::new(CoreCell(Mutex::new(core))),
@@ -1053,9 +1163,11 @@ impl CuratorApp {
 fn projection_ui(ui: &mut egui::Ui, cell: &CoreCell) {
     let ctx = ui.ctx().clone();
     let arrows = cell.lock().arrows();
-    let mut actions = view::input_actions(&ctx, arrows);
+    let actions = view::input_actions(&ctx, arrows);
     if ctx.input(|i| i.viewport().close_requested()) {
-        actions.push(Action::StopProjection);
+        // Alt+F4 fecha o app de qualquer tela, inclusive do projetor (quem só
+        // quer parar a projeção usa o Esc ou o F11)
+        ctx.send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::Close);
     }
     if !actions.is_empty() {
         // A janela principal atualiza a barra (e fecha esta janela, se for o caso)

@@ -52,6 +52,12 @@ pub enum Action {
     Escape,
     /// Mostra/esconde a janela de escolha de monitores (M).
     ToggleMonitorPanel,
+    /// Ctrl+M: liga/desliga o diagnóstico das telas (cada janela mostra o
+    /// monitor dela, a resolução e a proporção no lugar do vídeo).
+    ToggleIdentify,
+    /// Teclas 1 a 9 com a janela de monitores aberta: liga/desliga o monitor
+    /// de número n (contando de 1, como na janela).
+    ToggleMonitor(usize),
     /// ↑ / ↓: próxima / anterior combinação de borda e sombra da letra.
     NextLyricsEffect,
     PrevLyricsEffect,
@@ -659,6 +665,8 @@ impl AppState {
             | Action::StopProjection
             | Action::Escape
             | Action::ToggleMonitorPanel
+            | Action::ToggleIdentify
+            | Action::ToggleMonitor(_)
             | Action::ToggleFontPanel
             | Action::ToggleTextPanel
             | Action::NextSlide

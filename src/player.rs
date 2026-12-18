@@ -407,7 +407,7 @@ impl Player {
     }
 
     /// Tamanho do vídeo atual (após rotação/aspecto), se já conhecido.
-    fn video_size(&self) -> Option<(i32, i32)> {
+    pub fn video_size(&self) -> Option<(i32, i32)> {
         let w = self.shared.width.load(Ordering::Relaxed);
         let h = self.shared.height.load(Ordering::Relaxed);
         (w > 0 && h > 0).then_some((w as i32, h as i32))

@@ -71,7 +71,7 @@ pub(super) fn draw_gallery(
     scene: &Scene,
     gallery: &GalleryView,
     peek: bool,
-    fps: Option<f64>,
+    info: &VideoInfo,
     extra_error: Option<&str>,
 ) -> Vec<Action> {
     let mut actions = Vec::new();
@@ -178,7 +178,7 @@ pub(super) fn draw_gallery(
         );
     }
     if full || peek {
-        draw_gallery_bar(ui.ctx(), state, gallery, fps, extra_error);
+        draw_gallery_bar(ui.ctx(), state, gallery, info, extra_error);
     }
     actions
 }
@@ -211,7 +211,7 @@ pub(super) fn draw_gallery_bar(
     ctx: &egui::Context,
     state: &AppState,
     gallery: &GalleryView,
-    fps: Option<f64>,
+    info: &VideoInfo,
     extra_error: Option<&str>,
 ) {
     egui::Area::new(egui::Id::unique("barra-galeria"))
@@ -224,7 +224,7 @@ pub(super) fn draw_gallery_bar(
                 .inner_margin(Margin::symmetric(12, 6))
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
-                        info_row(ui, state, fps);
+                        info_row(ui, state, info);
                         let gray = Color32::from_gray(0xbb);
                         let (cols, rows) = state.grid();
                         ui.label(

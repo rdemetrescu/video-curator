@@ -21,11 +21,12 @@ pub struct Monitor {
 impl Monitor {
     pub fn describe(&self) -> String {
         format!(
-            "{}: {} — {}×{} em ({}, {}){}",
+            "{}: {} — {}×{} · {} em ({}, {}){}",
             self.index + 1,
             self.name,
             self.width,
             self.height,
+            crate::aspect::label(self.width as i32, self.height as i32),
             self.x,
             self.y,
             if self.primary { " · principal" } else { "" }

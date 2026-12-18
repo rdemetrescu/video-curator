@@ -3,6 +3,7 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod app;
+mod aspect;
 mod colors;
 mod curation;
 mod ffmpeg;
@@ -32,8 +33,11 @@ Teclas:
   ↑ ↓     Estilo da letra        F       Fonte da letra
   Shift+T Editar o texto (slides)  T  Próximo slide  Ctrl+T  Liga/desliga o temporizador
   H       Modo de exibição       M       Monitores       F11  Projetar/parar
+          (com a janela de monitores aberta, 1 2 3… ligam/desligam cada monitor)
   P       Trocar a pasta dos vídeos
   Shift   (segurado) espia indicadores e informações nos modos mais limpos do H
+  Ctrl+M  Diagnóstico das telas: cada uma mostra o monitor, a resolução e a
+          proporção dela, e as do vídeo para comparar (Ctrl+M ou Esc sai)
   V       Filtros: avaliação, tipo e cor (↑ ↓ escolhem a cor; o botão
           \"Analisar as cores\" prepara o filtro de cor)
   Shift+V Desliga todos os filtros
@@ -44,9 +48,10 @@ Teclas:
           PageUp/PageDown página, Home/End primeiro/último, + − tamanho
           da grade, Esc ou G volta)
   L       Esconde/mostra a letra
-  Esc  Fecha a janela aberta (fonte/texto/filtros/monitores/apagar); senão sai
+  Esc  Sai do diagnóstico das telas; fecha a janela aberta
+       (fonte/texto/filtros/monitores/apagar); senão sai
        da galeria (ou volta a ela); senão para a projeção
-  Alt+F4  Fecha o app (no projetor, para a projeção)
+  Alt+F4  Fecha o app (de qualquer tela, inclusive do projetor)
   Na janela de fonte (F): ↑ ↓ percorrem as fontes, ← → tamanho da letra
 
 Opções:

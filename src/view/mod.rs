@@ -34,6 +34,8 @@ use eframe::egui::{
 const LYRICS_FAMILY: &str = "letra";
 
 const BLUE: Color32 = Color32::from_rgb(0x25, 0x63, 0xeb);
+/// Alerta nos dados do vídeo: proporção ou resolução que não casam com a tela.
+const ORANGE: Color32 = Color32::from_rgb(0xf9, 0x73, 0x16);
 const YELLOW: Color32 = Color32::from_rgb(0xea, 0xb3, 0x08);
 const RED: Color32 = Color32::from_rgb(0xdc, 0x26, 0x26);
 const TEAL: Color32 = Color32::from_rgb(0x0d, 0x94, 0x88);
@@ -82,11 +84,11 @@ pub fn draw_main(
     scene: &Scene,
     gallery: Option<&GalleryView>,
     peek: bool,
-    fps: Option<f64>,
+    info: &VideoInfo,
     extra_error: Option<&str>,
 ) -> Vec<Action> {
     if let Some(gallery) = gallery {
-        return draw_gallery(ui, state, scene, gallery, peek, fps, extra_error);
+        return draw_gallery(ui, state, scene, gallery, peek, info, extra_error);
     }
     let rect = ui.max_rect();
     let painter = ui.painter();
@@ -95,13 +97,13 @@ pub fn draw_main(
         draw_exclusion_border(painter, rect);
     }
     match state.display_mode {
-        DisplayMode::Full => return draw_hud(ui.ctx(), rect, state, fps, extra_error),
+        DisplayMode::Full => return draw_hud(ui.ctx(), rect, state, info, extra_error),
         DisplayMode::Indicators => draw_indicators(ui.ctx(), state),
         DisplayMode::VideoOnly if peek => draw_indicators(ui.ctx(), state),
         DisplayMode::VideoOnly => {}
     }
     if peek {
-        draw_info_overlay(ui.ctx(), state, fps);
+        draw_info_overlay(ui.ctx(), state, info);
     }
     Vec::new()
 }
