@@ -48,7 +48,7 @@ struct Core {
     /// Análise de cores rodando (pela janela de filtros) e o último erro dela.
     analysis_job: Option<crate::colors::AnalysisJob>,
     analysis_error: Option<String>,
-    /// Janela de escolher pasta aberta (P): a resposta chega por aqui.
+    /// Janela de escolher pasta aberta (Ctrl+O): a resposta chega por aqui.
     folder_pick: Option<mpsc::Receiver<Option<PathBuf>>>,
     /// Shift segurado na janela com o foco (e qual é ela): todas as janelas
     /// espiam as informações juntas, não só a que recebe o teclado.
@@ -56,6 +56,8 @@ struct Core {
     /// Diagnóstico das telas (Ctrl+M liga, Ctrl+M ou Esc desliga): todas as
     /// janelas mostram a identificação da própria tela no lugar do vídeo.
     identify: bool,
+    /// Menu de teclas aberto (t), mostrado em todas as janelas.
+    menu: view::Menu,
     /// Espiar sempre, como se o Shift estivesse segurado
     /// (`VIDEO_CURATOR_PEEK=1`): para tirar capturas de tela.
     always_peek: bool,
@@ -175,7 +177,7 @@ impl Projection {
 struct Panels {
     monitor: bool,
     font: bool,
-    /// Filtros (V): avaliação, tipo e cor.
+    /// Filtros (f): avaliação, tipo e cor.
     filter: bool,
     text: bool,
     /// Apagar os excluídos (Shift+X).
@@ -185,8 +187,11 @@ struct Panels {
     font_nav: isize,
     /// Rolar a lista até a fonte atual (ao abrir, assim que houver catálogo).
     font_scroll: bool,
-    /// Pôr o cursor no editor de texto no próximo quadro (ao abrir com T).
+    /// Pôr o cursor no editor de texto no próximo quadro (ao abrir com t e).
     focus_text: bool,
+    /// Texto em edição na janela de texto: só vai para a tela com Ctrl+S;
+    /// fechar de outro jeito descarta.
+    text_draft: Option<String>,
     /// O que a janela de apagar vai apagar: calculado ao abrir e de novo
     /// depois de cada marcação, não a cada quadro (consulta o disco para cada
     /// vídeo).
@@ -203,13 +208,17 @@ impl Panels {
     /// Devolve se ela ficou aberta.
     fn toggle(&mut self, field: fn(&mut Panels) -> &mut bool) -> bool {
         let open = !*field(self);
+        self.close_all();
+        *field(self) = open;
+        open
+    }
+
+    fn close_all(&mut self) {
         self.monitor = false;
         self.font = false;
         self.filter = false;
         self.text = false;
         self.purge = false;
-        *field(self) = open;
-        open
     }
 }
 
@@ -221,7 +230,7 @@ struct Slides {
     /// Slide exibido e desde quando (para o temporizador).
     index: usize,
     since: Instant,
-    /// Troca automática (Ctrl+T). Começa ligada.
+    /// Troca automática (t t). Começa ligada.
     timer: bool,
 }
 
@@ -251,7 +260,7 @@ impl Slides {
             return (slides.into_iter().next().unwrap_or_default(), 0, total);
         }
         if self.timer {
-            let interval = Duration::from_secs(style.slide_interval_secs.max(1) as u64);
+            let interval = Duration::from_secs_f64(style.slide_interval_secs.max(0.5));
             if self.since.elapsed() >= interval {
                 self.index += 1;
                 self.since = Instant::now();
@@ -264,18 +273,20 @@ impl Slides {
         (slides[self.index].clone(), self.index, total)
     }
 
-    /// T: próximo slide. Devolve (slide, total) para o aviso, se há mais de um.
-    fn next(&mut self, style: &LyricsStyle) -> Option<(usize, usize)> {
+    /// Próximo (`delta` 1) ou anterior (-1) slide, à mão: desliga o
+    /// temporizador. Devolve (slide, total) para o aviso, se há mais de um.
+    fn step(&mut self, style: &LyricsStyle, delta: isize) -> Option<(usize, usize)> {
         let total = crate::style::split_slides(&style.text).len();
         if total <= 1 {
             return None;
         }
-        self.index = (self.index + 1) % total;
+        self.index = (self.index as isize + delta).rem_euclid(total as isize) as usize;
         self.since = Instant::now();
+        self.timer = false;
         Some((self.index + 1, total))
     }
 
-    /// Ctrl+T: liga/desliga o temporizador (e recomeça a contagem).
+    /// t t: liga/desliga o temporizador (e recomeça a contagem).
     fn toggle_timer(&mut self) {
         self.timer = !self.timer;
         self.since = Instant::now();
@@ -367,10 +378,7 @@ impl Core {
             Action::Escape => {}
             Action::ToggleIdentify => {
                 self.identify = !self.identify;
-                self.repaint_all(ctx);
-                for p in self.projection.ids() {
-                    ctx.request_repaint_of(p);
-                }
+                self.repaint_everywhere(ctx);
             }
             Action::ToggleMonitorPanel => {
                 self.panels.toggle(|p| &mut p.monitor);
@@ -387,22 +395,80 @@ impl Core {
             Action::ToggleMonitor(_) => {}
             Action::PrevFont => self.panels.font_nav -= 1,
             Action::NextFont => self.panels.font_nav += 1,
-            Action::NextSlide => {
-                if let Some((slide, total)) = self.slides.next(self.state.style()) {
-                    self.toast(ctx, format!("Slide {} de {}", slide, total));
+            Action::NextSlide | Action::PrevSlide => {
+                let delta = if action == Action::NextSlide { 1 } else { -1 };
+                let timer_was_on = self.slides.timer;
+                if let Some((slide, total)) = self.slides.step(self.state.style(), delta) {
+                    let note = if timer_was_on {
+                        " · temporizador desligado"
+                    } else {
+                        ""
+                    };
+                    self.toast(ctx, format!("Slide {} de {}{}", slide, total, note));
                 }
             }
             Action::ToggleSlideTimer => {
                 self.slides.toggle_timer();
                 let msg = if self.slides.timer {
-                    "Temporizador dos slides ligado"
+                    format!(
+                        "Temporizador dos slides ligado ({})",
+                        secs_label(self.state.style().slide_interval_secs)
+                    )
                 } else {
-                    "Temporizador dos slides parado (t avança)"
+                    "Temporizador dos slides desligado".to_string()
                 };
-                self.toast(ctx, msg.to_string());
+                self.toast(ctx, msg);
+            }
+            // O menu é mais uma janela: abrir fecha a que estiver aberta
+            Action::OpenTextMenu => {
+                self.panels.close_all();
+                self.set_menu(ctx, view::Menu::Text);
+            }
+            Action::CloseMenu => self.set_menu(ctx, view::Menu::None),
+            Action::StartIntervalInput => self.set_menu(ctx, view::Menu::Interval(String::new())),
+            Action::IntervalChar(c) => {
+                if let view::Menu::Interval(typed) = &mut self.menu {
+                    let c = if c == '.' { ',' } else { c };
+                    if typed.len() < 5 && !(c == ',' && typed.contains(',')) {
+                        typed.push(c);
+                    }
+                }
+                self.repaint_everywhere(ctx);
+            }
+            Action::IntervalBackspace => {
+                if let view::Menu::Interval(typed) = &mut self.menu {
+                    typed.pop();
+                }
+                self.repaint_everywhere(ctx);
+            }
+            Action::IntervalConfirm => {
+                let typed = match &self.menu {
+                    view::Menu::Interval(t) => t.replace(',', "."),
+                    _ => String::new(),
+                };
+                self.set_menu(ctx, view::Menu::None);
+                match typed.parse::<f64>() {
+                    Ok(secs) if (0.5..=600.0).contains(&secs) => {
+                        let mut style = self.state.style().clone();
+                        style.slide_interval_secs = secs;
+                        self.state.set_style(style);
+                        self.slides.timer = true;
+                        self.slides.since = Instant::now();
+                        self.toast(
+                            ctx,
+                            format!("Slides a cada {} · temporizador ligado", secs_label(secs)),
+                        );
+                    }
+                    _ if typed.is_empty() => {}
+                    _ => self.toast(ctx, "Intervalo inválido (de 0,5 a 600 s)".to_string()),
+                }
             }
             Action::ToggleTextPanel => {
-                self.panels.focus_text = self.panels.toggle(|p| &mut p.text);
+                let open = self.panels.toggle(|p| &mut p.text);
+                self.panels.focus_text = open;
+                if open {
+                    self.panels.text_draft = Some(self.state.style().text.clone());
+                }
             }
             Action::TogglePurgePanel => {
                 self.panels.toggle(|p| &mut p.purge);
@@ -471,7 +537,7 @@ impl Core {
         {
             self.toast(
                 ctx,
-                "Cores não analisadas: use o botão da janela de filtros (V)".to_string(),
+                "Cores não analisadas: use o botão da janela de filtros (f)".to_string(),
             );
         } else if matches!(
             action,
@@ -592,6 +658,14 @@ impl Core {
         );
         if let Some(primary) = self.panels_role(ctx.viewport_id()) {
             clicked.extend(self.draw_panels(&ctx, primary));
+        }
+        if self.menu != view::Menu::None {
+            view::draw_menu(
+                &ctx,
+                &self.menu,
+                self.slides.timer,
+                self.state.style().slide_interval_secs,
+            );
         }
         if let Some((text, since)) = &self.toast {
             if since.elapsed() < TOAST_DURATION {
@@ -739,22 +813,32 @@ impl Core {
         }
         if self.panels.text {
             let (_, index, total) = self.slides.current(ctx, self.state.style());
-            let timer_before = self.slides.timer;
-            let changed = view::draw_text_panel(
+            let draft = self
+                .panels
+                .text_draft
+                .get_or_insert_with(|| self.state.style().text.clone());
+            let event = view::draw_text_panel(
                 ctx,
                 &mut self.panels.text,
-                self.state.style(),
+                draft,
                 primary && std::mem::take(&mut self.panels.focus_text),
                 (index, total),
-                &mut self.slides.timer,
+                primary,
             );
-            if self.slides.timer != timer_before {
-                self.slides.since = Instant::now();
+            match event {
+                Some(view::TextPanelEvent::Save) => {
+                    let mut style = self.state.style().clone();
+                    style.text = draft.clone();
+                    self.state.set_style(style);
+                    self.panels.text = false;
+                    self.panels.text_draft = None;
+                    self.toast(ctx, "Letra salva".to_string());
+                    self.repaint_everywhere(ctx);
+                }
+                Some(view::TextPanelEvent::Discard) => self.panels.text = false,
+                None => {}
             }
-            if let Some(style) = changed {
-                self.state.set_style(style);
-                self.repaint_all(ctx);
-            }
+            self.sync_text_draft(ctx);
         }
         if self.panels.font {
             let catalog = self.catalog.as_ref().and_then(|c| c.get());
@@ -877,6 +961,33 @@ impl Core {
         if *font != self.applied_font {
             self.font_error = view::setup_fonts(ctx, font.as_ref()).err();
             self.applied_font = font.clone();
+        }
+    }
+
+    /// Redesenha todas as janelas (a principal e as de projeção).
+    fn repaint_everywhere(&self, ctx: &egui::Context) {
+        self.repaint_all(ctx);
+        for p in self.projection.ids() {
+            ctx.request_repaint_of(p);
+        }
+    }
+
+    /// Abre, troca ou fecha o menu de teclas (aparece em todas as janelas).
+    fn set_menu(&mut self, ctx: &egui::Context, menu: view::Menu) {
+        self.menu = menu;
+        self.repaint_everywhere(ctx);
+    }
+
+    /// A janela de texto foi fechada sem Ctrl+S (Esc, X, outra janela
+    /// aberta): descarta o rascunho, avisando se havia alteração.
+    fn sync_text_draft(&mut self, ctx: &egui::Context) {
+        if self.panels.text {
+            return;
+        }
+        if let Some(draft) = self.panels.text_draft.take() {
+            if draft != self.state.style().text {
+                self.toast(ctx, "Alteração da letra descartada".to_string());
+            }
         }
     }
 
@@ -1049,6 +1160,7 @@ impl Core {
         for a in actions {
             self.handle(ctx, a);
         }
+        self.sync_text_draft(ctx);
         self.sync_peek(ctx);
         self.poll_folder_pick(ctx);
         self.poll_analysis(ctx);
@@ -1157,6 +1269,7 @@ impl CuratorApp {
             folder_pick: None,
             peek: None,
             identify: false,
+            menu: view::Menu::None,
             always_peek: std::env::var("VIDEO_CURATOR_PEEK").is_ok_and(|v| v == "1"),
             file_size: None,
         };
@@ -1185,8 +1298,11 @@ impl CuratorApp {
 /// (vídeo, letra e, conforme o modo do H, barra ou indicadores).
 fn projection_ui(ui: &mut egui::Ui, cell: &CoreCell) {
     let ctx = ui.ctx().clone();
-    let arrows = cell.lock().arrows();
-    let actions = view::input_actions(&ctx, arrows);
+    let (arrows, menu) = {
+        let core = cell.lock();
+        (core.arrows(), core.menu.clone())
+    };
+    let actions = view::input_actions(&ctx, arrows, &menu);
     if ctx.input(|i| i.viewport().close_requested()) {
         // Alt+F4 fecha o app de qualquer tela, inclusive do projetor (quem só
         // quer parar a projeção usa o Esc ou o F11)
@@ -1248,7 +1364,7 @@ impl eframe::App for CuratorApp {
         let cell = self.core.clone();
         let mut core = cell.lock();
 
-        let actions = view::input_actions(&ctx, core.arrows());
+        let actions = view::input_actions(&ctx, core.arrows(), &core.menu);
         let scene = core.tick(&ctx, actions, Some(frame));
 
         let core = &mut *core;
@@ -1275,4 +1391,9 @@ impl eframe::App for CuratorApp {
         // Libera o mpv e os recursos GL enquanto o contexto ainda está ativo.
         self.core.lock().player = None;
     }
+}
+
+/// Segundos para os avisos: "5 s", "2,5 s".
+fn secs_label(secs: f64) -> String {
+    format!("{} s", view::fmt_number(secs))
 }

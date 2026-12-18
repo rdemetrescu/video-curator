@@ -66,34 +66,47 @@ pub enum Action {
     /// Letra maior / menor (← → com a janela de fonte aberta).
     BiggerLyrics,
     SmallerLyrics,
-    /// Mostra/esconde a janela de escolha da fonte da letra (F).
+    /// Mostra/esconde a janela de escolha da fonte da letra (t f).
     ToggleFontPanel,
-    /// Mostra/esconde a janela de edição do texto da letra (Shift+T).
+    /// Mostra/esconde a janela de edição do texto da letra (t e).
     ToggleTextPanel,
-    /// Próximo bloco (slide) do texto (t).
+    /// Próximo / anterior bloco (slide) do texto (t n / t p, PageDown /
+    /// PageUp). Passar à mão desliga o temporizador.
     NextSlide,
-    /// Liga/desliga a troca automática dos slides (Ctrl+T).
+    PrevSlide,
+    /// Liga/desliga a troca automática dos slides (t t).
     ToggleSlideTimer,
+    /// t: abre o menu de texto (estilo which-key: a próxima tecla escolhe).
+    OpenTextMenu,
+    /// Fecha o menu de teclas (escolhida a opção, Esc ou tecla de fora).
+    CloseMenu,
+    /// t i: digitar o intervalo dos slides no menu (números e vírgula,
+    /// Backspace apaga, Enter confirma e liga o temporizador).
+    StartIntervalInput,
+    IntervalChar(char),
+    IntervalBackspace,
+    IntervalConfirm,
     /// ↑ / ↓ com a janela de fontes aberta: fonte anterior / próxima da lista.
     PrevFont,
     NextFont,
-    /// V: abre/fecha a janela de filtros (avaliação, tipo e cor).
+    /// f: abre/fecha a janela de filtros (avaliação, tipo e cor).
     ToggleFilterPanel,
     /// ↑ / ↓ com a janela de filtros aberta: grupo anterior / próximo da lista
     /// (que começa por "todas").
     PrevColorGroup,
     NextColorGroup,
-    /// Shift+V: desliga todos os filtros (avaliação, tipo e cor).
+    /// Shift+F: desliga todos os filtros (avaliação, tipo e cor).
     ClearFilters,
-    /// A: próximo filtro de avaliação (todos → favoritos → excluídos → não
+    /// a (com a janela de filtros aberta): próximo filtro de avaliação (todos → favoritos → excluídos → não
     /// avaliados).
     CycleRatingFilter,
-    /// Shift+C: próximo filtro de tipo (todos → fundos → contadores).
+    /// t (com a janela de filtros aberta): próximo filtro de tipo (todos →
+    /// fundos → contadores).
     CycleKindFilter,
     /// Cliques na janela de filtros.
     SetRatingFilter(RatingFilter),
     SetKindFilter(KindFilter),
-    /// P: escolher outra pasta de vídeos.
+    /// Ctrl+O: escolher outra pasta de vídeos.
     ChangeFolder,
     /// Shift+X: janela para apagar os vídeos marcados para excluir.
     TogglePurgePanel,
@@ -677,7 +690,14 @@ impl AppState {
             | Action::ToggleFontPanel
             | Action::ToggleTextPanel
             | Action::NextSlide
+            | Action::PrevSlide
             | Action::ToggleSlideTimer
+            | Action::OpenTextMenu
+            | Action::CloseMenu
+            | Action::StartIntervalInput
+            | Action::IntervalChar(_)
+            | Action::IntervalBackspace
+            | Action::IntervalConfirm
             | Action::PrevFont
             | Action::NextFont
             | Action::ToggleFilterPanel

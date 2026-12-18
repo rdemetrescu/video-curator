@@ -43,8 +43,9 @@ pub struct LyricsStyle {
     pub shadow: bool,
     /// Texto exibido sobre o vídeo, exatamente como foi digitado.
     pub text: String,
-    /// Segundos entre um slide e o próximo, com o temporizador ligado.
-    pub slide_interval_secs: u32,
+    /// Segundos entre um slide e o próximo, com o temporizador ligado (aceita
+    /// fração, ex.: 2,5; os arquivos antigos guardavam número inteiro).
+    pub slide_interval_secs: f64,
     /// Tamanho da letra de cada fonte (pelo nome da família; "" = a padrão),
     /// em % do tamanho padrão, que acompanha a largura da tela. Fonte que não
     /// está aqui usa 100%.
@@ -62,7 +63,7 @@ impl Default for LyricsStyle {
             outline: false,
             shadow: true,
             text: SAMPLE_LYRICS.to_string(),
-            slide_interval_secs: 5,
+            slide_interval_secs: 5.0,
             font_sizes: BTreeMap::new(),
         }
     }
@@ -292,7 +293,7 @@ mod tests {
         let s: LyricsStyle = serde_json::from_str(r#"{"outline": true}"#).unwrap();
         assert!(s.outline && s.shadow && s.font.is_none());
         assert_eq!(s.text, SAMPLE_LYRICS);
-        assert_eq!(s.slide_interval_secs, 5);
+        assert_eq!(s.slide_interval_secs, 5.0);
         assert_eq!(s.size_percent(), 100);
     }
 }

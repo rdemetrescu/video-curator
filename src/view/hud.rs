@@ -60,22 +60,19 @@ pub(super) fn shortcuts(ui: &mut egui::Ui) {
     let items: &[(&[&str], &str)] = &[
         (&["←", "→"], "Trocar"),
         (&["↑", "↓"], "Estilo da letra"),
-        (&["Shift+T"], "Texto"),
-        (&["T"], "Próximo slide"),
-        (&["Ctrl+T"], "Temporizador"),
-        (&["F"], "Fonte"),
-        (&["B"], "Letra preta neste vídeo"),
-        (&["H"], "Modo de Exibição"),
-        (&["S"], "Preencher/original"),
+        (&["t"], "Texto, fonte, slides…"),
+        (&["PgDn", "PgUp"], "Slides"),
+        (&["b"], "Letra preta neste vídeo"),
+        (&["l"], "Esconder letra"),
+        (&["h"], "Modo de Exibição"),
+        (&["s"], "Preencher/original"),
+        (&["f"], "Filtros"),
+        (&["g"], "Galeria"),
+        (&["m"], "Monitores"),
         (&["Ctrl+M"], "Diagnóstico das telas"),
-        (&["V"], "Filtros"),
-        (&["G"], "Galeria"),
-        (&["L"], "Esconder letra"),
         (&["F11"], "Projetar"),
-        (&["Alt+F4"], "Sair"),
-        (&["M"], "Monitores"),
         (&["Shift+X"], "Apagar excluídos"),
-        (&["P"], "Pasta"),
+        (&["Ctrl+O"], "Pasta"),
     ];
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = Vec2::new(0.0, 4.0);
@@ -250,7 +247,7 @@ pub(super) fn warning_chip(ui: &mut egui::Ui, text: &str) {
 /// Só a linha de informações, no canto da barra (Shift segurado nos modos
 /// "só indicadores" e "só vídeo").
 pub(super) fn draw_info_overlay(ctx: &egui::Context, state: &AppState, info: &VideoInfo) {
-    egui::Area::new(egui::Id::unique("info-shift"))
+    let shown = egui::Area::new(egui::Id::unique("info-shift"))
         .anchor(Align2::LEFT_BOTTOM, Vec2::new(20.0, -20.0))
         .order(egui::Order::Foreground)
         .show(ctx, |ui| {
@@ -262,6 +259,7 @@ pub(super) fn draw_info_overlay(ctx: &egui::Context, state: &AppState, info: &Vi
                     ui.horizontal(|ui| info_row(ui, state, info));
                 });
         });
+    note_bottom_bar(ctx, shown.response.rect);
 }
 
 /// Barra inferior completa (modo "tudo" do H). Devolve as ações dos botões
@@ -276,7 +274,7 @@ pub fn draw_hud(
     let mut actions = Vec::new();
     let width = (screen.width() - 40.0).max(200.0);
 
-    egui::Area::new(egui::Id::unique("hud"))
+    let shown = egui::Area::new(egui::Id::unique("hud"))
         .anchor(Align2::LEFT_BOTTOM, Vec2::new(20.0, -20.0))
         .order(egui::Order::Foreground)
         .show(ctx, |ui| {
@@ -365,6 +363,7 @@ pub fn draw_hud(
                     );
                 });
         });
+    note_bottom_bar(ctx, shown.response.rect);
     actions
 }
 
@@ -384,7 +383,7 @@ pub fn draw_indicators(ctx: &egui::Context, state: &AppState) {
     if icons.is_empty() {
         return;
     }
-    egui::Area::new(egui::Id::unique("indicadores"))
+    let shown = egui::Area::new(egui::Id::unique("indicadores"))
         .anchor(Align2::RIGHT_BOTTOM, Vec2::new(-20.0, -20.0))
         .order(egui::Order::Foreground)
         .interactable(false)
@@ -406,6 +405,7 @@ pub fn draw_indicators(ctx: &egui::Context, state: &AppState) {
                     });
                 });
         });
+    note_bottom_bar(ctx, shown.response.rect);
 }
 
 pub(super) fn indicator_width(icon: Indicator) -> f32 {
@@ -721,6 +721,121 @@ fn draw_line(painter: &egui::Painter, cx: f32, y: f32, line: &[Piece], size: f32
     height
 }
 
+/// Onde fica, nesta janela, o topo do que está desenhado embaixo neste
+/// quadro (a barra, a linha do Shift, os indicadores, a barra da galeria).
+fn bottom_bar_id(ctx: &egui::Context) -> egui::Id {
+    egui::Id::unique(("topo-da-barra", ctx.viewport_id()))
+}
+
+/// Começo de um quadro: nada desenhado embaixo ainda.
+pub(super) fn reset_bottom_bar(ctx: &egui::Context) {
+    // O id antes do data_mut: ler o contexto lá dentro trava (o egui já está
+    // com ele travado)
+    let id = bottom_bar_id(ctx);
+    ctx.data_mut(|d| d.remove::<f32>(id));
+}
+
+/// Anota uma área desenhada embaixo (para o menu de teclas ficar acima dela).
+pub(super) fn note_bottom_bar(ctx: &egui::Context, rect: Rect) {
+    let id = bottom_bar_id(ctx);
+    ctx.data_mut(|d| {
+        let top = d
+            .get_temp::<f32>(id)
+            .map_or(rect.top(), |t| t.min(rect.top()));
+        d.insert_temp(id, top);
+    });
+}
+
+/// Quadro do menu de teclas (estilo which-key.nvim): centralizado, logo
+/// acima do que estiver desenhado embaixo (a barra, por exemplo). Mostra as
+/// opções do menu aberto, ou o intervalo sendo digitado.
+pub fn draw_menu(ctx: &egui::Context, menu: &Menu, timer: bool, interval: f64) {
+    let interval = format!("{} s", fmt_number(interval));
+    let screen = ctx.content_rect();
+    let id = bottom_bar_id(ctx);
+    let above = ctx
+        .data(|d| d.get_temp::<f32>(id))
+        .map_or(20.0, |top| screen.bottom() - top + 12.0);
+    egui::Area::new(egui::Id::unique("menu-teclas"))
+        .anchor(Align2::CENTER_BOTTOM, Vec2::new(0.0, -above))
+        .order(egui::Order::Foreground)
+        .interactable(false)
+        .show(ctx, |ui| {
+            egui::Frame::new()
+                .fill(Color32::from_rgba_unmultiplied(15, 15, 15, 235))
+                .stroke(Stroke::new(1.0, BORDER_GRAY))
+                .corner_radius(CornerRadius::same(12))
+                .inner_margin(Margin::symmetric(18, 12))
+                .show(ui, |ui| {
+                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+                    let gray = Color32::from_gray(0xbb);
+                    match menu {
+                        Menu::None => {}
+                        Menu::Text => {
+                            ui.label(
+                                RichText::new("t  Texto da letra")
+                                    .size(16.0)
+                                    .strong()
+                                    .color(Color32::WHITE),
+                            );
+                            ui.add_space(6.0);
+                            let timer_label = if timer {
+                                "Desligar o temporizador"
+                            } else {
+                                "Ligar o temporizador"
+                            };
+                            let set_interval = format!("Intervalo dos slides (agora {interval})");
+                            let items: [(&str, &str); 6] = [
+                                ("e", "Editar o texto"),
+                                ("f", "Fonte"),
+                                ("n", "Próximo slide"),
+                                ("p", "Slide anterior"),
+                                ("t", timer_label),
+                                ("i", &set_interval),
+                            ];
+                            egui::Grid::new("menu-itens")
+                                .num_columns(2)
+                                .spacing(Vec2::new(12.0, 6.0))
+                                .show(ui, |ui| {
+                                    for (key, label) in items {
+                                        let mut job = LayoutJob::default();
+                                        kbd_job(&mut job, key);
+                                        ui.label(job);
+                                        ui.label(RichText::new(label).size(15.0).color(Color32::WHITE));
+                                        ui.end_row();
+                                    }
+                                });
+                            ui.add_space(6.0);
+                            ui.label(RichText::new("Esc cancela").size(12.0).color(gray));
+                        }
+                        Menu::Interval(typed) => {
+                            ui.horizontal(|ui| {
+                                ui.label(
+                                    RichText::new("Intervalo dos slides:")
+                                        .size(16.0)
+                                        .color(Color32::WHITE),
+                                );
+                                // O que foi digitado, com um cursor no fim
+                                ui.label(
+                                    RichText::new(format!("{typed}▏ s"))
+                                        .size(16.0)
+                                        .strong()
+                                        .color(YELLOW),
+                                );
+                            });
+                            ui.label(
+                                RichText::new(format!(
+                                    "Agora: {interval} · Enter confirma e liga o temporizador · Esc cancela"
+                                ))
+                                .size(12.0)
+                                .color(gray),
+                            );
+                        }
+                    }
+                });
+        });
+}
+
 pub fn draw_toast(ctx: &egui::Context, text: &str) {
     egui::Area::new(egui::Id::unique("aviso"))
         .anchor(Align2::CENTER_TOP, Vec2::new(0.0, 30.0))
@@ -739,7 +854,7 @@ pub fn draw_toast(ctx: &egui::Context, text: &str) {
         });
 }
 
-pub(super) fn fmt_number(x: f64) -> String {
+pub fn fmt_number(x: f64) -> String {
     if (x - x.round()).abs() < 0.005 {
         format!("{}", x.round() as i64)
     } else {

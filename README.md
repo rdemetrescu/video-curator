@@ -89,26 +89,21 @@ video-curator ~/Vídeos/fundos
 | Shift+X | Apagar os vídeos marcados com X: mostra a lista e, se você confirmar, manda para a lixeira |
 | E / D / C / B | Tags `escurecer` / `devagar` / `contador` / `letra-preta` |
 | ↑ ↓ | Estilo da letra: normal → sombra → borda |
-| F | Fonte da letra (↑ ↓ percorrem as fontes, ← → mudam o tamanho; cada fonte guarda o seu tamanho) |
 | B | Letra preta (com borda e sombra brancas) só neste vídeo, para fundos claros. É a tag `letra-preta`: fica gravada e vale também na galeria e na projeção |
-| Shift+T | Editar o texto da letra. Blocos separados por uma linha em branco viram slides; o intervalo (padrão 5 s) é configurado na mesma janela |
-| T | Próximo slide |
-| Ctrl+T | Liga/desliga a troca automática dos slides (começa ligada) |
+| t | Menu de texto: aparece na tela com as opções, e a próxima tecla escolhe (Esc cancela). **e** edita o texto da letra (blocos separados por uma linha em branco viram slides; Ctrl+S salva, Esc descarta). **f** escolhe a fonte (↑ ↓ percorrem as fontes, ← → mudam o tamanho; cada fonte guarda o seu tamanho). **n** / **p** próximo / anterior slide (desligam o temporizador). **t** liga/desliga a troca automática dos slides (começa ligada). **i** digita o intervalo entre os slides em segundos (aceita 2,5) e Enter, que já liga o temporizador |
+| PageDown / PageUp | Próximo / anterior slide, como n / p do menu de texto (é o que o passador de slides sem fio manda) |
 | S | Vídeo preenchendo a tela (padrão: cobre a tela toda, cortando o que sobra) ↔ no tamanho original: na proporção do vídeo, nunca ampliado, reduzido só se for maior que a tela, centralizado com bordas pretas. Na janela principal, mostra em miniatura o que o projetor mostra |
 | H | Modo de exibição: tudo → só indicadores → só vídeo (vale também na projeção) |
 | Shift (segurado) | Nos modos "só indicadores" e "só vídeo", mostra os indicadores e a linha com contador, paleta, nome e os dados do vídeo (largura×altura, proporção, duração, tamanho do arquivo e fps) enquanto estiver apertado |
 | Ctrl+M | Diagnóstico das telas: no lugar do vídeo e da letra, cada janela (a principal e cada projetor) mostra o monitor dela, a resolução e a proporção, e embaixo as do vídeo atual, em selo laranja o que não casa com aquela tela. Ctrl+M de novo ou Esc sai |
-| V | Filtros de visualização: avaliação, tipo e cor (veja abaixo); ↑ ↓ escolhem a cor (← → só andam dentro dos filtros; os outros atalhos continuam valendo) |
-| Shift+V | Desliga todos os filtros |
-| A | Filtro de avaliação: todos → favoritos → excluídos → não avaliados |
-| Shift+C | Filtro de tipo: todos → fundos → contadores |
+| f | Filtros de visualização: avaliação, tipo e cor (veja abaixo). Com a janela aberta, **a** troca a avaliação (todos → favoritos → excluídos → não avaliados), **t** o tipo (todos → fundos → contadores) e ↑ ↓ a cor (← → só andam dentro dos filtros; os outros atalhos continuam valendo) |
+| Shift+F | Desliga todos os filtros |
 | G | Galeria: vários vídeos ao mesmo tempo numa grade (veja abaixo) |
 | L | Esconde / mostra a letra (na tela normal e na galeria) |
-| P | Trocar a pasta dos vídeos |
+| Ctrl+O | Trocar a pasta dos vídeos |
 | M | Escolher os monitores da projeção (padrão: os secundários). Com a janela aberta, as teclas 1, 2, 3… ligam e desligam cada monitor |
 | F11 | Projetar / parar a projeção |
 | Esc | Sai do diagnóstico das telas (Ctrl+M). Fecha a janela aberta (fonte, texto, filtros, monitores, apagar). Sem janela aberta, sai da galeria (ou volta para ela, se o vídeo foi aberto por lá). Depois, para a projeção. Não fecha o app |
-| Alt+F4 | Fecha o app, de qualquer tela (inclusive do projetor) |
 
 As janelas de fonte, texto, filtros, monitores e apagar também aparecem na
 projeção em tela cheia, em todos os projetores.
@@ -136,15 +131,15 @@ inferior direito, e também em cada quadrinho da galeria:
 ## A letra
 
 A letra de exemplo serve para ver se o texto fica legível em cada vídeo, do
-jeito que vai aparecer no culto. A janela **F** escolhe a fonte (entre as
-instaladas no computador), o peso e o tamanho; ↑ ↓ fora da janela trocam o
-efeito (normal, sombra ou borda). **Shift+T** edita o texto: cada bloco
-separado por uma linha em branco vira um slide. Tudo isso fica gravado e vale
-para todos os vídeos.
+jeito que vai aparecer no culto. O menu de texto (**t**) junta o que é da
+letra: **t f** escolhe a fonte (entre as instaladas no computador), o peso e o
+tamanho, e **t e** edita o texto: cada bloco separado por uma linha em branco
+vira um slide (Ctrl+S salva). ↑ ↓ fora das janelas trocam o efeito (normal,
+sombra ou borda). Tudo isso fica gravado e vale para todos os vídeos.
 
-![Janela de fonte (F) aberta sobre o vídeo: lista das fontes instaladas, peso, efeito e tamanho, com a letra ao fundo](docs/screenshots/fonte.jpg)
+![Janela de fonte (t f) aberta sobre o vídeo: lista das fontes instaladas, peso, efeito e tamanho, com a letra ao fundo](docs/screenshots/fonte.jpg)
 
-<img src="docs/screenshots/texto.png" width="450" alt="Janela de texto (Shift+T): três blocos separados por linhas em branco viram três slides, trocados sozinhos a cada 5 segundos">
+<img src="docs/screenshots/texto.png" width="450" alt="Janela de texto (t e): três blocos separados por linhas em branco viram três slides, trocados sozinhos a cada 5 segundos">
 
 A cor da letra é a exceção: ela é branca em todos os vídeos, e só fica preta
 (com borda e sombra brancas) naqueles em que você aperta **B**, os de fundo
@@ -158,7 +153,7 @@ na galeria e na projeção.
 Alguns vídeos são **contadores**: a contagem regressiva que roda antes do culto
 começar. Marque esses com **C** (tag `contador`). Eles aparecem **sem a letra
 por cima**, na tela normal, na galeria e na projeção, porque no culto eles não
-levam texto. O filtro de tipo (**Shift+C**) separa os fundos dos contadores.
+levam texto. O filtro de tipo (**t** na janela de filtros) separa os fundos dos contadores.
 
 ![Contador (tag "contador" acesa na barra): o vídeo aparece sem a letra por cima](docs/screenshots/contador.jpg)
 
@@ -180,7 +175,7 @@ projeção.
 2. Passe por eles com ← →. Aperte Espaço nos que você quer e X nos que não
    servem. Use E, D e C para lembrar de ajustes que vai fazer no Holyrics, e B nos
    de fundo claro, que pedem letra preta.
-3. Use os filtros (V): "não avaliados" mostra só o que falta, e a cor agrupa
+3. Use os filtros (f): "não avaliados" mostra só o que falta, e a cor agrupa
    os parecidos. A galeria (G) ajuda a comparar vários de uma vez.
 4. Aperte Shift+X para mandar para a lixeira os vídeos marcados com X.
 5. Importe no Holyrics os vídeos que você selecionou.
@@ -190,7 +185,7 @@ projeção.
 Aperte **G** para ver vários vídeos tocando ao mesmo tempo numa grade, já com a
 letra em miniatura (do jeito que vai ficar no telão, só que menor), as
 marcações e o efeito de escurecer e devagar em cada quadrinho. Ela segue os
-filtros (V) e aparece também em todos os projetores. As marcações dos
+filtros (f) e aparece também em todos os projetores. As marcações dos
 quadrinhos seguem o modo do H (e o Shift), e o L esconde a letra, como na tela
 normal. Enquanto a galeria está aberta, o vídeo grande fica pausado.
 
@@ -215,18 +210,18 @@ excluídos (Shift+X) apaga as prévias deles também.
 
 ## Filtros
 
-A janela **V** junta três filtros, que se combinam (por exemplo, "favoritos
+A janela **f** junta três filtros, que se combinam (por exemplo, "favoritos
 azuis"). Eles valem na tela normal e na galeria:
 
-- **Avaliação** (atalho **A**): todos, favoritos, excluídos ou não avaliados
+- **Avaliação** (**a** com a janela aberta): todos, favoritos, excluídos ou não avaliados
   (nem favoritado nem marcado para excluir).
-- **Tipo** (atalho **Shift+C**): todos, só fundos (a maioria) ou só contadores
+- **Tipo** (**t** com a janela aberta): todos, só fundos (a maioria) ou só contadores
   (tag `contador`).
 - **Cor** (↑ ↓ com a janela aberta): os grupos da análise de cores, abaixo.
 
-![Janela de filtros (V) sobre a galeria, com o filtro de cor "Azul": a contagem de cada opção aparece ao lado, e o rodapé mostra "1 / 29" e o chip "Cor: Azul"](docs/screenshots/filtros.jpg)
+![Janela de filtros (f) sobre a galeria, com o filtro de cor "Azul": a contagem de cada opção aparece ao lado, e o rodapé mostra "1 / 29" e o chip "Cor: Azul"](docs/screenshots/filtros.jpg)
 
-Os filtros ligados aparecem no rodapé e **Shift+V** desliga todos. Trocar
+Os filtros ligados aparecem no rodapé e **Shift+F** desliga todos. Trocar
 qualquer filtro volta para o primeiro vídeo da lista (1/N). Ao marcar um
 vídeo que sai do filtro (por exemplo, favoritar com "não avaliados"), ele
 continua na tela até você passar para o próximo; na galeria, a seleção vai
@@ -234,7 +229,7 @@ direto para o vizinho.
 
 ## Cores dos vídeos
 
-Aperte **V** e clique em **Analisar as cores**. O app tira 8 quadros de cada
+Aperte **f** e clique em **Analisar as cores**. O app tira 8 quadros de cada
 vídeo e calcula o brilho, a paleta e a família de cor: Azul, Roxo, Vermelho,
 Laranja, Amarelo, Verde, Ciano, Rosa ou Sem cor. Leva alguns segundos por
 vídeo, e dá para continuar usando o app enquanto isso. O resultado fica em

@@ -17,9 +17,88 @@ pub enum Arrows {
     Gallery,
 }
 
+/// Menu de teclas aberto (estilo which-key.nvim): a próxima tecla escolhe a
+/// opção, em vez de valer como atalho direto.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum Menu {
+    #[default]
+    None,
+    /// t: texto/letra (e editar, f fonte, n/p slides, t temporizador, i
+    /// intervalo).
+    Text,
+    /// t i: digitando o intervalo dos slides (o que já foi digitado).
+    Interval(String),
+}
+
+/// Teclas com um menu aberto. Toda tecla fecha o menu (`CloseMenu`); as do
+/// menu também fazem a ação dela. Ao digitar o intervalo, os números e a
+/// vírgula chegam como texto.
+fn menu_actions(i: &egui::InputState, menu: &Menu) -> Vec<Action> {
+    let mut out = Vec::new();
+    for ev in &i.events {
+        match (menu, ev) {
+            (Menu::Interval(_), egui::Event::Text(text)) => {
+                for c in text
+                    .chars()
+                    .filter(|c| c.is_ascii_digit() || *c == ',' || *c == '.')
+                {
+                    out.push(Action::IntervalChar(c));
+                }
+            }
+            (
+                _,
+                egui::Event::Key {
+                    key,
+                    pressed: true,
+                    modifiers,
+                    ..
+                },
+            ) => {
+                // Modificador sozinho não conta como tecla
+                if matches!(
+                    key,
+                    Key::ShiftLeft
+                        | Key::ShiftRight
+                        | Key::ControlLeft
+                        | Key::ControlRight
+                        | Key::AltLeft
+                        | Key::AltRight
+                ) {
+                    continue;
+                }
+                match menu {
+                    Menu::None => {}
+                    Menu::Text => {
+                        out.push(Action::CloseMenu);
+                        let plain = !modifiers.ctrl && !modifiers.alt;
+                        let action = match key {
+                            Key::E if plain => Some(Action::ToggleTextPanel),
+                            Key::F if plain => Some(Action::ToggleFontPanel),
+                            Key::N if plain => Some(Action::NextSlide),
+                            Key::P if plain => Some(Action::PrevSlide),
+                            Key::T if plain => Some(Action::ToggleSlideTimer),
+                            Key::I if plain => Some(Action::StartIntervalInput),
+                            _ => None,
+                        };
+                        out.extend(action);
+                    }
+                    Menu::Interval(_) => match key {
+                        Key::Backspace => out.push(Action::IntervalBackspace),
+                        Key::Enter => out.push(Action::IntervalConfirm),
+                        Key::Escape => out.push(Action::CloseMenu),
+                        _ => {}
+                    },
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
 /// Converte as teclas pressionadas neste quadro em ações. Funciona igual na
 /// janela principal e nas de projeção.
-pub fn input_actions(ctx: &egui::Context, arrows: Arrows) -> Vec<Action> {
+pub fn input_actions(ctx: &egui::Context, arrows: Arrows, menu: &Menu) -> Vec<Action> {
     let browsing_fonts = arrows == Arrows::Fonts;
     let grid = arrows == Arrows::Gallery;
     // Digitando num campo de texto, as teclas são do campo. Só na busca de
@@ -30,6 +109,10 @@ pub fn input_actions(ctx: &egui::Context, arrows: Arrows) -> Vec<Action> {
     if typing && !(browsing_fonts && in_search) {
         return Vec::new();
     }
+    if *menu != Menu::None {
+        return ctx.input(|i| menu_actions(i, menu));
+    }
+    let filters = arrows == Arrows::Colors;
     let actions = ctx.input(|i| {
         let mut out = Vec::new();
         for ev in &i.events {
@@ -45,12 +128,12 @@ pub fn input_actions(ctx: &egui::Context, arrows: Arrows) -> Vec<Action> {
             };
             let ctrl = modifiers.ctrl || modifiers.command || modifiers.mac_cmd;
             if ctrl || modifiers.alt {
-                // Atalhos com Ctrl: Ctrl+T liga/desliga o temporizador e
-                // Ctrl+M o diagnóstico das telas
+                // Atalhos com Ctrl: Ctrl+M o diagnóstico das telas e Ctrl+O
+                // trocar a pasta
                 if ctrl && !modifiers.alt && !modifiers.shift && !*repeat && !typing {
                     match key {
-                        Key::T => out.push(Action::ToggleSlideTimer),
                         Key::M => out.push(Action::ToggleIdentify),
+                        Key::O => out.push(Action::ChangeFolder),
                         _ => {}
                     }
                 }
@@ -71,6 +154,9 @@ pub fn input_actions(ctx: &egui::Context, arrows: Arrows) -> Vec<Action> {
                 Key::ArrowUp if grid => Some(Action::GridMove(0, -1)),
                 Key::PageDown if grid => Some(Action::GridPage(1)),
                 Key::PageUp if grid => Some(Action::GridPage(-1)),
+                // Passador de slides sem fio (manda PageDown / PageUp)
+                Key::PageDown => Some(Action::NextSlide),
+                Key::PageUp => Some(Action::PrevSlide),
                 Key::ArrowRight => Some(Action::Next),
                 Key::ArrowLeft => Some(Action::Prev),
                 _ if *repeat => None, // só as setas (e PageUp/Down) repetem
@@ -88,19 +174,19 @@ pub fn input_actions(ctx: &egui::Context, arrows: Arrows) -> Vec<Action> {
                 Key::X => Some(Action::ToggleStatus(Status::Excluir)),
                 Key::E => Some(Action::ToggleTagNamed(TAG_ESCURECER)),
                 Key::D => Some(Action::ToggleTagNamed(TAG_DEVAGAR)),
-                Key::C if modifiers.shift => Some(Action::CycleKindFilter),
                 Key::C => Some(Action::ToggleTagNamed(TAG_CONTADOR)),
-                Key::F => Some(Action::ToggleFontPanel),
-                Key::T if modifiers.shift => Some(Action::ToggleTextPanel),
-                Key::T => Some(Action::NextSlide),
+                // Filtros: f abre a janela; dentro dela, a e t circulam a
+                // avaliação e o tipo. Shift+F limpa (de qualquer lugar).
+                Key::F if modifiers.shift => Some(Action::ClearFilters),
+                Key::F => Some(Action::ToggleFilterPanel),
+                Key::A if filters && !modifiers.shift => Some(Action::CycleRatingFilter),
+                Key::T if filters && !modifiers.shift => Some(Action::CycleKindFilter),
+                // t (fora dos filtros): menu de texto/letra
+                Key::T if !modifiers.shift => Some(Action::OpenTextMenu),
                 Key::B => Some(Action::ToggleTagNamed(TAG_LETRA_PRETA)),
                 Key::H => Some(Action::CycleDisplayMode),
                 Key::S => Some(Action::ToggleFill),
-                Key::V if modifiers.shift => Some(Action::ClearFilters),
-                Key::A => Some(Action::CycleRatingFilter),
-                Key::V => Some(Action::ToggleFilterPanel),
                 Key::M => Some(Action::ToggleMonitorPanel),
-                Key::P => Some(Action::ChangeFolder),
                 Key::F11 => Some(Action::ToggleProjection),
                 Key::Num1 => Some(Action::ToggleMonitor(1)),
                 Key::Num2 => Some(Action::ToggleMonitor(2)),
@@ -135,4 +221,108 @@ pub fn input_actions(ctx: &egui::Context, arrows: Arrows) -> Vec<Action> {
         });
     }
     actions
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn key(key: Key, modifiers: egui::Modifiers) -> egui::Event {
+        egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        }
+    }
+
+    /// As ações de um quadro em que chegaram `events`.
+    fn actions(events: Vec<egui::Event>, arrows: Arrows, menu: &Menu) -> Vec<Action> {
+        let ctx = egui::Context::default();
+        let mut out = Vec::new();
+        let input = egui::RawInput {
+            events,
+            ..Default::default()
+        };
+        let mut output = ctx.run_ui(input, |ui| out = input_actions(ui.ctx(), arrows, menu));
+        // Sem janela de verdade: descarta as texturas que o egui pediria
+        output.textures_delta.clear();
+        out
+    }
+
+    const NONE: egui::Modifiers = egui::Modifiers::NONE;
+    const SHIFT: egui::Modifiers = egui::Modifiers::SHIFT;
+
+    #[test]
+    fn menu_de_texto() {
+        let main = |k, m| actions(vec![key(k, m)], Arrows::Style, &Menu::None);
+        assert_eq!(main(Key::T, NONE), [Action::OpenTextMenu]);
+        let text = |k, m| actions(vec![key(k, m)], Arrows::Style, &Menu::Text);
+        assert_eq!(
+            text(Key::E, NONE),
+            [Action::CloseMenu, Action::ToggleTextPanel]
+        );
+        assert_eq!(
+            text(Key::F, NONE),
+            [Action::CloseMenu, Action::ToggleFontPanel]
+        );
+        assert_eq!(text(Key::N, NONE), [Action::CloseMenu, Action::NextSlide]);
+        assert_eq!(text(Key::P, NONE), [Action::CloseMenu, Action::PrevSlide]);
+        assert_eq!(
+            text(Key::T, NONE),
+            [Action::CloseMenu, Action::ToggleSlideTimer]
+        );
+        assert_eq!(
+            text(Key::I, NONE),
+            [Action::CloseMenu, Action::StartIntervalInput]
+        );
+        // Tecla de fora (e Esc) só fecha o menu
+        assert_eq!(text(Key::X, NONE), [Action::CloseMenu]);
+        assert_eq!(text(Key::Escape, NONE), [Action::CloseMenu]);
+        // Apertar só o Shift ainda não fecha
+        assert_eq!(text(Key::ShiftLeft, SHIFT), []);
+    }
+
+    #[test]
+    fn digitando_o_intervalo() {
+        let menu = Menu::Interval(String::new());
+        let got = actions(vec![egui::Event::Text("2,5x".into())], Arrows::Style, &menu);
+        assert_eq!(
+            got,
+            [
+                Action::IntervalChar('2'),
+                Action::IntervalChar(','),
+                Action::IntervalChar('5')
+            ]
+        );
+        let got = actions(vec![key(Key::Backspace, NONE)], Arrows::Style, &menu);
+        assert_eq!(got, [Action::IntervalBackspace]);
+        let got = actions(vec![key(Key::Enter, NONE)], Arrows::Style, &menu);
+        assert_eq!(got, [Action::IntervalConfirm]);
+        let got = actions(vec![key(Key::Escape, NONE)], Arrows::Style, &menu);
+        assert_eq!(got, [Action::CloseMenu]);
+    }
+
+    #[test]
+    fn filtros_slides_e_pasta() {
+        let main = |k, m| actions(vec![key(k, m)], Arrows::Style, &Menu::None);
+        assert_eq!(main(Key::F, NONE), [Action::ToggleFilterPanel]);
+        assert_eq!(main(Key::F, SHIFT), [Action::ClearFilters]);
+        // a e t de filtro só com a janela de filtros aberta
+        assert_eq!(main(Key::A, NONE), []);
+        let filters = |k| actions(vec![key(k, NONE)], Arrows::Colors, &Menu::None);
+        assert_eq!(filters(Key::A), [Action::CycleRatingFilter]);
+        assert_eq!(filters(Key::T), [Action::CycleKindFilter]);
+        assert_eq!(main(Key::PageDown, NONE), [Action::NextSlide]);
+        assert_eq!(main(Key::PageUp, NONE), [Action::PrevSlide]);
+        assert_eq!(
+            main(Key::O, egui::Modifiers::COMMAND),
+            [Action::ChangeFolder]
+        );
+        // Atalhos antigos não fazem mais nada
+        assert_eq!(main(Key::P, NONE), []);
+        assert_eq!(main(Key::V, NONE), []);
+        assert_eq!(main(Key::T, egui::Modifiers::COMMAND), []);
+    }
 }

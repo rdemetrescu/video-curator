@@ -214,7 +214,7 @@ pub(super) fn draw_gallery_bar(
     info: &VideoInfo,
     extra_error: Option<&str>,
 ) {
-    egui::Area::new(egui::Id::unique("barra-galeria"))
+    let shown = egui::Area::new(egui::Id::unique("barra-galeria"))
         .anchor(Align2::LEFT_BOTTOM, Vec2::new(16.0, -10.0))
         .order(egui::Order::Foreground)
         .show(ctx, |ui| {
@@ -269,4 +269,5 @@ pub(super) fn draw_gallery_bar(
                     });
                 });
         });
+    note_bottom_bar(ctx, shown.response.rect);
 }

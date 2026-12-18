@@ -25,36 +25,39 @@ fn print_help() {
         "Uso: video-curator [PASTA] [opções]
 
 Sem opções, abre o curador numa janela nativa. Sem PASTA, usa a última pasta
-aberta ou pergunta qual é (P troca a pasta com o app aberto).
+aberta ou pergunta qual é (Ctrl+O troca a pasta com o app aberto).
 
 Teclas:
   ← →     Trocar vídeo           Espaço  Selecionar      X  Marcar para excluir
   E D C B Tags escurecer/devagar/contador/letra-preta (letra preta neste vídeo)
-  ↑ ↓     Estilo da letra        F       Fonte da letra
-  Shift+T Editar o texto (slides)  T  Próximo slide  Ctrl+T  Liga/desliga o temporizador
+  ↑ ↓     Estilo da letra        L       Esconde/mostra a letra
+  t       Menu de texto (aparece na tela; a próxima tecla escolhe):
+            e  Editar o texto (Ctrl+S salva, Esc descarta)
+            f  Fonte da letra (↑ ↓ percorrem as fontes, ← → tamanho da letra)
+            n  Próximo slide     p  Slide anterior (desligam o temporizador)
+            t  Liga/desliga o temporizador dos slides
+            i  Intervalo dos slides: digite os segundos e Enter (liga o temporizador)
+  PgDn PgUp  Próximo / anterior slide (o passador de slides sem fio)
   H       Modo de exibição       M       Monitores       F11  Projetar/parar
           (com a janela de monitores aberta, 1 2 3… ligam/desligam cada monitor)
-  P       Trocar a pasta dos vídeos
+  Ctrl+O  Trocar a pasta dos vídeos
   S       Vídeo preenchendo a tela (corta o que sobra) ↔ no tamanho original
           (na proporção dele, sem ampliar; reduzido se não couber; bordas pretas)
   Shift   (segurado) espia indicadores e informações nos modos mais limpos do H
   Ctrl+M  Diagnóstico das telas: cada uma mostra o monitor, a resolução e a
           proporção dela, e as do vídeo para comparar (Ctrl+M ou Esc sai)
-  V       Filtros: avaliação, tipo e cor (↑ ↓ escolhem a cor; o botão
-          \"Analisar as cores\" prepara o filtro de cor)
-  Shift+V Desliga todos os filtros
-  A       Filtro de avaliação: todos → favoritos → excluídos → não avaliados
-  Shift+C Filtro de tipo: todos → fundos → contadores
+  f       Filtros (avaliação, tipo e cor). Com a janela aberta: a avaliação
+          (todos → favoritos → excluídos → não avaliados), t tipo (todos →
+          fundos → contadores), ↑ ↓ cor; o botão \"Analisar as cores\"
+          prepara o filtro de cor
+  Shift+F Desliga todos os filtros
   Shift+X Apagar os excluídos (vão para a lixeira)
   G       Galeria: grade com vários vídeos (setas escolhem, Enter abre,
           PageUp/PageDown página, Home/End primeiro/último, + − tamanho
           da grade, Esc ou G volta)
-  L       Esconde/mostra a letra
   Esc  Sai do diagnóstico das telas; fecha a janela aberta
        (fonte/texto/filtros/monitores/apagar); senão sai
        da galeria (ou volta a ela); senão para a projeção
-  Alt+F4  Fecha o app (de qualquer tela, inclusive do projetor)
-  Na janela de fonte (F): ↑ ↓ percorrem as fontes, ← → tamanho da letra
 
 Opções:
   --purge     Apaga DE VEZ os vídeos marcados com \"excluir\" e remove do

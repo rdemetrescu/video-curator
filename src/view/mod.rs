@@ -90,6 +90,7 @@ pub fn draw_main(
     info: &VideoInfo,
     extra_error: Option<&str>,
 ) -> Vec<Action> {
+    reset_bottom_bar(ui.ctx());
     if let Some(gallery) = gallery {
         return draw_gallery(ui, state, scene, gallery, peek, info, extra_error);
     }

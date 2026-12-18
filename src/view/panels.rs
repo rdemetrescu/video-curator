@@ -1,4 +1,4 @@
-//! Janelas sobre o vídeo: monitores (M), fonte (F), texto (Shift+T),
+//! Janelas sobre o vídeo: monitores (m), fonte (t f), texto (t e),
 //! filtros (V) e apagar os excluídos (Shift+X).
 
 use super::*;
@@ -152,6 +152,8 @@ pub fn draw_font_panel(
             if shown.is_empty() {
                 ui.label("Nenhuma fonte encontrada.");
             }
+            // Separa a lista do peso e dos ajustes da fonte escolhida
+            ui.separator();
 
             if let Some(font) = &style.font {
                 if let Some(fam) = catalog.find(&font.family) {
@@ -185,38 +187,59 @@ pub fn draw_font_panel(
                 // Tamanho da fonte que está escolhida (cada uma guarda o seu)
                 ui.label("Tamanho:");
                 let mut size = new.size_percent();
-                ui.add(
-                    egui::DragValue::new(&mut size)
-                        .range(crate::style::SIZE_MIN..=crate::style::SIZE_MAX)
-                        .speed(1.0)
-                        .suffix("%"),
-                );
+                // Borda na cor da fonte selecionada na lista: é o tamanho
+                // atual (o "100%" ao lado é um botão)
+                let selected = ui.visuals().selection.bg_fill;
+                egui::Frame::new()
+                    .stroke(Stroke::new(2.0, selected))
+                    .corner_radius(CornerRadius::same(5))
+                    .inner_margin(Margin::same(1))
+                    .show(ui, |ui| {
+                        ui.add(
+                            egui::DragValue::new(&mut size)
+                                .range(crate::style::SIZE_MIN..=crate::style::SIZE_MAX)
+                                .speed(1.0)
+                                .suffix("%"),
+                        );
+                    });
                 if size != 100 && ui.button("100%").clicked() {
                     size = 100;
                 }
                 new.set_size_percent(size);
             });
             ui.weak(
-                "↑ ↓ percorrem as fontes, ← → mudam o tamanho. Feche (F) para as setas \
+                "↑ ↓ percorrem as fontes, ← → mudam o tamanho. Feche (Esc) para as setas \
                  voltarem a trocar vídeo e estilo.",
             );
         });
     (new != *style).then_some(new)
 }
 
-/// Janela (Shift+T) para editar o texto da letra. Blocos separados por linha
-/// em branco viram slides. `focus`: põe o cursor no texto (ao abrir).
-/// `slide`: (slide exibido, total). `timer`: troca automática dos slides.
-/// Devolve o estilo novo quando o texto ou o intervalo mudam.
+/// O que aconteceu na janela de texto.
+pub enum TextPanelEvent {
+    /// Ctrl+S: o rascunho vai para a tela.
+    Save,
+    /// Esc com o cursor no texto: descarta e fecha.
+    Discard,
+}
+
+/// Janela (t e) para editar o texto da letra. Edita um rascunho (`draft`):
+/// a letra na tela só muda com Ctrl+S; Esc ou fechar descarta. Só a janela
+/// hospedeira (`primary`) lê Ctrl+S e Esc (as cópias nos projetores só
+/// acompanham).
 pub fn draw_text_panel(
     ctx: &egui::Context,
     open: &mut bool,
-    style: &LyricsStyle,
+    draft: &mut String,
     focus: bool,
     slide: (usize, usize),
-    timer: &mut bool,
-) -> Option<LyricsStyle> {
-    let mut new = style.clone();
+    primary: bool,
+) -> Option<TextPanelEvent> {
+    let mut event = None;
+    if primary && ctx.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, Key::S)) {
+        event = Some(TextPanelEvent::Save);
+    }
+    let esc = ctx.input(|i| i.key_pressed(Key::Escape));
     egui::Window::new("Texto da letra")
         .open(open)
         .collapsible(false)
@@ -229,7 +252,7 @@ pub fn draw_text_panel(
                 .max_height(360.0)
                 .show(ui, |ui| {
                     ui.add(
-                        egui::TextEdit::multiline(&mut new.text)
+                        egui::TextEdit::multiline(draft)
                             .desired_rows(10)
                             .desired_width(f32::INFINITY),
                     )
@@ -238,6 +261,11 @@ pub fn draw_text_panel(
             if focus {
                 editor.request_focus();
             }
+            // O Esc tira o cursor do texto (o egui faz isso): aqui, também
+            // descarta e fecha. Sem o cursor no texto, o Esc normal fecha.
+            if primary && esc && editor.lost_focus() {
+                event = Some(TextPanelEvent::Discard);
+            }
             ui.horizontal(|ui| {
                 let (shown, total) = slide;
                 match total {
@@ -245,24 +273,19 @@ pub fn draw_text_panel(
                     1 => ui.label("1 slide"),
                     _ => ui.label(format!("Slide {} de {}", shown + 1, total)),
                 };
-                if new.text != crate::style::SAMPLE_LYRICS
-                    && ui.button("Texto de exemplo").clicked()
+                if *draft != crate::style::SAMPLE_LYRICS && ui.button("Texto de exemplo").clicked()
                 {
-                    new.text = crate::style::SAMPLE_LYRICS.to_string();
+                    *draft = crate::style::SAMPLE_LYRICS.to_string();
                 }
             });
             ui.horizontal(|ui| {
-                ui.checkbox(timer, "Trocar sozinho a cada");
-                ui.add(
-                    egui::DragValue::new(&mut new.slide_interval_secs)
-                        .range(1..=600)
-                        .suffix(" s"),
-                );
-                ui.weak("(Ctrl+T)");
+                if ui.button("Salvar (Ctrl+S)").clicked() {
+                    event = Some(TextPanelEvent::Save);
+                }
+                ui.weak("Esc descarta as alterações");
             });
-            ui.weak("t: próximo slide · Esc sai do campo de texto; de novo, fecha a janela");
         });
-    (new != *style).then_some(new)
+    event
 }
 
 /// Cor de amostra de cada grupo na janela de filtros.
@@ -291,7 +314,7 @@ pub enum FilterPanelEvent {
     Action(Action),
 }
 
-/// Janela (tecla V) de filtros: avaliação, tipo e grupo de cor. ↑ ↓ trocam o
+/// Janela (tecla f) de filtros: avaliação, tipo e grupo de cor. ↑ ↓ trocam o
 /// grupo (tratados em `input_actions`); um clique também. Sem análise, ou com
 /// vídeos novos, oferece analisar; `analyzing` é o andamento (feitos, total).
 pub fn draw_filter_panel(
@@ -310,7 +333,7 @@ pub fn draw_filter_panel(
         .default_pos(Pos2::new(20.0, 20.0))
         .show(ctx, |ui| {
             ui.set_max_width(300.0);
-            ui.strong("Avaliação (A)");
+            ui.strong("Avaliação (a)");
             ui.horizontal_wrapped(|ui| {
                 for f in RatingFilter::ALL {
                     let label = format!("{} ({})", f.label(), state.count_with_rating(f));
@@ -321,7 +344,7 @@ pub fn draw_filter_panel(
                 }
             });
             ui.add_space(4.0);
-            ui.strong("Tipo (Shift+C)");
+            ui.strong("Tipo (t)");
             ui.horizontal_wrapped(|ui| {
                 for f in KindFilter::ALL {
                     let label = format!("{} ({})", f.label(), state.count_with_kind(f));
@@ -368,7 +391,7 @@ pub fn draw_filter_panel(
                     }
                 }
                 ui.add_space(4.0);
-                ui.weak("Shift+V limpa todos os filtros · V ou Esc fecha");
+                ui.weak("Shift+F limpa todos os filtros · f ou Esc fecha");
                 ui.separator();
             } else {
                 ui.label("As cores dos vídeos desta pasta ainda não foram analisadas.");
