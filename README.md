@@ -3,7 +3,7 @@
 Ferramenta para **escolher os vídeos de fundo** que vão para o Holyrics (ou outro
 software de projeção do culto).
 
-![Tela principal: vídeo de fundo com a letra por cima e a barra com as teclas e as marcações](docs/screenshots/tela-principal.jpg)
+![Tela principal: vídeo de fundo com a letra por cima e a barra com os dados do vídeo (a proporção 16:9 em laranja, porque a tela é 16:10), as teclas e as marcações](docs/screenshots/tela-principal.jpg)
 
 Quem baixa pacotes de fundos acaba com dezenas de vídeos parecidos e precisa
 decidir quais valem a pena. O curador mostra um vídeo de cada vez, já com um
@@ -23,8 +23,12 @@ favorito, excluir, "precisa escurecer", "deixar mais devagar"...
 - Marca cada vídeo como **selecionado** ou **excluir**, e com as tags
   **escurecer**, **devagar**, **contador** e **letra-preta**.
 - Simula a letra: fonte, tamanho, sombra ou borda, letra preta nos vídeos de
-  fundo claro, e texto em slides que passam sozinhos.
-- Projeta em tela cheia no monitor ou projetor escolhido (F11).
+  fundo claro, e texto em slides que passam sozinhos ou à mão (inclusive pelo
+  passador de slides sem fio).
+- Mostra a resolução, a proporção, a duração, o tamanho e o fps de cada vídeo,
+  e avisa em laranja quando ele é menor que a tela ou tem outra proporção.
+- Projeta em tela cheia no monitor ou projetor escolhido (F11), preenchendo a
+  tela ou no tamanho original do vídeo (S).
 - Filtra os vídeos pela avaliação (favoritos, excluídos, não avaliados), pelo
   tipo (fundos ou contadores) e pela cor dominante (Azul, Roxo, Vermelho...).
 - Apaga de uma vez os vídeos marcados para excluir.
@@ -37,6 +41,7 @@ e ainda assim vão para a lixeira do sistema.
 
 Os pacotes prontos ficam na página de
 [Releases](https://github.com/rdemetrescu/video-curator/releases).
+O que mudou em cada versão está no [CHANGELOG](CHANGELOG.md).
 
 ### Windows
 
@@ -71,7 +76,10 @@ Funciona no Ubuntu (GNOME), no KDE e em outros ambientes.
 Na primeira vez, o app abre a janela do sistema para você escolher a pasta onde
 estão os vídeos. Nas vezes seguintes, ele abre direto na última pasta usada.
 
-Para trocar de pasta com o app aberto, aperte **P**.
+Para trocar de pasta com o app aberto, aperte **Ctrl+O**.
+
+O app lista os vídeos `.mp4`, `.mov`, `.mkv`, `.webm` e `.avi` da pasta (sem
+entrar nas subpastas).
 
 Quem prefere o terminal também pode passar a pasta direto:
 
@@ -82,28 +90,45 @@ video-curator ~/Vídeos/fundos
 
 ## Teclas
 
+Tanto faz maiúscula ou minúscula (com ou sem Shift), menos em três letras:
+**Shift+X** e **Shift+F** são outros atalhos, e o **t** só funciona sem Shift.
+
+**Vídeos e marcações**
+
 | Tecla | Ação |
 |---|---|
 | ← → | Trocar vídeo |
-| Espaço / X | Selecionar / marcar para excluir |
+| Espaço / X | Selecionar (favorito) / marcar para excluir |
+| E / D / C / B | Tags `escurecer` / `devagar` / `contador` / `letra-preta` (veja Marcações) |
 | Shift+X | Apagar os vídeos marcados com X: mostra a lista e, se você confirmar, manda para a lixeira |
-| E / D / C / B | Tags `escurecer` / `devagar` / `contador` / `letra-preta` |
-| ↑ ↓ | Estilo da letra: normal → sombra → borda |
-| B | Letra preta (com borda e sombra brancas) só neste vídeo, para fundos claros. É a tag `letra-preta`: fica gravada e vale também na galeria e na projeção |
-| t | Menu de texto: aparece na tela com as opções, e a próxima tecla escolhe (Esc cancela). **e** edita o texto da letra (blocos separados por uma linha em branco viram slides; Ctrl+S salva, Esc descarta). **f** escolhe a fonte (↑ ↓ percorrem as fontes, ← → mudam o tamanho; cada fonte guarda o seu tamanho). **n** / **p** próximo / anterior slide (desligam o temporizador). **t** liga/desliga a troca automática dos slides (começa ligada). **i** digita o intervalo entre os slides em segundos (aceita 2,5) e Enter, que já liga o temporizador |
-| PageDown / PageUp | Próximo / anterior slide, como n / p do menu de texto (é o que o passador de slides sem fio manda) |
-| S | Vídeo preenchendo a tela (padrão: cobre a tela toda, cortando o que sobra) ↔ no tamanho original: na proporção do vídeo, nunca ampliado, reduzido só se for maior que a tela, centralizado com bordas pretas. Na janela principal, mostra em miniatura o que o projetor mostra |
-| H | Modo de exibição: tudo → só indicadores → só vídeo (vale também na projeção) |
-| Shift (segurado) | Nos modos "só indicadores" e "só vídeo", mostra os indicadores e a linha com contador, paleta, nome e os dados do vídeo (largura×altura, proporção, duração, tamanho do arquivo e fps) enquanto estiver apertado |
-| Ctrl+M | Diagnóstico das telas: no lugar do vídeo e da letra, cada janela (a principal e cada projetor) mostra o monitor dela, a resolução e a proporção, e embaixo as do vídeo atual, em selo laranja o que não casa com aquela tela. Ctrl+M de novo ou Esc sai |
-| f | Filtros de visualização: avaliação, tipo e cor (veja abaixo). Com a janela aberta, **a** troca a avaliação (todos → favoritos → excluídos → não avaliados), **t** o tipo (todos → fundos → contadores) e ↑ ↓ a cor (← → só andam dentro dos filtros; os outros atalhos continuam valendo) |
-| Shift+F | Desliga todos os filtros |
 | G | Galeria: vários vídeos ao mesmo tempo numa grade (veja abaixo) |
-| L | Esconde / mostra a letra (na tela normal e na galeria) |
+| f | Filtros: avaliação, tipo e cor (veja abaixo). Com a janela aberta, **a** troca a avaliação, **t** o tipo e ↑ ↓ a cor |
+| Shift+F | Desliga todos os filtros |
 | Ctrl+O | Trocar a pasta dos vídeos |
+
+**Letra e slides**
+
+| Tecla | Ação |
+|---|---|
+| ↑ ↓ | Estilo da letra: normal → sombra → borda |
+| L | Esconde / mostra a letra (na tela normal e na galeria) |
+| t | Menu de texto (veja A letra): **e** editar o texto, **f** fonte, **n** / **p** próximo / anterior slide, **t** liga/desliga o temporizador, **i** intervalo dos slides |
+| PageDown / PageUp | Próximo / anterior slide (é o que o passador de slides sem fio manda) |
+
+**Tela e projeção**
+
+| Tecla | Ação |
+|---|---|
+| H | Modo de exibição: tudo → só indicadores → só vídeo (vale também na projeção) |
+| Shift (segurado) | Nos modos "só indicadores" e "só vídeo", mostra os indicadores e a linha de informações enquanto estiver apertado |
+| S | Vídeo preenchendo a tela ↔ no tamanho original (veja Dados do vídeo e da tela) |
 | M | Escolher os monitores da projeção (padrão: os secundários). Com a janela aberta, as teclas 1, 2, 3… ligam e desligam cada monitor |
 | F11 | Projetar / parar a projeção |
-| Esc | Sai do diagnóstico das telas (Ctrl+M). Fecha a janela aberta (fonte, texto, filtros, monitores, apagar). Sem janela aberta, sai da galeria (ou volta para ela, se o vídeo foi aberto por lá). Depois, para a projeção. Não fecha o app |
+| Ctrl+M | Diagnóstico das telas (veja Dados do vídeo e da tela). Ctrl+M de novo ou Esc sai |
+| Esc | Volta um passo: sai do diagnóstico das telas ou do menu de texto; fecha a janela aberta; sai da galeria (ou volta para ela, se o vídeo foi aberto por lá); para a projeção. Não fecha o app: para sair, feche a janela |
+
+Só uma janela (fonte, texto, filtros, monitores, apagar) fica aberta por vez:
+abrir uma fecha a outra.
 
 As janelas de fonte, texto, filtros, monitores e apagar também aparecem na
 projeção em tela cheia, em todos os projetores.
@@ -131,15 +156,28 @@ inferior direito, e também em cada quadrinho da galeria:
 ## A letra
 
 A letra de exemplo serve para ver se o texto fica legível em cada vídeo, do
-jeito que vai aparecer no culto. O menu de texto (**t**) junta o que é da
-letra: **t f** escolhe a fonte (entre as instaladas no computador), o peso e o
-tamanho, e **t e** edita o texto: cada bloco separado por uma linha em branco
-vira um slide (Ctrl+S salva). ↑ ↓ fora das janelas trocam o efeito (normal,
-sombra ou borda). Tudo isso fica gravado e vale para todos os vídeos.
+jeito que vai aparecer no culto. ↑ ↓ trocam o efeito (normal, sombra ou
+borda), e o resto fica no **menu de texto**: aperte **t** e aparece um quadro
+com as opções; a próxima tecla escolhe (Esc ou qualquer outra tecla cancela).
+
+<img src="docs/screenshots/menu-texto.png" width="374" alt="Menu de texto (t) sobre o vídeo: e editar o texto, f fonte, n próximo slide, p slide anterior, t desligar o temporizador, i intervalo dos slides (agora 5 s); Esc cancela">
+
+| Depois do t | Ação |
+|---|---|
+| e | Editar o texto da letra. Cada bloco separado por uma linha em branco vira um slide. A letra na tela só muda quando você salva (**Ctrl+S**); Esc ou fechar a janela descarta as alterações |
+| f | Escolher a fonte (entre as instaladas no computador), o peso e o tamanho. ↑ ↓ percorrem as fontes e ← → mudam o tamanho; cada fonte guarda o seu tamanho |
+| n / p | Próximo / anterior slide. Passar à mão desliga o temporizador |
+| t | Liga / desliga a troca automática dos slides (começa ligada) |
+| i | Intervalo entre os slides: digite os segundos (aceita fração, como 2,5) e Enter, que já liga o temporizador |
+
+Para passar os slides com um passador sem fio, use **PageDown** e **PageUp**
+(o que o passador manda): fazem o mesmo que **t n** e **t p**. Tudo isso
+(fonte, tamanho, efeito, texto e intervalo) fica gravado e vale para todos os
+vídeos.
 
 ![Janela de fonte (t f) aberta sobre o vídeo: lista das fontes instaladas, peso, efeito e tamanho, com a letra ao fundo](docs/screenshots/fonte.jpg)
 
-<img src="docs/screenshots/texto.png" width="450" alt="Janela de texto (t e): três blocos separados por linhas em branco viram três slides, trocados sozinhos a cada 5 segundos">
+<img src="docs/screenshots/texto.png" width="450" alt="Janela de texto (t e): três blocos separados por linhas em branco viram três slides, com o botão Salvar (Ctrl+S); Esc descarta as alterações">
 
 A cor da letra é a exceção: ela é branca em todos os vídeos, e só fica preta
 (com borda e sombra brancas) naqueles em que você aperta **B**, os de fundo
@@ -167,7 +205,45 @@ etc.) também aparecem nos projetores. Se a janela principal estiver num
 monitor que recebe a projeção, ela é minimizada. **F11** ou **Esc** param a
 projeção.
 
-<img src="docs/screenshots/monitores.png" width="450" alt="Janela de monitores (M): lista dos monitores com resolução e posição, e o botão Projetar (F11)">
+Na janela de monitores, cada um aparece com a resolução e a proporção (16:9,
+21:9...), e as teclas **1**, **2**, **3**… ligam e desligam cada um. Monitores
+em pé (girados) aparecem com a proporção em pé (9:16, 10:16...).
+
+<img src="docs/screenshots/monitores.png" width="450" alt="Janela de monitores (M): lista dos monitores com resolução, proporção e posição, as teclas 1, 2, 3… para ligar e desligar cada um, e o botão Projetar (F11)">
+
+## Dados do vídeo e da tela
+
+Ao lado do nome do vídeo, a barra mostra a resolução, a proporção, a duração,
+o tamanho do arquivo e o fps, por exemplo `1920×1080 · 16:9 · 15 s · 12 MB ·
+30 fps`. Duas dessas informações viram um **selo laranja** quando não casam
+com a tela onde o vídeo aparece (o projetor, quando está projetando; senão, o
+monitor da janela):
+
+- **Resolução:** o vídeo é menor que a tela em alguma medida (um 1280×720 num
+  projetor 1920×1080, ou um 1920×1080 num monitor 1920×1200). Para preencher a
+  tela, ele vai ser ampliado e pode ficar borrado.
+- **Proporção:** a do vídeo é outra (um 4:3 numa tela 16:9). Preenchendo a
+  tela, ele vai ser cortado em cima e embaixo, ou dos lados.
+
+As proporções aparecem com os nomes usados no mercado, mesmo quando a conta
+não é exata: 1366×768 é 16:9, e 2560×1080 e 3440×1440 são 21:9. Vídeos e telas
+com o mesmo nome não ganham o selo de proporção.
+
+**S** troca como o vídeo ocupa a tela:
+
+- **Preenchendo** (o padrão): cobre a tela toda, sem faixas pretas, cortando o
+  que sobra.
+- **Tamanho original:** o vídeo fica na proporção dele, centralizado, com o
+  resto em preto. Nunca é ampliado: um vídeo menor que a tela fica menor, com
+  bordas pretas em volta, e um maior é reduzido até caber. Na janela
+  principal, mostra em miniatura o que o projetor mostra.
+
+**Ctrl+M** liga o diagnóstico das telas: no lugar do vídeo e da letra, cada
+janela (a principal e cada projetor) mostra qual monitor ela é, a resolução e
+a proporção dele e, embaixo, as do vídeo atual, com os mesmos selos laranja.
+← → continuam trocando de vídeo, para comparar. Ctrl+M de novo ou Esc sai.
+
+<img src="docs/screenshots/diagnostico.png" width="600" alt="Diagnóstico das telas (Ctrl+M) no monitor 1 (eDP-1): a tela é 1920×1200, proporção 16:10; embaixo, o vídeo 1920×1080 e 16:9, os dois em selo laranja porque não casam com a tela">
 
 ## Fluxo sugerido
 
@@ -176,7 +252,8 @@ projeção.
    servem. Use E, D e C para lembrar de ajustes que vai fazer no Holyrics, e B nos
    de fundo claro, que pedem letra preta.
 3. Use os filtros (f): "não avaliados" mostra só o que falta, e a cor agrupa
-   os parecidos. A galeria (G) ajuda a comparar vários de uma vez.
+   os parecidos. A galeria (G) ajuda a comparar vários de uma vez, e os selos
+   laranja apontam os vídeos pequenos ou de outra proporção.
 4. Aperte Shift+X para mandar para a lixeira os vídeos marcados com X.
 5. Importe no Holyrics os vídeos que você selecionou.
 
@@ -203,7 +280,8 @@ normal. Enquanto a galeria está aberta, o vídeo grande fica pausado.
 Tocar os vídeos originais em grade seria pesado demais (cada um é decodificado
 inteiro, mesmo aparecendo pequeno). Por isso, na primeira vez, o app gera uma
 **prévia** de cada vídeo: uma cópia de 10 segundos em 480x270, de uns 150 KB,
-na pasta escondida `.previas`, dentro da pasta dos vídeos. Leva cerca de meio
+na pasta escondida `.previas`, dentro da pasta dos vídeos (a de `fogo.mp4` se
+chama `fogo (mp4) - previa.mp4`). Leva cerca de meio
 segundo por vídeo e precisa do ffmpeg (o mesmo da análise de cores). Vídeos
 novos ou alterados ganham prévia quando a galeria é aberta de novo, e apagar os
 excluídos (Shift+X) apaga as prévias deles também.
@@ -234,7 +312,8 @@ vídeo e calcula o brilho, a paleta e a família de cor: Azul, Roxo, Vermelho,
 Laranja, Amarelo, Verde, Ciano, Rosa ou Sem cor. Leva alguns segundos por
 vídeo, e dá para continuar usando o app enquanto isso. O resultado fica em
 `analise.json`, na pasta dos vídeos. Quando aparecerem vídeos novos na pasta,
-a mesma janela oferece analisar só eles.
+a mesma janela oferece analisar só eles. Se algum vídeo não puder ser
+analisado, a janela mostra qual foi e o motivo.
 
 A família de cor vem só das partes coloridas do vídeo. Uma galáxia escura com
 estrelas azuladas fica em "Azul". Em "Sem cor" ficam só os vídeos realmente sem
@@ -242,7 +321,7 @@ cor (pretos, cinzas ou brancos). No app, o rodapé mostra a paleta do vídeo
 atual: uma faixa com as cores principais, cada uma com a largura proporcional
 à presença dela no vídeo (passando o mouse, aparece a família).
 
-![Modo "só indicadores" do H com o Shift segurado: no canto esquerdo, o contador, a paleta (azul-escuro, lilás e rosa, as cores do céu do vídeo), o nome e o fps; no direito, os indicadores de favorito e escurecer](docs/screenshots/paleta.jpg)
+![Modo "só indicadores" do H com o Shift segurado: no canto esquerdo, o contador, a paleta (azul-escuro, lilás e rosa, as cores do céu do vídeo), o nome e os dados do vídeo; no direito, os indicadores de favorito e escurecer](docs/screenshots/paleta.jpg)
 
 A análise de cores e as prévias da galeria precisam do **ffmpeg**:
 
@@ -261,9 +340,10 @@ ficaram sem vídeo e tira do `curadoria.json` as marcações de vídeos que não
 existem mais.
 
 Um vídeo marcado com X aparece com uma borda vermelha. Com o filtro
-"Excluídos" (A), dá para revisar todos eles antes de apagar.
+"Excluídos" (**f**, depois **a**), dá para revisar todos eles antes de
+apagar.
 
-![Janela de apagar (Shift+X) sobre um vídeo marcado para excluir: a borda vermelha, o filtro "Excluídos" e o botão "✕ Excluir" aceso na barra](docs/screenshots/apagar.jpg)
+![Janela de apagar (Shift+X) sobre um vídeo marcado para excluir: a lista com o tamanho de cada vídeo, a borda vermelha e o botão "✕ Excluir" aceso na barra](docs/screenshots/apagar.jpg)
 
 ## Onde achar bons vídeos em loop
 
@@ -297,7 +377,7 @@ vez**, sem passar pela lixeira. Ele mostra a lista e pede confirmação antes; c
 | `curadoria.json` | na pasta dos vídeos | marcações (selecionado, excluir, tags) |
 | `analise.json` | na pasta dos vídeos | cores de cada vídeo |
 | `.previas/` | na pasta dos vídeos (escondida) | prévias da galeria; pode apagar, elas são geradas de novo |
-| `estilo.json` | `~/.config/video-curator/` (Windows: `%APPDATA%\video-curator\`) | texto, fonte, tamanho e estilo da letra |
+| `estilo.json` | `~/.config/video-curator/` (Windows: `%APPDATA%\video-curator\`) | texto, fonte, tamanho e estilo da letra, e o intervalo dos slides |
 | `pasta.txt` | mesma pasta do `estilo.json` | última pasta de vídeos aberta |
 
 A lista de fontes mostra as fontes instaladas no sistema. No Windows, isso

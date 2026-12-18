@@ -38,7 +38,7 @@ pub fn draw_monitor_panel(
             ui.separator();
             ui.horizontal(|ui| {
                 if projecting {
-                    if ui.button("⏹ Parar projeção (Esc)").clicked() {
+                    if ui.button("◼ Parar projeção (Esc)").clicked() {
                         actions.push(Action::StopProjection);
                     }
                 } else if ui.button("▶ Projetar (F11)").clicked() {

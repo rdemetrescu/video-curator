@@ -185,13 +185,9 @@ pub fn save_curation(video_dir: &Path, c: &Curation) -> io::Result<()> {
     fs::rename(&tmp, &path)
 }
 
+/// Tamanho como a barra mostra ("4,2 MB", "123 MB"), com vírgula decimal.
 pub fn human_size(bytes: u64) -> String {
-    let mb = bytes as f64 / (1024.0 * 1024.0);
-    if mb >= 1024.0 {
-        format!("{:.1} GB", mb / 1024.0)
-    } else {
-        format!("{:.1} MB", mb)
-    }
+    crate::view::size_label(bytes)
 }
 
 /// O que o purge faria: vídeos marcados para excluir que existem no disco
