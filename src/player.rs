@@ -178,6 +178,8 @@ struct Shared {
     fps_bits: AtomicU64,
     /// Duração do vídeo em segundos (bits de f64; 0 = desconhecida).
     duration_bits: AtomicU64,
+    /// Posição no vídeo em segundos (bits de f64; NaN = desconhecida).
+    time_pos_bits: AtomicU64,
     error: Mutex<Option<String>>,
     stop: AtomicBool,
 }
@@ -186,6 +188,7 @@ const OBSERVE_DWIDTH: u64 = 1;
 const OBSERVE_DHEIGHT: u64 = 2;
 const OBSERVE_FPS: u64 = 3;
 const OBSERVE_DURATION: u64 = 4;
+const OBSERVE_TIME_POS: u64 = 5;
 const REPLY_LOADFILE: u64 = 10;
 
 /// IMPORTANTE: a thread de render (a da interface) nunca faz chamadas
@@ -291,6 +294,12 @@ impl Player {
                 c"duration".as_ptr(),
                 sys::mpv_format_MPV_FORMAT_DOUBLE,
             );
+            sys::mpv_observe_property(
+                h,
+                OBSERVE_TIME_POS,
+                c"time-pos".as_ptr(),
+                sys::mpv_format_MPV_FORMAT_DOUBLE,
+            );
         }
 
         let shared = Arc::new(Shared::default());
@@ -329,6 +338,12 @@ impl Player {
     /// Troca o vídeo (assíncrono: não bloqueia a interface).
     pub fn load(&mut self, path: &Path) {
         *self.shared.error.lock().unwrap() = None;
+        // A duração e a posição do vídeo anterior não valem para o novo (o mpv
+        // manda as do novo quando ele abrir)
+        self.shared.duration_bits.store(0, Ordering::Relaxed);
+        self.shared
+            .time_pos_bits
+            .store(f64::NAN.to_bits(), Ordering::Relaxed);
         let Ok(path) = CString::new(path.to_string_lossy().as_bytes()) else {
             *self.shared.error.lock().unwrap() = Some("Caminho de vídeo inválido".into());
             return;
@@ -397,6 +412,27 @@ impl Player {
     pub fn duration(&self) -> Option<f64> {
         let d = f64::from_bits(self.shared.duration_bits.load(Ordering::Relaxed));
         (d > 0.0).then_some(d)
+    }
+
+    /// Posição no vídeo atual em segundos, se conhecida.
+    pub fn position(&self) -> Option<f64> {
+        let pos = f64::from_bits(self.shared.time_pos_bits.load(Ordering::Relaxed));
+        (pos >= 0.0).then_some(pos)
+    }
+
+    /// Pula para `secs` (do começo do vídeo), no quadro exato. Assíncrono.
+    pub fn seek_exact(&mut self, secs: f64) {
+        let Ok(target) = CString::new(format!("{secs:.3}")) else {
+            return;
+        };
+        let mut args = [
+            c"seek".as_ptr(),
+            target.as_ptr(),
+            c"absolute+exact".as_ptr(),
+            std::ptr::null(),
+        ];
+        // SAFETY: argumentos válidos durante a chamada (o mpv os copia).
+        unsafe { sys::mpv_command_async(self.handle(), 0, args.as_mut_ptr()) };
     }
 
     /// fps do vídeo atual, se conhecido.
@@ -618,6 +654,17 @@ fn event_loop(
                     OBSERVE_DURATION => shared
                         .duration_bits
                         .store(double().to_bits(), Ordering::Relaxed),
+                    // Muda a cada quadro, que já pede o desenho da janela
+                    // condutora: não precisa acordar ninguém
+                    OBSERVE_TIME_POS => {
+                        let pos = if prop.format == sys::mpv_format_MPV_FORMAT_DOUBLE {
+                            double()
+                        } else {
+                            f64::NAN
+                        };
+                        shared.time_pos_bits.store(pos.to_bits(), Ordering::Relaxed);
+                        continue;
+                    }
                     _ => {}
                 }
                 wake();

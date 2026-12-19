@@ -1,4 +1,4 @@
-//! Configurações do app (janela Ctrl+,), gravadas em `configuracoes.json` na
+//! Configurações do app (janela Ctrl+, e a barra de progresso do p), gravadas em `configuracoes.json` na
 //! pasta de configuração do usuário (a mesma do estilo da letra).
 
 use serde::{Deserialize, Serialize};
@@ -50,6 +50,8 @@ impl BitrateAlert {
 #[serde(default)]
 pub struct Settings {
     pub alerta_bitrate: BitrateAlert,
+    /// Barra de progresso fina embaixo do vídeo (tecla p).
+    pub progresso: bool,
 }
 
 /// Carrega as configurações gravadas; sem arquivo (ou inválido), o padrão.
@@ -84,9 +86,10 @@ mod tests {
     fn le_e_grava_o_json() {
         let s = Settings {
             alerta_bitrate: BitrateAlert::Folgado,
+            progresso: true,
         };
         let json = serde_json::to_string(&s).unwrap();
-        assert_eq!(json, r#"{"alerta_bitrate":"folgado"}"#);
+        assert_eq!(json, r#"{"alerta_bitrate":"folgado","progresso":true}"#);
         assert_eq!(serde_json::from_str::<Settings>(&json).unwrap(), s);
         // Arquivo vazio ou de versão antiga: o padrão
         assert_eq!(

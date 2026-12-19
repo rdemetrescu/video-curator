@@ -31,6 +31,8 @@ favorito, excluir, "precisa escurecer", "deixar mais devagar"...
   precisa.
 - Grava uma cópia mais leve de um vídeo pesado (Shift+C), para comparar com o
   original na projeção.
+- Mostra onde o vídeo está numa barra fina (P) e toca só a volta do loop (J),
+  para conferir se o fim emenda bem com o começo.
 - Projeta em tela cheia no monitor ou projetor escolhido (F11), preenchendo a
   tela ou no tamanho original do vídeo (S).
 - Filtra os vídeos pela avaliação (favoritos, excluídos, não avaliados), pelo
@@ -130,10 +132,12 @@ funciona sem Shift.
 | H | Modo de exibição: tudo → só indicadores → só vídeo (vale também na projeção) |
 | Shift (segurado) | Nos modos "só indicadores" e "só vídeo", mostra os indicadores e a linha de informações enquanto estiver apertado |
 | S | Vídeo preenchendo a tela ↔ no tamanho original (veja Dados do vídeo e da tela) |
+| P | Barra de progresso fina embaixo do vídeo, liga/desliga (vale também na projeção) |
+| J | Toca a emenda do loop: os 2 últimos segundos e os 2 primeiros, e para. J de novo repete; ← → passam para a emenda do próximo; Esc volta ao loop normal (veja Emenda do loop) |
 | M | Escolher os monitores da projeção (padrão: os secundários). Com a janela aberta, as teclas 1, 2, 3… ligam e desligam cada monitor |
 | F11 | Projetar / parar a projeção |
 | Ctrl+M | Diagnóstico das telas (veja Dados do vídeo e da tela). Ctrl+M de novo ou Esc sai |
-| Esc | Volta um passo: sai do diagnóstico das telas ou do menu de texto; fecha a janela aberta; sai da galeria (ou volta para ela, se o vídeo foi aberto por lá); para a projeção. Não fecha o app: para sair, feche a janela |
+| Esc | Volta um passo: sai do diagnóstico das telas ou do menu de texto; fecha a janela aberta; sai do modo emenda (J); sai da galeria (ou volta para ela, se o vídeo foi aberto por lá); para a projeção. Não fecha o app: para sair, feche a janela |
 
 Só uma janela (fonte, texto, filtros, monitores, apagar) fica aberta por vez:
 abrir uma fecha a outra.
@@ -323,6 +327,27 @@ A cópia sempre sai em `.mp4`, mesmo de um `.mov` ou `.avi`. Precisa do ffmpeg
 (o mesmo das prévias). Uma cópia por vez; fechar o app no meio cancela e apaga
 o arquivo incompleto.
 
+## Emenda do loop
+
+O Holyrics (ou outro programa) toca o vídeo de fundo em loop: quando ele
+acaba, volta ao começo. Num vídeo bem feito, essa volta não aparece. Em
+outros, o último quadro é bem diferente do primeiro, e a imagem dá um pulo a
+cada volta, o que incomoda no telão.
+
+- **P** liga uma barra fina embaixo do vídeo, que mostra onde ele está. Ajuda
+  a prestar atenção na hora da volta. Fica ligada até você desligar.
+- **J** toca só a emenda: pula para 2 segundos antes do fim, passa pela volta
+  e para 2 segundos depois do começo. Aparece uma barra embaixo e outra no
+  alto da tela (para quem está olhando a metade de cima), e as duas mostram só
+  esses 4 segundos: o fim do vídeo em ciano e o começo em amarelo, com um
+  traço no meio. A troca de cor marca a emenda, e dá para perceber de canto de
+  olho, sem tirar os olhos do vídeo. Não repete sozinho (a repetição em si
+  viraria outra emenda): aperte **J** de novo para ver outra vez, e **Esc**
+  para voltar ao loop normal. Trocando de vídeo (← →), o modo continua e toca
+  a emenda do próximo. Enquanto o modo emenda dura, o temporizador dos slides
+  fica parado, para a letra não trocar no meio; ao sair com Esc, ele volta a
+  contar (se estava ligado).
+
 ## Fluxo sugerido
 
 1. Abra a pasta com os vídeos baixados.
@@ -332,10 +357,11 @@ o arquivo incompleto.
 3. Use os filtros (f): "não avaliados" mostra só o que falta, e a cor agrupa
    os parecidos. A galeria (G) ajuda a comparar vários de uma vez, e os selos
    laranja apontam os vídeos pequenos ou de outra proporção.
-4. Nos vídeos com a taxa em vermelho, aperte Shift+C para gravar uma cópia
+4. Na dúvida se um vídeo emenda bem, aperte J para ver a volta do loop.
+5. Nos vídeos com a taxa em vermelho, aperte Shift+C para gravar uma cópia
    mais leve, e compare os dois na projeção.
-5. Aperte Shift+X para mandar para a lixeira os vídeos marcados com X.
-6. Importe no Holyrics os vídeos que você selecionou.
+6. Aperte Shift+X para mandar para a lixeira os vídeos marcados com X.
+7. Importe no Holyrics os vídeos que você selecionou.
 
 ## Galeria
 
@@ -465,7 +491,7 @@ vez**, sem passar pela lixeira. Ele mostra a lista e pede confirmação antes; c
 | `.previas/` | na pasta dos vídeos (escondida) | prévias da galeria; pode apagar, elas são geradas de novo |
 | `estilo.json` | `~/.config/video-curator/` (Windows: `%APPDATA%\video-curator\`) | texto, fonte, tamanho e estilo da letra, e o intervalo dos slides |
 | `pasta.txt` | mesma pasta do `estilo.json` | última pasta de vídeos aberta |
-| `configuracoes.json` | mesma pasta do `estilo.json` | o que se escolhe nas configurações (Ctrl+,) |
+| `configuracoes.json` | mesma pasta do `estilo.json` | o que se escolhe nas configurações (Ctrl+,) e se a barra de progresso (P) está ligada |
 
 A lista de fontes mostra as fontes instaladas no sistema. No Windows, isso
 inclui as de `C:\Windows\Fonts` e as instaladas só para o seu usuário. Ficam de

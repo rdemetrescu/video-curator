@@ -112,6 +112,10 @@ pub enum Action {
     TogglePurgePanel,
     /// Ctrl+,: abre/fecha a janela de configurações.
     ToggleSettingsPanel,
+    /// p: liga/desliga a barra de progresso embaixo do vídeo.
+    ToggleProgress,
+    /// j: toca a emenda do loop (o fim e o começo do vídeo) e para.
+    PlaySeam,
     /// Shift+C: grava uma cópia mais leve do vídeo atual
     /// (`fogo_compressed.mp4`).
     Compress,
@@ -709,6 +713,8 @@ impl AppState {
             | Action::ChangeFolder
             | Action::TogglePurgePanel
             | Action::ToggleSettingsPanel
+            | Action::ToggleProgress
+            | Action::PlaySeam
             | Action::Compress => return false,
             Action::ToggleGallery => {
                 self.gallery = !self.gallery;

@@ -189,6 +189,8 @@ pub fn input_actions(ctx: &egui::Context, arrows: Arrows, menu: &Menu) -> Vec<Ac
                 Key::H => Some(Action::CycleDisplayMode),
                 Key::S => Some(Action::ToggleFill),
                 Key::M => Some(Action::ToggleMonitorPanel),
+                Key::P => Some(Action::ToggleProgress),
+                Key::J => Some(Action::PlaySeam),
                 Key::F11 => Some(Action::ToggleProjection),
                 Key::Num1 => Some(Action::ToggleMonitor(1)),
                 Key::Num2 => Some(Action::ToggleMonitor(2)),
@@ -333,8 +335,10 @@ mod tests {
             main(Key::Comma, egui::Modifiers::COMMAND),
             [Action::ToggleSettingsPanel]
         );
+        // p: barra de progresso; j: emenda do loop
+        assert_eq!(main(Key::P, NONE), [Action::ToggleProgress]);
+        assert_eq!(main(Key::J, NONE), [Action::PlaySeam]);
         // Atalhos antigos não fazem mais nada
-        assert_eq!(main(Key::P, NONE), []);
         assert_eq!(main(Key::V, NONE), []);
         assert_eq!(main(Key::T, egui::Modifiers::COMMAND), []);
     }

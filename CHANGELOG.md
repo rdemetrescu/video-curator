@@ -18,6 +18,12 @@ de [Releases](https://github.com/rdemetrescu/video-curator/releases).
   de bitrate*, explica o alerta, mostra a tabela do YouTube e escolhe o nível:
   normal, folgado (o dobro da tabela) ou desligado. Fica gravado em
   `configuracoes.json`.
+- **Barra de progresso (P):** uma faixa fina embaixo do vídeo mostra onde ele
+  está, também na projeção. Liga e desliga com P, e a escolha fica gravada.
+- **Emenda do loop (J):** toca os 2 últimos segundos e os 2 primeiros do
+  vídeo e para, para conferir se a volta do loop dá um pulo. J repete, ← →
+  passam para a emenda do próximo vídeo, Esc volta ao loop normal. Enquanto
+  isso, o temporizador dos slides fica parado.
 - **Barra da galeria:** mostra também a resolução, a duração, a taxa e o fps
   do vídeo escolhido (antes, só o tamanho).
 

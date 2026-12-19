@@ -60,6 +60,18 @@ pub struct Scene {
     pub size_scale: f32,
     /// Preencher a tela (cortando) ou mostrar no tamanho original (tecla S).
     pub fill: bool,
+    /// Barra de progresso (p) ou da emenda do loop (j), se ligada.
+    pub progress: Option<Progress>,
+}
+
+/// Onde o vídeo está, para a barra fina embaixo dele.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Progress {
+    /// De 0 a 1: no vídeo todo, ou na janela da emenda (`seam`).
+    pub fraction: f32,
+    /// Modo emenda (j): a barra mostra só o fim e o começo, com a emenda no
+    /// meio.
+    pub seam: bool,
 }
 
 impl Scene {
@@ -74,6 +86,7 @@ impl Scene {
             text: state.style().text.clone(),
             size_scale: state.style().size_percent() as f32 / 100.0,
             fill: state.fill,
+            progress: None,
         }
     }
 }
@@ -101,14 +114,18 @@ pub fn draw_main(
     if state.current_mark().status == Some(Status::Excluir) {
         draw_exclusion_border(painter, rect);
     }
+    let mut actions = Vec::new();
     match state.display_mode {
-        DisplayMode::Full => return draw_hud(ui.ctx(), rect, state, info, extra_error),
+        DisplayMode::Full => actions = draw_hud(ui.ctx(), rect, state, info, extra_error),
         DisplayMode::Indicators => draw_indicators(ui.ctx(), state),
         DisplayMode::VideoOnly if peek => draw_indicators(ui.ctx(), state),
         DisplayMode::VideoOnly => {}
     }
-    if peek {
+    if peek && state.display_mode != DisplayMode::Full {
         draw_info_overlay(ui.ctx(), state, info);
     }
-    Vec::new()
+    if let Some(progress) = scene.progress {
+        draw_progress(ui.ctx(), rect, progress);
+    }
+    actions
 }

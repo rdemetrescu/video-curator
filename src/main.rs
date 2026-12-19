@@ -15,6 +15,7 @@ mod gallery;
 mod jobs;
 mod monitors;
 mod player;
+mod seam;
 mod settings;
 mod state;
 mod style;

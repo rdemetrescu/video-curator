@@ -67,6 +67,8 @@ struct Core {
     settings: crate::settings::Settings,
     /// Cópia mais leve sendo gravada (Shift+C).
     compress: Option<crate::compress::CompressJob>,
+    /// Modo emenda (j) e quando o j foi apertado.
+    seam: Option<(crate::seam::Seam, Instant)>,
 }
 
 /// Monitores e projeção em tela cheia (F11, M).
@@ -282,6 +284,9 @@ struct Slides {
     since: Instant,
     /// Troca automática (t t). Começa ligada.
     timer: bool,
+    /// Temporizador suspenso (no modo emenda, para a letra não trocar
+    /// enquanto se olha a volta do loop), sem mudar o `timer`.
+    suspended: bool,
 }
 
 impl Slides {
@@ -291,7 +296,17 @@ impl Slides {
             index: 0,
             since: Instant::now(),
             timer: true,
+            suspended: false,
         }
+    }
+
+    /// Suspende ou retoma o temporizador. Ao retomar, a contagem recomeça
+    /// (o slide atual fica o intervalo inteiro antes de trocar).
+    fn suspend(&mut self, suspended: bool) {
+        if self.suspended && !suspended {
+            self.since = Instant::now();
+        }
+        self.suspended = suspended;
     }
 
     /// Slide a exibir agora: (texto, índice, total). Com o temporizador
@@ -309,7 +324,7 @@ impl Slides {
             self.index = 0;
             return (slides.into_iter().next().unwrap_or_default(), 0, total);
         }
-        if self.timer {
+        if self.timer && !self.suspended {
             let interval = Duration::from_secs_f64(style.slide_interval_secs.max(0.5));
             if self.since.elapsed() >= interval {
                 self.index += 1;
@@ -421,6 +436,8 @@ impl Core {
             Action::Escape if self.panels.text => self.panels.text = false,
             Action::Escape if self.panels.monitor => self.panels.monitor = false,
             Action::Escape if self.panels.settings => self.panels.settings = false,
+            // Sai do modo emenda e volta ao loop normal
+            Action::Escape if self.seam.is_some() => self.seam = None,
             // Da galeria volta ao vídeo; do vídeo aberto pela galeria, volta a ela
             Action::Escape if self.state.gallery => self.state.gallery = false,
             Action::Escape if self.state.from_gallery => {
@@ -527,6 +544,19 @@ impl Core {
             Action::ToggleSettingsPanel => {
                 self.panels.toggle(|p| &mut p.settings);
             }
+            Action::ToggleProgress => {
+                self.settings.progresso = !self.settings.progresso;
+                if let Err(e) = crate::settings::save(&self.settings) {
+                    eprintln!("⚠️  configurações: {e}");
+                }
+                let on = if self.settings.progresso {
+                    "ligada"
+                } else {
+                    "desligada"
+                };
+                self.toast(ctx, format!("Barra de progresso {on}"));
+            }
+            Action::PlaySeam => self.play_seam(ctx),
             Action::TogglePurgePanel => {
                 self.panels.toggle(|p| &mut p.purge);
                 self.panels.purge_plan = None;
@@ -1336,17 +1366,92 @@ impl Core {
         };
         // Com a galeria aberta o vídeo grande fica parado (e não troca de
         // arquivo a cada passo pela grade)
-        player.set_pause(self.state.gallery);
+        if self.state.gallery {
+            self.seam = None;
+        }
+        let held = self.seam.is_some_and(|(s, _)| s.held());
+        player.set_pause(self.state.gallery || held);
         if self.state.gallery {
             return;
         }
         if self.loaded != Some(self.state.index()) {
             self.loaded = Some(self.state.index());
+            // O modo emenda continua no vídeo novo
+            if self.seam.is_some() {
+                self.seam = Some((crate::seam::Seam::waiting(), Instant::now()));
+            }
             if let Some(path) = self.state.current_path() {
                 player.load(&path);
             }
         }
         player.set_speed(self.state.playback_speed());
+    }
+
+    /// j: toca a emenda do loop (o fim e o começo do vídeo) e para. Apertado
+    /// de novo, toca outra vez.
+    fn play_seam(&mut self, ctx: &egui::Context) {
+        if self.state.gallery {
+            return;
+        }
+        let Some(player) = self.player.as_mut() else {
+            return;
+        };
+        match player.duration() {
+            Some(d) if d >= crate::seam::MIN_DURATION => {
+                let seam = crate::seam::Seam::new(d);
+                player.seek_exact(seam.start_at());
+                self.seam = Some((seam, Instant::now()));
+            }
+            Some(_) => self.toast(ctx, "Vídeo curto demais para ver a emenda".to_string()),
+            None => {}
+        }
+    }
+
+    /// Avança o modo emenda conforme a posição do vídeo (parando depois da
+    /// volta ao começo).
+    fn poll_seam(&mut self) {
+        let (Some((seam, since)), Some(player)) = (self.seam.as_mut(), self.player.as_mut()) else {
+            return;
+        };
+        if seam.phase == crate::seam::Phase::Waiting {
+            // Vídeo novo: toca a emenda dele assim que a duração chegar (um
+            // vídeo curto demais toca normal, e o modo segue para o próximo)
+            if let Some(d) = player
+                .duration()
+                .filter(|d| *d >= crate::seam::MIN_DURATION)
+            {
+                *seam = crate::seam::Seam::new(d);
+                *since = Instant::now();
+                player.seek_exact(seam.start_at());
+            }
+            return;
+        }
+        seam.elapsed = since.elapsed().as_secs_f64();
+        seam.phase = seam.step(player.position());
+    }
+
+    /// A barra fina embaixo do vídeo: a da emenda no modo emenda, senão a do
+    /// vídeo todo se o p estiver ligado.
+    fn progress(&self) -> Option<view::Progress> {
+        if self.state.gallery {
+            return None;
+        }
+        let player = self.player.as_ref()?;
+        let pos = player.position();
+        if let Some((seam, _)) = &self.seam {
+            return Some(view::Progress {
+                fraction: seam.fraction(pos),
+                seam: true,
+            });
+        }
+        if !self.settings.progresso {
+            return None;
+        }
+        let duration = player.duration()?;
+        Some(view::Progress {
+            fraction: (pos? / duration).clamp(0.0, 1.0) as f32,
+            seam: false,
+        })
     }
 
     /// Trabalho de cada quadro de uma janela: aplica as ações, mantém o player
@@ -1367,6 +1472,8 @@ impl Core {
         self.poll_analysis(ctx);
         self.poll_compress(ctx);
         self.sync_fonts(ctx);
+        self.poll_seam();
+        self.slides.suspend(self.seam.is_some());
         self.sync_player();
         self.sync_gallery(ctx);
 
@@ -1400,6 +1507,7 @@ impl Core {
         }
         let mut scene = Scene::from_state(&self.state, video);
         scene.text = self.slides.current(ctx, self.state.style()).0;
+        scene.progress = self.progress();
         scene
     }
 }
@@ -1477,6 +1585,7 @@ impl CuratorApp {
             file_size: None,
             compress: None,
             settings: crate::settings::load(),
+            seam: None,
         };
         CuratorApp {
             core: Arc::new(CoreCell(Mutex::new(core))),

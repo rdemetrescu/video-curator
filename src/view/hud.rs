@@ -66,6 +66,8 @@ pub(super) fn shortcuts(ui: &mut egui::Ui) {
         (&["l"], "Esconder letra"),
         (&["h"], "Modo de Exibição"),
         (&["s"], "Preencher/original"),
+        (&["p"], "Progresso"),
+        (&["j"], "Emenda do loop"),
         (&["f"], "Filtros"),
         (&["g"], "Galeria"),
         (&["m"], "Monitores"),
@@ -776,6 +778,79 @@ pub(super) fn note_bottom_bar(ctx: &egui::Context, rect: Rect) {
             .map_or(rect.top(), |t| t.min(rect.top()));
         d.insert_temp(id, top);
     });
+}
+
+/// Borda preta em volta das barras, para separá-las de um vídeo com as mesmas
+/// cores (ciano, amarelo ou branco fortes).
+const BAR_BORDER: f32 = 2.0;
+
+/// Fim do vídeo na barra do modo emenda (o começo fica em amarelo).
+const SEAM_CYAN: Color32 = Color32::from_rgb(0x22, 0xd3, 0xee);
+
+/// Barra de progresso fina (p) na borda de baixo do vídeo, sempre no mesmo
+/// lugar (por cima da barra de informações, se houver). No modo emenda (j),
+/// uma barra também no alto (para quem está olhando a metade de cima), ciano
+/// no fim do vídeo e amarela no começo, com um traço no meio marcando a volta
+/// do loop, e um aviso.
+pub(super) fn draw_progress(ctx: &egui::Context, rect: Rect, progress: Progress) {
+    // Grossa o bastante para ser vista de canto de olho
+    let height = 7.0;
+    let painter = ctx.layer_painter(egui::LayerId::new(
+        egui::Order::Foreground,
+        egui::Id::unique("barra-de-progresso"),
+    ));
+    // A borda preta fica do lado do vídeo (do outro, sai da tela)
+    let bottom = Rect::from_min_max(
+        Pos2::new(rect.left(), rect.bottom() - height),
+        rect.right_bottom(),
+    );
+    if !progress.seam {
+        let mut done = bottom;
+        done.set_right(bottom.left() + bottom.width() * progress.fraction);
+        painter.rect_filled(bottom.expand(BAR_BORDER), 0.0, Color32::BLACK);
+        painter.rect_filled(bottom, 0.0, Color32::from_black_alpha(140));
+        painter.rect_filled(done, 0.0, Color32::from_white_alpha(200));
+        return;
+    }
+    let top = Rect::from_min_max(
+        rect.left_top(),
+        Pos2::new(rect.right(), rect.top() + height),
+    );
+    for track in [top, bottom] {
+        draw_seam_track(&painter, track, progress.fraction);
+    }
+    let font = FontId::proportional(14.0);
+    let label = "Emenda do loop · j toca de novo · Esc sai";
+    let galley = painter.layout_no_wrap(label.into(), font, Color32::WHITE);
+    let top_left = Pos2::new(rect.center().x - galley.size().x / 2.0, top.bottom() + 14.0);
+    let text = Rect::from_min_size(top_left, galley.size());
+    painter.rect_filled(text.expand(4.0), 4.0, Color32::from_black_alpha(170));
+    painter.galley(text.min, galley, Color32::WHITE);
+}
+
+/// Uma barra do modo emenda: fim do vídeo em ciano, começo em amarelo. A
+/// troca de cor na emenda chama a atenção mesmo sem olhar para a barra.
+fn draw_seam_track(painter: &egui::Painter, track: Rect, fraction: f32) {
+    let x_at = |f: f32| track.left() + track.width() * f;
+    let span = |from: f32, to: f32| {
+        Rect::from_min_max(
+            Pos2::new(x_at(from), track.top()),
+            Pos2::new(x_at(to), track.bottom()),
+        )
+    };
+    painter.rect_filled(track.expand(BAR_BORDER), 0.0, Color32::BLACK);
+    painter.rect_filled(track, 0.0, Color32::from_black_alpha(140));
+    painter.rect_filled(span(0.0, 0.5), 0.0, SEAM_CYAN.gamma_multiply(0.25));
+    painter.rect_filled(span(0.5, 1.0), 0.0, YELLOW.gamma_multiply(0.25));
+    painter.rect_filled(span(0.0, fraction.min(0.5)), 0.0, SEAM_CYAN);
+    if fraction > 0.5 {
+        painter.rect_filled(span(0.5, fraction), 0.0, YELLOW);
+    }
+    let x = track.center().x;
+    painter.line_segment(
+        [Pos2::new(x, track.top()), Pos2::new(x, track.bottom())],
+        Stroke::new(2.0, Color32::WHITE),
+    );
 }
 
 /// Quadro do menu de teclas (estilo which-key.nvim): centralizado, logo
