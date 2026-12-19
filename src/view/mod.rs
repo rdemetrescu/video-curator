@@ -2,7 +2,8 @@
 //!
 //! - [`scene`]: vídeo, escurecimento, letra e borda de excluído;
 //! - [`hud`]: barra, indicadores, paleta e avisos;
-//! - [`panels`]: janelas de monitores, fonte, texto, filtros e apagar;
+//! - [`panels`]: janelas de monitores, fonte, texto, filtros, apagar e
+//!   configurações;
 //! - [`gallery`]: a grade da galeria;
 //! - [`keys`]: o mapa de teclas.
 

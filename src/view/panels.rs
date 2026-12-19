@@ -1,5 +1,5 @@
 //! Janelas sobre o vídeo: monitores (m), fonte (t f), texto (t e),
-//! filtros (V) e apagar os excluídos (Shift+X).
+//! filtros (V), apagar os excluídos (Shift+X) e configurações (Ctrl+,).
 
 use super::*;
 
@@ -511,4 +511,139 @@ pub fn draw_purge_panel(
 /// Id fixo do campo de busca de fonte (para as setas saberem onde está o foco).
 pub(super) fn font_search_id() -> egui::Id {
     egui::Id::unique("busca-fonte")
+}
+
+/// Abas da janela de configurações.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+pub enum SettingsTab {
+    #[default]
+    Bitrate,
+}
+
+impl SettingsTab {
+    const ALL: [SettingsTab; 1] = [SettingsTab::Bitrate];
+
+    fn label(self) -> &'static str {
+        match self {
+            SettingsTab::Bitrate => "Alerta de bitrate",
+        }
+    }
+}
+
+/// Página do YouTube com a tabela de taxas, já aberta na parte das taxas.
+pub const YOUTUBE_BITRATES_URL: &str =
+    "https://support.google.com/youtube/answer/1722171?hl=pt-BR#zippy=%2Ctaxa-de-bits";
+
+/// Janela de configurações (Ctrl+,), com as abas na lateral. Devolve as
+/// configurações novas quando algo muda.
+pub fn draw_settings_panel(
+    ctx: &egui::Context,
+    open: &mut bool,
+    tab: &mut SettingsTab,
+    settings: &crate::settings::Settings,
+) -> Option<crate::settings::Settings> {
+    let mut new = settings.clone();
+    egui::Window::new("Configurações")
+        .open(open)
+        .collapsible(false)
+        .resizable(false)
+        .default_width(560.0)
+        // Abre no centro, mas dá para arrastar (para ver a galeria ao mudar
+        // o nível do alerta)
+        .pivot(Align2::CENTER_CENTER)
+        .default_pos(ctx.content_rect().center())
+        .show(ctx, |ui| {
+            ui.horizontal_top(|ui| {
+                ui.vertical(|ui| {
+                    ui.set_width(150.0);
+                    for t in SettingsTab::ALL {
+                        if ui.selectable_label(*tab == t, t.label()).clicked() {
+                            *tab = t;
+                        }
+                    }
+                });
+                ui.separator();
+                ui.vertical(|ui| {
+                    ui.set_width(380.0);
+                    match tab {
+                        SettingsTab::Bitrate => bitrate_tab(ui, &mut new),
+                    }
+                });
+            });
+        });
+    (new != *settings).then_some(new)
+}
+
+fn bitrate_tab(ui: &mut egui::Ui, settings: &mut crate::settings::Settings) {
+    use crate::settings::BitrateAlert;
+    // O cinza padrão do egui é escuro demais para ler parágrafos
+    ui.visuals_mut().override_text_color = Some(Color32::from_gray(225));
+    let note = |ui: &mut egui::Ui, text: &str| {
+        ui.label(RichText::new(text).color(Color32::from_gray(175)));
+    };
+    ui.label(
+        "A taxa de bits (Mbps) é quanto do arquivo se gasta por segundo de \
+         vídeo. Acima de certo ponto, o arquivo só fica maior e mais pesado \
+         para o computador tocar, sem melhora visível na projeção.",
+    );
+    ui.add_space(4.0);
+    ui.label(
+        "O vídeo que passa da taxa que o YouTube recomenda para a resolução e \
+         o fps dele fica em vermelho na barra e na galeria. Shift+C grava uma \
+         cópia mais leve.",
+    );
+    ui.add_space(4.0);
+    ui.label(
+        "Por que o YouTube? Os vídeos continuam sendo para projetar no \
+         culto (Holyrics ou outro programa); nada vai para o YouTube. Não existe uma tabela oficial para projeção, e a \
+         do YouTube é pública e generosa: diz quanto basta para um vídeo \
+         chegar com qualidade alta. Serve só de régua.",
+    );
+    ui.add_space(8.0);
+    ui.strong("Marcar em vermelho:");
+    for level in BitrateAlert::ALL {
+        ui.radio_value(&mut settings.alerta_bitrate, level, level.label());
+    }
+    note(
+        ui,
+        "Folgado serve para telões grandes com um computador forte.",
+    );
+    ui.add_space(8.0);
+    ui.strong("Taxas recomendadas pelo YouTube (Mbps)");
+    egui::Grid::new("tabela-youtube")
+        .striped(true)
+        .num_columns(3)
+        .spacing(Vec2::new(24.0, 4.0))
+        .show(ui, |ui| {
+            ui.strong("Resolução");
+            ui.strong("24, 25 ou 30 fps");
+            ui.strong("48, 50 ou 60 fps");
+            ui.end_row();
+            let rows = [
+                ("8K", "80–160", "120–240"),
+                ("4K (2160p)", "35–45", "53–68"),
+                ("2K (1440p)", "16", "24"),
+                ("1080p", "8", "12"),
+                ("720p", "5", "7,5"),
+                ("480p", "2,5", "4"),
+                ("360p", "1", "1,5"),
+            ];
+            for (name, std, high) in rows {
+                ui.label(name);
+                ui.label(std);
+                ui.label(high);
+                ui.end_row();
+            }
+        });
+    ui.add_space(4.0);
+    note(
+        ui,
+        "No 4K e no 8K, vale o maior valor da faixa. Entre duas linhas, e \
+         entre 30 e 48 fps, um valor intermediário. Vídeo em pé conta pelo \
+         lado menor.",
+    );
+    ui.hyperlink_to(
+        "Fonte: Configurações recomendadas de codificação de envio do YouTube",
+        YOUTUBE_BITRATES_URL,
+    );
 }

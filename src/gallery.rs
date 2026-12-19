@@ -139,6 +139,51 @@ fn make_preview(dir: &Path, name: &str) -> Result<(), String> {
     }
 }
 
+// ------------------------------------------------------------ medidas
+
+/// Tamanho do arquivo, resolução, fps e duração de cada vídeo da pasta,
+/// medidos em segundo plano (ffprobe), para a galeria mostrar a taxa de bits
+/// e marcar os pesados.
+pub struct Probes {
+    pub dir: PathBuf,
+    map: Arc<Mutex<HashMap<String, (u64, crate::ffmpeg::Probe)>>>,
+}
+
+impl Probes {
+    /// Começa a medir `names`; `repaint` é chamada no fim.
+    pub fn start(dir: &Path, names: &[String], repaint: impl Fn() + Send + 'static) -> Self {
+        let map: Arc<Mutex<HashMap<String, (u64, crate::ffmpeg::Probe)>>> = Arc::default();
+        let (thread_map, thread_dir, names) = (map.clone(), dir.to_path_buf(), names.to_vec());
+        std::thread::spawn(move || {
+            for_each_parallel(
+                &names,
+                4,
+                || false,
+                |name| {
+                    let path = thread_dir.join(name);
+                    if let Ok(meta) = std::fs::metadata(&path) {
+                        let probe = crate::ffmpeg::probe(&path);
+                        thread_map
+                            .lock()
+                            .unwrap()
+                            .insert(name.clone(), (meta.len(), probe));
+                    }
+                },
+            );
+            repaint();
+        });
+        Probes {
+            dir: dir.to_path_buf(),
+            map,
+        }
+    }
+
+    /// (bytes, medidas) de `name`, se já medido.
+    pub fn get(&self, name: &str) -> Option<(u64, crate::ffmpeg::Probe)> {
+        self.map.lock().unwrap().get(name).copied()
+    }
+}
+
 // ------------------------------------------------------------ geração
 
 /// Geração das prévias que faltam, em segundo plano.

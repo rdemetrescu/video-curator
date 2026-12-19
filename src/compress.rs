@@ -1,0 +1,278 @@
+//! Shift+C: grava uma cópia mais leve do vídeo atual, ao lado dele:
+//! `fogo.mp4` → `fogo_compressed.mp4`. Mesma resolução e fps, sem som,
+//! recomprimido em H.264 (CRF 20, margem folgada: sem diferença visível na
+//! projeção). Alguns sites entregam vídeos com 15 Mbps ou mais, pesados para
+//! guardar e para tocar; a cópia costuma ficar com um terço do tamanho.
+//!
+//! O original não é tocado: dá para comparar os dois na projeção e apagar o
+//! que não servir.
+
+use crate::ffmpeg::{duration, tool};
+use crate::jobs::Job;
+use std::io::{BufRead, BufReader, Read};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Stdio};
+use std::sync::{Arc, Mutex};
+
+/// Final do nome da cópia, antes da extensão.
+pub const SUFFIX: &str = "_compressed";
+
+/// Nome da cópia: `fogo.mov` → `fogo_compressed.mp4` (sempre mp4).
+pub fn output_name(name: &str) -> String {
+    let stem = match name.rsplit_once('.') {
+        Some((base, _)) if !base.is_empty() => base,
+        _ => name,
+    };
+    format!("{stem}{SUFFIX}.mp4")
+}
+
+/// O vídeo já é uma cópia comprimida.
+pub fn is_output(name: &str) -> bool {
+    Path::new(name)
+        .file_stem()
+        .is_some_and(|s| s.to_string_lossy().ends_with(SUFFIX))
+}
+
+/// Uma compressão rodando em segundo plano. Descartá-la para o ffmpeg e apaga
+/// o arquivo pela metade.
+pub struct CompressJob {
+    pub dir: PathBuf,
+    /// O vídeo original e o nome da cópia.
+    pub source: String,
+    pub output: String,
+    job: Job<State>,
+    /// O ffmpeg rodando (para ser parado de fora).
+    child: Arc<Mutex<Option<Child>>>,
+    tmp: PathBuf,
+}
+
+#[derive(Default)]
+struct State {
+    /// De 0 a 1 (0 enquanto não se sabe a duração).
+    progress: f32,
+    result: Option<Result<(), String>>,
+}
+
+impl CompressJob {
+    /// Começa a comprimir `name` (na pasta `dir`). `repaint` é chamada a cada
+    /// avanço e no fim.
+    pub fn start(dir: &Path, name: &str, repaint: impl Fn() + Send + 'static) -> Self {
+        let output = output_name(name);
+        let source_path = dir.join(name);
+        let final_path = dir.join(&output);
+        // Extensão que a lista de vídeos ignora, enquanto não termina
+        let tmp = dir.join(format!("{output}.tmp"));
+        let child: Arc<Mutex<Option<Child>>> = Arc::default();
+        let thread_child = child.clone();
+        let thread_tmp = tmp.clone();
+        let job = Job::spawn(State::default(), move |worker| {
+            let result = run(&source_path, &thread_tmp, &thread_child, |p| {
+                worker.with(|st| st.progress = p);
+                repaint();
+            })
+            .and_then(|()| {
+                if final_path.exists() {
+                    return Err(format!(
+                        "já existe um {}",
+                        final_path.file_name().unwrap_or_default().to_string_lossy()
+                    ));
+                }
+                std::fs::rename(&thread_tmp, &final_path).map_err(|e| e.to_string())
+            });
+            if result.is_err() {
+                let _ = std::fs::remove_file(&thread_tmp);
+            }
+            worker.with(|st| st.result = Some(result));
+            repaint();
+        });
+        CompressJob {
+            dir: dir.to_path_buf(),
+            source: name.to_string(),
+            output,
+            job,
+            child,
+            tmp,
+        }
+    }
+
+    /// Quanto já foi feito, de 0 a 1.
+    pub fn progress(&self) -> f32 {
+        self.job.with(|st| st.progress)
+    }
+
+    /// O resultado, quando terminar.
+    pub fn take_result(&self) -> Option<Result<(), String>> {
+        self.job.with(|st| st.result.take())
+    }
+}
+
+impl Drop for CompressJob {
+    fn drop(&mut self) {
+        let running = self.job.with(|st| st.result.is_none());
+        if let Some(mut child) = self.child.lock().unwrap().take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+        if running {
+            let _ = std::fs::remove_file(&self.tmp);
+        }
+    }
+}
+
+/// Roda o ffmpeg de `source` para `tmp`, avisando o progresso (0 a 1).
+fn run(
+    source: &Path,
+    tmp: &Path,
+    child_slot: &Mutex<Option<Child>>,
+    progress: impl Fn(f32),
+) -> Result<(), String> {
+    if !crate::ffmpeg::available() {
+        return Err(format!("Sem ffmpeg. {}", crate::ffmpeg::missing_hint()));
+    }
+    let total = duration(source);
+    // Metade dos núcleos: o vídeo continua tocando liso enquanto comprime
+    let threads = std::thread::available_parallelism()
+        .map(|n| (n.get() / 2).max(1))
+        .unwrap_or(2);
+    let mut child = tool("ffmpeg")
+        .args(["-nostdin", "-v", "error", "-y", "-i"])
+        .arg(source)
+        // Largura e altura pares (exigência do yuv420p); o resto como veio
+        .args(["-an", "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2"])
+        .args(["-c:v", "libx264", "-preset", "medium", "-crf", "20"])
+        .args(["-pix_fmt", "yuv420p", "-movflags", "+faststart"])
+        .args(["-threads", &threads.to_string()])
+        .args(["-progress", "pipe:1", "-nostats", "-f", "mp4"])
+        .arg(tmp)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("não consegui rodar o ffmpeg: {e}"))?;
+    let stdout = child.stdout.take();
+    let mut stderr = child.stderr.take();
+    *child_slot.lock().unwrap() = Some(child);
+
+    // As mensagens de erro são lidas à parte, para o ffmpeg não travar
+    // esperando alguém ler
+    let errors = std::thread::spawn(move || {
+        let mut text = String::new();
+        if let Some(e) = stderr.as_mut() {
+            let _ = e.read_to_string(&mut text);
+        }
+        text
+    });
+    // Linhas "out_time_us=12345678" (microssegundos já gravados)
+    for line in stdout.into_iter().flat_map(|o| BufReader::new(o).lines()) {
+        let Ok(line) = line else { break };
+        let micros = line
+            .strip_prefix("out_time_us=")
+            .or_else(|| line.strip_prefix("out_time_ms="))
+            .and_then(|v| v.trim().parse::<f64>().ok());
+        if let (Some(us), Some(total)) = (micros, total) {
+            progress((us / 1e6 / total).clamp(0.0, 1.0) as f32);
+        }
+    }
+    let errors = errors.join().unwrap_or_default();
+    // Parado de fora (o slot já está vazio): não é erro de compressão
+    let Some(mut child) = child_slot.lock().unwrap().take() else {
+        return Err("cancelado".into());
+    };
+    let status = child.wait().map_err(|e| e.to_string())?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(errors
+            .lines()
+            .last()
+            .unwrap_or("o ffmpeg falhou")
+            .to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nome_da_copia() {
+        assert_eq!(
+            output_name("Radiant_Forest_HD.mp4"),
+            "Radiant_Forest_HD_compressed.mp4"
+        );
+        assert_eq!(output_name("fogo.mov"), "fogo_compressed.mp4");
+        assert_eq!(output_name("a.b.webm"), "a.b_compressed.mp4");
+        assert_eq!(output_name("semextensao"), "semextensao_compressed.mp4");
+        assert!(is_output("fogo_compressed.mp4"));
+        assert!(!is_output("fogo.mp4"));
+        assert!(!is_output("compressed.mp4"));
+    }
+
+    /// Comprime um vídeo de teste de 2 s gerado pelo ffmpeg (pulado sem ffmpeg).
+    #[test]
+    fn comprime_de_verdade() {
+        if !crate::ffmpeg::available() {
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("vc-comprime-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let made = tool("ffmpeg")
+            .args(["-nostdin", "-v", "error", "-f", "lavfi"])
+            .args(["-i", "testsrc=duration=2:size=321x241:rate=30"])
+            .args(["-c:v", "libx264", "-crf", "0"])
+            .arg(dir.join("teste.mp4"))
+            .status()
+            .unwrap();
+        assert!(made.success());
+        let job = CompressJob::start(&dir, "teste.mp4", || {});
+        let result = loop {
+            if let Some(r) = job.take_result() {
+                break r;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        };
+        assert_eq!(result, Ok(()));
+        assert!(job.progress() > 0.9);
+        let out = dir.join("teste_compressed.mp4");
+        assert!(out.is_file());
+        assert!(!dir.join("teste_compressed.mp4.tmp").exists());
+        assert!(duration(&out).is_some_and(|d| (d - 2.0).abs() < 0.2));
+        drop(job);
+        // Descartar depois de pronto não apaga nada
+        assert!(out.is_file());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Descartar no meio para o ffmpeg e apaga o arquivo pela metade.
+    #[test]
+    fn cancelar_apaga_o_temporario() {
+        if !crate::ffmpeg::available() {
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("vc-cancela-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let made = tool("ffmpeg")
+            .args(["-nostdin", "-v", "error", "-f", "lavfi"])
+            .args(["-i", "testsrc=duration=60:size=1920x1080:rate=30"])
+            .args(["-c:v", "libx264", "-preset", "ultrafast"])
+            .arg(dir.join("longo.mp4"))
+            .status()
+            .unwrap();
+        assert!(made.success());
+        let job = CompressJob::start(&dir, "longo.mp4", || {});
+        let tmp = dir.join("longo_compressed.mp4.tmp");
+        for _ in 0..100 {
+            if tmp.exists() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        drop(job);
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        assert!(!tmp.exists());
+        assert!(!dir.join("longo_compressed.mp4").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

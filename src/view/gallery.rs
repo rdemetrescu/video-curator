@@ -20,6 +20,8 @@ pub struct GalleryCell {
     pub texture: Option<(egui::TextureId, Vec2)>,
     /// A prévia ainda não existe.
     pub pending: bool,
+    /// Taxa de bits do vídeo, se medida e acima do limite.
+    pub heavy: Option<f64>,
 }
 
 /// Altura reservada para a barra da galeria no modo completo do H.
@@ -134,6 +136,9 @@ pub(super) fn draw_gallery(
         }
         if marks_visible {
             draw_cell_marks(&p, *cell, &mark);
+            if let Some(mbps) = item.heavy {
+                draw_heavy_badge(&p, *cell, mbps);
+            }
         }
         if full {
             // Nome do vídeo numa faixa no alto do quadrinho
@@ -204,6 +209,22 @@ pub(super) fn draw_cell_marks(painter: &egui::Painter, cell: Rect, mark: &crate:
         paint_indicator(painter, r, icon);
         x += w + gap;
     }
+}
+
+/// Selo vermelho com a taxa de bits, embaixo à esquerda do quadrinho, nos
+/// vídeos pesados (ver [`heavy_limit_mbps`]).
+fn draw_heavy_badge(painter: &egui::Painter, cell: Rect, mbps: f64) {
+    let galley =
+        painter.layout_no_wrap(mbps_label(mbps), FontId::proportional(14.0), Color32::WHITE);
+    let pill = Rect::from_min_size(
+        Pos2::new(
+            cell.left() + 10.0,
+            cell.bottom() - 10.0 - galley.size().y - 8.0,
+        ),
+        galley.size() + Vec2::new(16.0, 8.0),
+    );
+    painter.rect_filled(pill, 6.0, RED);
+    painter.galley(pill.min + Vec2::new(8.0, 4.0), galley, Color32::WHITE);
 }
 
 /// Barra embaixo da galeria: o vídeo selecionado, a página e as teclas.

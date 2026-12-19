@@ -110,6 +110,11 @@ pub enum Action {
     ChangeFolder,
     /// Shift+X: janela para apagar os vídeos marcados para excluir.
     TogglePurgePanel,
+    /// Ctrl+,: abre/fecha a janela de configurações.
+    ToggleSettingsPanel,
+    /// Shift+C: grava uma cópia mais leve do vídeo atual
+    /// (`fogo_compressed.mp4`).
+    Compress,
     /// G: abre/fecha a galeria (grade com vários vídeos).
     ToggleGallery,
     /// Setas na galeria: anda (colunas, linhas) na grade.
@@ -702,7 +707,9 @@ impl AppState {
             | Action::NextFont
             | Action::ToggleFilterPanel
             | Action::ChangeFolder
-            | Action::TogglePurgePanel => return false,
+            | Action::TogglePurgePanel
+            | Action::ToggleSettingsPanel
+            | Action::Compress => return false,
             Action::ToggleGallery => {
                 self.gallery = !self.gallery;
                 self.from_gallery = false;

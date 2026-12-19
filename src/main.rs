@@ -5,6 +5,7 @@
 mod app;
 mod aspect;
 mod colors;
+mod compress;
 mod curation;
 mod ffmpeg;
 mod filters;
@@ -14,6 +15,7 @@ mod gallery;
 mod jobs;
 mod monitors;
 mod player;
+mod settings;
 mod state;
 mod style;
 mod view;

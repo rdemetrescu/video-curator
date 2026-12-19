@@ -7,8 +7,9 @@ license = "GPL-3.0-or-later"
 [dependencies]
 # GUI nativa só com OpenGL (glow, sem wgpu/Vulkan). No Linux só X11 (em sessões
 # Wayland roda via XWayland): a lista de monitores é lida via RandR na mesma
-# ordem do winit, que é a usada por ViewportBuilder::with_monitor.
-eframe = { version = "0.38", default-features = false, features = ["glow", "x11", "default_fonts", "clipboard"] }
+# ordem do winit, que é a usada por ViewportBuilder::with_monitor. "links":
+# clicar num link (nas configurações) abre o navegador.
+eframe = { version = "0.38", default-features = false, features = ["glow", "x11", "default_fonts", "clipboard", "links"] }
 fontdb = "0.24.0"
 # Lê as fontes (o egui já usa): confere acentos e compara os desenhos das letras
 skrifa = "0.49"

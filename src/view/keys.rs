@@ -128,12 +128,13 @@ pub fn input_actions(ctx: &egui::Context, arrows: Arrows, menu: &Menu) -> Vec<Ac
             };
             let ctrl = modifiers.ctrl || modifiers.command || modifiers.mac_cmd;
             if ctrl || modifiers.alt {
-                // Atalhos com Ctrl: Ctrl+M o diagnóstico das telas e Ctrl+O
-                // trocar a pasta
+                // Atalhos com Ctrl: Ctrl+M o diagnóstico das telas, Ctrl+O
+                // trocar a pasta e Ctrl+, as configurações
                 if ctrl && !modifiers.alt && !modifiers.shift && !*repeat && !typing {
                     match key {
                         Key::M => out.push(Action::ToggleIdentify),
                         Key::O => out.push(Action::ChangeFolder),
+                        Key::Comma => out.push(Action::ToggleSettingsPanel),
                         _ => {}
                     }
                 }
@@ -174,6 +175,7 @@ pub fn input_actions(ctx: &egui::Context, arrows: Arrows, menu: &Menu) -> Vec<Ac
                 Key::X => Some(Action::ToggleStatus(Status::Excluir)),
                 Key::E => Some(Action::ToggleTagNamed(TAG_ESCURECER)),
                 Key::D => Some(Action::ToggleTagNamed(TAG_DEVAGAR)),
+                Key::C if modifiers.shift => Some(Action::Compress),
                 Key::C => Some(Action::ToggleTagNamed(TAG_CONTADOR)),
                 // Filtros: f abre a janela; dentro dela, a e t circulam a
                 // avaliação e o tipo. Shift+F limpa (de qualquer lugar).
@@ -255,6 +257,13 @@ mod tests {
     const SHIFT: egui::Modifiers = egui::Modifiers::SHIFT;
 
     #[test]
+    fn shift_c_comprime() {
+        let main = |k, m| actions(vec![key(k, m)], Arrows::Style, &Menu::None);
+        assert_eq!(main(Key::C, SHIFT), [Action::Compress]);
+        assert_eq!(main(Key::C, NONE), [Action::ToggleTagNamed(TAG_CONTADOR)]);
+    }
+
+    #[test]
     fn menu_de_texto() {
         let main = |k, m| actions(vec![key(k, m)], Arrows::Style, &Menu::None);
         assert_eq!(main(Key::T, NONE), [Action::OpenTextMenu]);
@@ -319,6 +328,10 @@ mod tests {
         assert_eq!(
             main(Key::O, egui::Modifiers::COMMAND),
             [Action::ChangeFolder]
+        );
+        assert_eq!(
+            main(Key::Comma, egui::Modifiers::COMMAND),
+            [Action::ToggleSettingsPanel]
         );
         // Atalhos antigos não fazem mais nada
         assert_eq!(main(Key::P, NONE), []);

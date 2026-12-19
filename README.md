@@ -25,8 +25,12 @@ favorito, excluir, "precisa escurecer", "deixar mais devagar"...
 - Simula a letra: fonte, tamanho, sombra ou borda, letra preta nos vídeos de
   fundo claro, e texto em slides que passam sozinhos ou à mão (inclusive pelo
   passador de slides sem fio).
-- Mostra a resolução, a proporção, a duração, o tamanho e o fps de cada vídeo,
-  e avisa em laranja quando ele é menor que a tela ou tem outra proporção.
+- Mostra a resolução, a proporção, a duração, o tamanho, a taxa de bits e o
+  fps de cada vídeo. Avisa em laranja quando ele é menor que a tela ou tem
+  outra proporção, e em vermelho quando o arquivo é mais pesado do que
+  precisa.
+- Grava uma cópia mais leve de um vídeo pesado (Shift+C), para comparar com o
+  original na projeção.
 - Projeta em tela cheia no monitor ou projetor escolhido (F11), preenchendo a
   tela ou no tamanho original do vídeo (S).
 - Filtra os vídeos pela avaliação (favoritos, excluídos, não avaliados), pelo
@@ -34,7 +38,8 @@ favorito, excluir, "precisa escurecer", "deixar mais devagar"...
 - Apaga de uma vez os vídeos marcados para excluir.
 
 As marcações ficam num arquivo `curadoria.json` **dentro da pasta dos vídeos**.
-Os vídeos em si nunca são alterados. Eles só são apagados quando você pede (Shift+X),
+Os vídeos em si nunca são alterados (a cópia leve do Shift+C é um arquivo
+novo, ao lado do original). Eles só são apagados quando você pede (Shift+X),
 e ainda assim vão para a lixeira do sistema.
 
 ## Como abrir
@@ -90,8 +95,9 @@ video-curator ~/Vídeos/fundos
 
 ## Teclas
 
-Tanto faz maiúscula ou minúscula (com ou sem Shift), menos em três letras:
-**Shift+X** e **Shift+F** são outros atalhos, e o **t** só funciona sem Shift.
+Tanto faz maiúscula ou minúscula (com ou sem Shift), menos em quatro letras:
+**Shift+X**, **Shift+F** e **Shift+C** são outros atalhos, e o **t** só
+funciona sem Shift.
 
 **Vídeos e marcações**
 
@@ -101,10 +107,12 @@ Tanto faz maiúscula ou minúscula (com ou sem Shift), menos em três letras:
 | Espaço / X | Selecionar (favorito) / marcar para excluir |
 | E / D / C / B | Tags `escurecer` / `devagar` / `contador` / `letra-preta` (veja Marcações) |
 | Shift+X | Apagar os vídeos marcados com X: mostra a lista e, se você confirmar, manda para a lixeira |
+| Shift+C | Grava uma cópia mais leve do vídeo atual, ao lado dele (veja Vídeos pesados) |
 | G | Galeria: vários vídeos ao mesmo tempo numa grade (veja abaixo) |
 | f | Filtros: avaliação, tipo e cor (veja abaixo). Com a janela aberta, **a** troca a avaliação, **t** o tipo e ↑ ↓ a cor |
 | Shift+F | Desliga todos os filtros |
 | Ctrl+O | Trocar a pasta dos vídeos |
+| Ctrl+, | Configurações (por enquanto, o alerta de taxa de bits) |
 
 **Letra e slides**
 
@@ -214,9 +222,12 @@ em pé (girados) aparecem com a proporção em pé (9:16, 10:16...).
 ## Dados do vídeo e da tela
 
 Ao lado do nome do vídeo, a barra mostra a resolução, a proporção, a duração,
-o tamanho do arquivo e o fps, por exemplo `1920×1080 · 16:9 · 15 s · 12 MB ·
-30 fps`. Duas dessas informações viram um **selo laranja** quando não casam
-com a tela onde o vídeo aparece (o projetor, quando está projetando; senão, o
+o tamanho do arquivo, a taxa de bits e o fps, por exemplo `1920×1080 · 16:9 ·
+15 s · 12 MB · 6,7 Mbps · 30 fps`. A taxa de bits fica vermelha quando o
+arquivo é pesado demais (veja Vídeos pesados).
+
+Duas dessas informações viram um **selo laranja** quando não casam com a
+tela onde o vídeo aparece (o projetor, quando está projetando; senão, o
 monitor da janela):
 
 - **Resolução:** o vídeo é menor que a tela em alguma medida (um 1280×720 num
@@ -245,6 +256,73 @@ a proporção dele e, embaixo, as do vídeo atual, com os mesmos selos laranja.
 
 <img src="docs/screenshots/diagnostico.png" width="600" alt="Diagnóstico das telas (Ctrl+M) no monitor 1 (eDP-1): a tela é 1920×1200, proporção 16:10; embaixo, o vídeo 1920×1080 e 16:9, os dois em selo laranja porque não casam com a tela">
 
+## Vídeos pesados
+
+A **taxa de bits** é quanto o arquivo gasta por segundo de vídeo. O app mostra
+a média: o tamanho do arquivo dividido pela duração. Ao longo do vídeo ela
+varia (cenas com muito movimento gastam mais), mas a média já diz se o
+arquivo é pesado. Alguns sites entregam vídeos com taxa muito maior do que a
+imagem precisa: um Full HD com 15 Mbps fica igual na tela a um com 5 Mbps, só
+que três vezes maior no disco e mais difícil de tocar num computador fraco.
+
+A taxa vira um **selo vermelho** quando passa da que o YouTube recomenda para
+receber um vídeo daquela resolução e fps, na página
+[Configurações recomendadas de codificação de envio do YouTube](https://support.google.com/youtube/answer/1722171?hl=pt-BR#zippy=%2Ctaxa-de-bits)
+(SDR). É uma referência generosa: o YouTube ainda vai recomprimir o vídeo,
+então pede qualidade de sobra.
+
+Os vídeos continuam sendo para projetar no culto (Holyrics ou outro
+programa): nada vai para o YouTube. A tabela dele só serve de régua, porque
+não existe uma referência oficial para vídeos de projeção, e ela é pública,
+conhecida e diz quanto basta para uma imagem de qualidade alta naquela
+resolução.
+
+| Resolução (lado menor) | Até 30 fps | 48 a 60 fps |
+|---|---|---|
+| 360p | 1 Mbps | 1,5 Mbps |
+| 480p | 2,5 Mbps | 4 Mbps |
+| 720p | 5 Mbps | 7,5 Mbps |
+| 1080p (Full HD) | 8 Mbps | 12 Mbps |
+| 1440p (2K) | 16 Mbps | 24 Mbps |
+| 2160p (4K) | 45 Mbps | 68 Mbps |
+| 4320p (8K) | 160 Mbps | 240 Mbps |
+
+Para 4K e 8K, o YouTube dá uma faixa (35 a 45 Mbps no 4K a 30 fps); o app
+usa o maior valor. Entre duas linhas da tabela, ou entre 30 e 48 fps, o
+limite é um valor intermediário. Vídeo em pé conta pelo lado menor: um
+1080×1920 usa a linha do 1080p.
+
+Quem projeta em telões grandes com um computador forte pode preferir manter
+os arquivos pesados. Nas **configurações (Ctrl+,)**, a aba *Alerta de bitrate*
+traz esta mesma tabela e o nível do alerta:
+
+- **Normal:** vermelho acima da tabela (o padrão);
+- **Folgado:** vermelho só acima do dobro da tabela (16 Mbps num 1080p a
+  30 fps), para pegar só o exagero;
+- **Desligado:** a taxa continua na barra, mas nunca em vermelho.
+
+Na galeria, os vídeos pesados ganham o selo vermelho com a taxa no canto de
+baixo à esquerda do quadrinho. Para isso, ao abrir a galeria o app mede os
+vídeos da pasta em segundo plano (com o ffprobe); numa pasta grande, os selos
+podem levar alguns segundos para aparecer.
+
+### Cópia mais leve (Shift+C)
+
+**Shift+C** grava uma cópia recomprimida do vídeo atual, ao lado dele:
+`fogo.mp4` vira `fogo_compressed.mp4`. A cópia tem a mesma resolução e o
+mesmo fps, sem som, em H.264 com qualidade alta (CRF 20); costuma ficar com um
+terço do tamanho, sem diferença visível. O original não é alterado.
+
+Enquanto a cópia é gravada, o canto de cima à direita da janela mostra o
+andamento, e o vídeo continua tocando (o ffmpeg usa só metade do processador).
+Quando termina, a cópia ganha as mesmas marcações do original e vira o vídeo
+atual, para você comparar os dois na projeção. Se gostar, marque o original
+com X e apague com Shift+X.
+
+A cópia sempre sai em `.mp4`, mesmo de um `.mov` ou `.avi`. Precisa do ffmpeg
+(o mesmo das prévias). Uma cópia por vez; fechar o app no meio cancela e apaga
+o arquivo incompleto.
+
 ## Fluxo sugerido
 
 1. Abra a pasta com os vídeos baixados.
@@ -254,8 +332,10 @@ a proporção dele e, embaixo, as do vídeo atual, com os mesmos selos laranja.
 3. Use os filtros (f): "não avaliados" mostra só o que falta, e a cor agrupa
    os parecidos. A galeria (G) ajuda a comparar vários de uma vez, e os selos
    laranja apontam os vídeos pequenos ou de outra proporção.
-4. Aperte Shift+X para mandar para a lixeira os vídeos marcados com X.
-5. Importe no Holyrics os vídeos que você selecionou.
+4. Nos vídeos com a taxa em vermelho, aperte Shift+C para gravar uma cópia
+   mais leve, e compare os dois na projeção.
+5. Aperte Shift+X para mandar para a lixeira os vídeos marcados com X.
+6. Importe no Holyrics os vídeos que você selecionou.
 
 ## Galeria
 
@@ -264,7 +344,9 @@ letra em miniatura (do jeito que vai ficar no telão, só que menor), as
 marcações e o efeito de escurecer e devagar em cada quadrinho. Ela segue os
 filtros (f) e aparece também em todos os projetores. As marcações dos
 quadrinhos seguem o modo do H (e o Shift), e o L esconde a letra, como na tela
-normal. Enquanto a galeria está aberta, o vídeo grande fica pausado.
+normal. Enquanto a galeria está aberta, o vídeo grande fica pausado. Os
+vídeos pesados aparecem com a taxa de bits num selo vermelho (veja Vídeos
+pesados).
 
 ![Galeria em grade 4×3: o quadrinho escolhido tem borda branca, os marcados para excluir têm borda vermelha, e cada um mostra as suas marcações (estrela de favorito, lua de escurecer)](docs/screenshots/galeria.jpg)
 
@@ -352,6 +434,10 @@ Holyrics:
 
 - [tommyvideo no Pixabay](https://pixabay.com/pt/users/tommyvideo-3092371/?tab=videos&order=ec):
   vários fundos em loop, gratuitos pela licença do Pixabay.
+- [Vídeos gratuitos do StoryLoop](https://storyloop.com/type/freebie):
+  fundos em loop gratuitos; para baixar, é preciso criar uma conta e entrar
+  nela. Vêm em Full HD com taxa de bits alta (cerca de 15 Mbps), então vale
+  gravar uma cópia mais leve com Shift+C (veja Vídeos pesados).
 
 Antes de usar, confira a licença de cada site. O Pixabay, por exemplo, não
 permite baixar em massa de forma automática, então baixe um por um.
@@ -379,6 +465,7 @@ vez**, sem passar pela lixeira. Ele mostra a lista e pede confirmação antes; c
 | `.previas/` | na pasta dos vídeos (escondida) | prévias da galeria; pode apagar, elas são geradas de novo |
 | `estilo.json` | `~/.config/video-curator/` (Windows: `%APPDATA%\video-curator\`) | texto, fonte, tamanho e estilo da letra, e o intervalo dos slides |
 | `pasta.txt` | mesma pasta do `estilo.json` | última pasta de vídeos aberta |
+| `configuracoes.json` | mesma pasta do `estilo.json` | o que se escolhe nas configurações (Ctrl+,) |
 
 A lista de fontes mostra as fontes instaladas no sistema. No Windows, isso
 inclui as de `C:\Windows\Fonts` e as instaladas só para o seu usuário. Ficam de

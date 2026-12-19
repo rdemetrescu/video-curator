@@ -73,6 +73,7 @@ pub(super) fn shortcuts(ui: &mut egui::Ui) {
         (&["F11"], "Projetar"),
         (&["Shift+X"], "Apagar excluídos"),
         (&["Ctrl+O"], "Pasta"),
+        (&["Ctrl+,"], "Configurações"),
     ];
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = Vec2::new(0.0, 4.0);
@@ -213,34 +214,36 @@ pub(super) fn info_row(ui: &mut egui::Ui, state: &AppState, info: &VideoInfo) {
         }
     };
     let mut after_chip = false;
-    for (text, warn) in info.parts(state.playback_speed()) {
-        if warn {
-            if !plain.is_empty() {
-                flush(ui, &mut plain, after_chip);
-                ui.add_space(6.0);
+    for (text, alert) in info.parts(state.playback_speed()) {
+        match alert {
+            Alert::None => plain.push(text),
+            Alert::Warn | Alert::Heavy => {
+                if !plain.is_empty() {
+                    flush(ui, &mut plain, after_chip);
+                    ui.add_space(6.0);
+                }
+                let (fill, color) = if alert == Alert::Heavy {
+                    (RED, Color32::WHITE)
+                } else {
+                    (ORANGE, Color32::BLACK)
+                };
+                chip(ui, &text, fill, color);
+                after_chip = true;
             }
-            warning_chip(ui, &text);
-            after_chip = true;
-        } else {
-            plain.push(text);
         }
     }
     flush(ui, &mut plain, after_chip);
 }
 
-/// Selo laranja de alerta nos dados do vídeo.
-pub(super) fn warning_chip(ui: &mut egui::Ui, text: &str) {
+/// Selo de alerta nos dados do vídeo (laranja: não casa com a tela;
+/// vermelho: arquivo pesado).
+fn chip(ui: &mut egui::Ui, text: &str, fill: Color32, color: Color32) {
     egui::Frame::new()
-        .fill(ORANGE)
+        .fill(fill)
         .corner_radius(CornerRadius::same(6))
         .inner_margin(Margin::symmetric(8, 2))
         .show(ui, |ui| {
-            ui.label(
-                RichText::new(text)
-                    .strong()
-                    .size(14.0)
-                    .color(Color32::BLACK),
-            );
+            ui.label(RichText::new(text).strong().size(14.0).color(color));
         });
 }
 
@@ -649,8 +652,8 @@ fn identify_lines(
     };
     // Vídeo: "Vídeo: [1920×1080] [16:9]", em selo laranja o que não casa
     let mut video_line = vec![Piece::plain(galley("Vídeo:".into(), small, gray))];
-    for (text, warn) in info.parts(1.0).into_iter().take(2) {
-        video_line.push(if warn {
+    for (text, alert) in info.parts(1.0).into_iter().take(2) {
+        video_line.push(if alert != Alert::None {
             Piece::boxed(galley(text, small, Color32::BLACK), Chip::Warning)
         } else {
             Piece::plain(galley(text, small, gray))
@@ -865,6 +868,25 @@ pub fn draw_menu(ctx: &egui::Context, menu: &Menu, timer: bool, interval: f64) {
         });
 }
 
+/// Trabalho em andamento (ex.: compressão), no canto de cima à direita.
+pub fn draw_status(ctx: &egui::Context, text: &str) {
+    egui::Area::new(egui::Id::unique("status"))
+        .anchor(Align2::RIGHT_TOP, Vec2::new(-16.0, 16.0))
+        .interactable(false)
+        .show(ctx, |ui| {
+            egui::Frame::new()
+                .fill(Color32::from_black_alpha(200))
+                .corner_radius(CornerRadius::same(8))
+                .inner_margin(Margin::symmetric(12, 6))
+                .show(ui, |ui| {
+                    ui.add(
+                        egui::Label::new(RichText::new(text).size(16.0).color(Color32::WHITE))
+                            .wrap_mode(egui::TextWrapMode::Extend),
+                    );
+                });
+        });
+}
+
 pub fn draw_toast(ctx: &egui::Context, text: &str) {
     egui::Area::new(egui::Id::unique("aviso"))
         .anchor(Align2::CENTER_TOP, Vec2::new(0.0, 30.0))
@@ -894,6 +916,55 @@ pub fn fmt_number(x: f64) -> String {
     }
 }
 
+/// Taxas que o YouTube recomenda para receber vídeos (SDR), em Mbps, por
+/// linhas (o lado menor do vídeo): (linhas, até 30 fps, de 48 a 60 fps).
+/// Do 4K e do 8K, o maior valor da faixa. Fonte: "Configurações
+/// recomendadas de codificação de envio do YouTube",
+/// <https://support.google.com/youtube/answer/1722171?hl=pt-BR#zippy=%2Ctaxa-de-bits>.
+pub const YOUTUBE_MBPS: &[(f64, f64, f64)] = &[
+    (360.0, 1.0, 1.5),
+    (480.0, 2.5, 4.0),
+    (720.0, 5.0, 7.5),
+    (1080.0, 8.0, 12.0),
+    (1440.0, 16.0, 24.0),
+    (2160.0, 45.0, 68.0),
+    (4320.0, 160.0, 240.0),
+];
+
+/// Taxa de bits acima da qual o vídeo é pesado demais para a resolução e o
+/// fps dele: a que o YouTube recomenda para recebê-lo (com qualidade de
+/// sobra, já que ele ainda vai recomprimir). Entre duas linhas da tabela, e
+/// entre 30 e 48 fps, um valor intermediário. Vídeo em pé conta pelo lado
+/// menor, como o deitado.
+pub fn heavy_limit_mbps(w: i32, h: i32, fps: f64) -> f64 {
+    let lines = w.min(h) as f64;
+    let at = |i: usize| {
+        let (_, std, high) = YOUTUBE_MBPS[i];
+        let t = ((fps - 30.0) / (48.0 - 30.0)).clamp(0.0, 1.0);
+        std + t * (high - std)
+    };
+    let last = YOUTUBE_MBPS.len() - 1;
+    match YOUTUBE_MBPS.iter().position(|(l, _, _)| lines <= *l) {
+        Some(0) => at(0),
+        None => at(last),
+        Some(i) => {
+            let (l0, l1) = (YOUTUBE_MBPS[i - 1].0, YOUTUBE_MBPS[i].0);
+            let t = (lines - l0) / (l1 - l0);
+            at(i - 1) + t * (at(i) - at(i - 1))
+        }
+    }
+}
+
+/// Destaque de uma parte dos dados do vídeo.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Alert {
+    None,
+    /// Selo laranja: resolução ou proporção que não casam com a tela.
+    Warn,
+    /// Selo vermelho: taxa de bits acima de [`heavy_limit_mbps`].
+    Heavy,
+}
+
 /// Dados do vídeo atual mostrados ao lado do nome. O que ainda não se sabe
 /// (o mpv não abriu o vídeo, ou na galeria) fica de fora.
 #[derive(Clone, Copy, Default, PartialEq, Debug)]
@@ -908,33 +979,64 @@ pub struct VideoInfo {
     /// Duração, em segundos.
     pub duration: Option<f64>,
     pub fps: Option<f64>,
+    /// Nível do alerta de taxa de bits (nas configurações).
+    pub bitrate_alert: crate::settings::BitrateAlert,
 }
 
 impl VideoInfo {
-    /// "1920×1080 · 16:9 · 15 s · 12,3 MB · 30 fps".
+    /// "1920×1080 · 16:9 · 15 s · 12,3 MB · 6,5 Mbps · 30 fps".
     #[cfg(test)]
     pub fn label(&self, speed: f64) -> String {
         let parts: Vec<_> = self.parts(speed).into_iter().map(|(t, _)| t).collect();
         parts.join(" · ")
     }
 
-    /// As partes da linha, cada uma com `true` se deve aparecer como alerta.
-    pub fn parts(&self, speed: f64) -> Vec<(String, bool)> {
+    /// As partes da linha, cada uma com o seu destaque.
+    pub fn parts(&self, speed: f64) -> Vec<(String, Alert)> {
+        let warn = |w: bool| if w { Alert::Warn } else { Alert::None };
         let mut parts = Vec::new();
         if let Some((w, h)) = self.size {
-            parts.push((format!("{w}×{h}"), self.smaller_than_screen()));
-            parts.push((crate::aspect::label(w, h), self.aspect_differs()));
+            parts.push((format!("{w}×{h}"), warn(self.smaller_than_screen())));
+            parts.push((crate::aspect::label(w, h), warn(self.aspect_differs())));
         }
         if let Some(secs) = self.duration {
-            parts.push((duration_label(secs), false));
+            parts.push((duration_label(secs), Alert::None));
         }
         if let Some(bytes) = self.bytes {
-            parts.push((size_label(bytes), false));
+            parts.push((size_label(bytes), Alert::None));
+        }
+        if let Some(mbps) = self.mbps() {
+            let alert = if self.heavy().is_some() {
+                Alert::Heavy
+            } else {
+                Alert::None
+            };
+            parts.push((mbps_label(mbps), alert));
         }
         if let Some(fps) = self.fps {
-            parts.push((fps_label(fps, speed), false));
+            parts.push((fps_label(fps, speed), Alert::None));
         }
         parts
+    }
+
+    /// Taxa de bits média, em megabits por segundo: o tamanho do arquivo
+    /// dividido pela duração (inclui o som, se houver).
+    pub fn mbps(&self) -> Option<f64> {
+        match (self.bytes, self.duration) {
+            (Some(bytes), Some(secs)) if secs > 0.0 => Some(bytes as f64 * 8.0 / secs / 1e6),
+            _ => None,
+        }
+    }
+
+    /// A taxa de bits, se passa do limite para a resolução e o fps do vídeo
+    /// ([`heavy_limit_mbps`], vezes o fator do nível do alerta). Sem saber a
+    /// resolução, ou com o alerta desligado, nada; sem o fps, conta como 30.
+    pub fn heavy(&self) -> Option<f64> {
+        let factor = self.bitrate_alert.factor()?;
+        let mbps = self.mbps()?;
+        let (w, h) = self.size?;
+        let limit = heavy_limit_mbps(w, h, self.fps.unwrap_or(30.0)) * factor;
+        (mbps > limit).then_some(mbps)
     }
 
     /// A proporção do vídeo é outra que a da tela (ver [`crate::aspect::differs`]).
@@ -991,6 +1093,16 @@ pub fn size_label(bytes: u64) -> String {
     format!("{} {}", fmt_number(value), unit)
 }
 
+/// Taxa de bits: "6,5 Mbps" abaixo de 10, depois "15 Mbps".
+pub fn mbps_label(mbps: f64) -> String {
+    let value = if mbps < 10.0 {
+        (mbps * 10.0).round() / 10.0
+    } else {
+        mbps.round()
+    };
+    format!("{} Mbps", fmt_number(value))
+}
+
 /// "29,97 fps", ou com a tag devagar "30 fps · 0,5× → 15 fps".
 pub fn fps_label(fps: f64, speed: f64) -> String {
     if (speed - 1.0).abs() < f64::EPSILON {
@@ -1045,7 +1157,10 @@ mod tests {
             duration: Some(15.0),
             ..Default::default()
         };
-        assert_eq!(info.label(1.0), "1920×1080 · 16:9 · 15 s · 12 MB · 30 fps");
+        assert_eq!(
+            info.label(1.0),
+            "1920×1080 · 16:9 · 15 s · 12 MB · 6,7 Mbps · 30 fps"
+        );
         let gallery = VideoInfo {
             bytes: Some(12 * 1024 * 1024),
             ..Default::default()
@@ -1091,6 +1206,80 @@ mod tests {
         };
         assert_eq!(warns(unknown), (false, false));
         let parts = on_fhd(960, 720).parts(1.0);
-        assert_eq!(parts, vec![("960×720".into(), true), ("4:3".into(), true)]);
+        assert_eq!(
+            parts,
+            vec![("960×720".into(), Alert::Warn), ("4:3".into(), Alert::Warn)]
+        );
+    }
+
+    #[test]
+    fn taxa_de_bits() {
+        // StoryLoop: 33,7 MB em 18,7 s, Full HD 30 fps (limite 8)
+        let heavy = VideoInfo {
+            size: Some((1920, 1080)),
+            fps: Some(30.0),
+            bytes: Some(35_306_985),
+            duration: Some(18.7),
+            ..Default::default()
+        };
+        assert_eq!(heavy.parts(1.0)[4], ("15 Mbps".into(), Alert::Heavy));
+        let light = VideoInfo {
+            bytes: Some(22_292_373),
+            duration: Some(30.03),
+            ..heavy
+        };
+        assert_eq!(light.parts(1.0)[4], ("5,9 Mbps".into(), Alert::None));
+        // O mesmo peso em 4K é normal
+        let uhd = VideoInfo {
+            size: Some((3840, 2160)),
+            ..heavy
+        };
+        assert_eq!(uhd.heavy(), None);
+        // Sem a resolução, sem alerta
+        let unknown = VideoInfo {
+            size: None,
+            ..heavy
+        };
+        assert_eq!(unknown.heavy(), None);
+        // Folgado: só acima do dobro (16 Mbps); desligado, nunca
+        use crate::settings::BitrateAlert;
+        let relaxed = |bytes| VideoInfo {
+            bytes: Some(bytes),
+            bitrate_alert: BitrateAlert::Folgado,
+            ..heavy
+        };
+        assert_eq!(relaxed(35_306_985).heavy(), None);
+        assert!(relaxed(40_000_000).heavy().is_some());
+        let off = VideoInfo {
+            bytes: Some(400_000_000),
+            bitrate_alert: BitrateAlert::Desligado,
+            ..heavy
+        };
+        assert_eq!(off.heavy(), None);
+        assert_eq!(mbps_label(0.84), "0,8 Mbps");
+        // Sem a duração (galeria), sem taxa
+        let gallery = VideoInfo {
+            bytes: Some(1000),
+            ..Default::default()
+        };
+        assert_eq!(gallery.mbps(), None);
+    }
+
+    #[test]
+    fn limite_pela_tabela_do_youtube() {
+        let near = |a: f64, b: f64| (a - b).abs() < 0.01;
+        assert!(near(heavy_limit_mbps(1920, 1080, 30.0), 8.0));
+        assert!(near(heavy_limit_mbps(1920, 1080, 29.97), 8.0));
+        assert!(near(heavy_limit_mbps(1920, 1080, 60.0), 12.0));
+        assert!(near(heavy_limit_mbps(1280, 720, 25.0), 5.0));
+        assert!(near(heavy_limit_mbps(3840, 2160, 30.0), 45.0));
+        // Em pé conta pelo lado menor
+        assert!(near(heavy_limit_mbps(1080, 1920, 30.0), 8.0));
+        // Entre 1080 e 1440 linhas, e entre 30 e 48 fps
+        assert!(near(heavy_limit_mbps(2240, 1260, 30.0), 12.0));
+        assert!(near(heavy_limit_mbps(1920, 1080, 39.0), 10.0));
+        // Fora da tabela, as pontas
+        assert!(near(heavy_limit_mbps(320, 240, 30.0), 1.0));
+        assert!(near(heavy_limit_mbps(15360, 8640, 30.0), 160.0));
     }
 }

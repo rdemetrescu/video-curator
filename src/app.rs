@@ -63,6 +63,10 @@ struct Core {
     always_peek: bool,
     /// Tamanho do arquivo do vídeo atual (lido uma vez por vídeo).
     file_size: Option<(PathBuf, Option<u64>)>,
+    /// Configurações do app (Ctrl+,), gravadas na pasta de configuração.
+    settings: crate::settings::Settings,
+    /// Cópia mais leve sendo gravada (Shift+C).
+    compress: Option<crate::compress::CompressJob>,
 }
 
 /// Monitores e projeção em tela cheia (F11, M).
@@ -224,6 +228,9 @@ struct Panels {
     text: bool,
     /// Apagar os excluídos (Shift+X).
     purge: bool,
+    /// Configurações (Ctrl+,) e a aba escolhida nela.
+    settings: bool,
+    settings_tab: view::SettingsTab,
     font_search: String,
     /// Passos pendentes na lista de fontes (↑ ↓), aplicados pela janela.
     font_nav: isize,
@@ -242,7 +249,7 @@ struct Panels {
 
 impl Panels {
     fn any_open(&self) -> bool {
-        self.font || self.filter || self.text || self.monitor || self.purge
+        self.font || self.filter || self.text || self.monitor || self.purge || self.settings
     }
 
     /// Abre ou fecha a janela de `field`. Abrir fecha as outras: só uma fica
@@ -261,6 +268,7 @@ impl Panels {
         self.filter = false;
         self.text = false;
         self.purge = false;
+        self.settings = false;
     }
 }
 
@@ -345,6 +353,8 @@ struct GalleryRuntime {
     error: Option<String>,
     /// Largura (em pixels) dos quadrinhos na janela condutora.
     cell_px: f32,
+    /// Medidas dos vídeos da pasta (para a taxa de bits na galeria).
+    probes: Option<crate::gallery::Probes>,
 }
 
 /// O `Core` guarda recursos OpenGL e do mpv que não são `Send`. As closures das
@@ -410,6 +420,7 @@ impl Core {
             Action::Escape if self.panels.purge => self.panels.purge = false,
             Action::Escape if self.panels.text => self.panels.text = false,
             Action::Escape if self.panels.monitor => self.panels.monitor = false,
+            Action::Escape if self.panels.settings => self.panels.settings = false,
             // Da galeria volta ao vídeo; do vídeo aberto pela galeria, volta a ela
             Action::Escape if self.state.gallery => self.state.gallery = false,
             Action::Escape if self.state.from_gallery => {
@@ -511,6 +522,10 @@ impl Core {
                 if open {
                     self.panels.text_draft = Some(self.state.style().text.clone());
                 }
+            }
+            Action::Compress => self.start_compress(ctx),
+            Action::ToggleSettingsPanel => {
+                self.panels.toggle(|p| &mut p.settings);
             }
             Action::TogglePurgePanel => {
                 self.panels.toggle(|p| &mut p.purge);
@@ -715,6 +730,16 @@ impl Core {
                 view::draw_toast(&ctx, text);
             }
         }
+        if let Some(job) = self.compress.as_ref().filter(|_| show_errors) {
+            view::draw_status(
+                &ctx,
+                &format!(
+                    "Comprimindo {} … {:.0}%",
+                    job.source,
+                    job.progress() * 100.0
+                ),
+            );
+        }
         if !clicked.is_empty() {
             for a in clicked {
                 self.handle(&ctx, a);
@@ -780,6 +805,83 @@ impl Core {
             Err(e) => self.analysis_error = Some(e),
         }
         self.repaint_all(ctx);
+    }
+
+    /// Shift+C: começa a gravar a cópia mais leve do vídeo atual.
+    fn start_compress(&mut self, ctx: &egui::Context) {
+        let Some(name) = self.state.current_name().map(str::to_string) else {
+            return;
+        };
+        let dir = self.state.video_dir().to_path_buf();
+        let output = crate::compress::output_name(&name);
+        let msg = if let Some(job) = &self.compress {
+            format!("Espere terminar a compressão de {}", job.source)
+        } else if crate::compress::is_output(&name) {
+            "Este vídeo já é uma cópia comprimida".to_string()
+        } else if dir.join(&output).exists() {
+            format!("Já existe {}", output)
+        } else {
+            let ctx = ctx.clone();
+            self.compress = Some(crate::compress::CompressJob::start(
+                &dir,
+                &name,
+                move || ctx.request_repaint_of(egui::ViewportId::ROOT),
+            ));
+            format!("Comprimindo {} → {}", name, output)
+        };
+        self.toast(ctx, msg);
+    }
+
+    /// Terminada a compressão: a cópia herda as marcações do original, a
+    /// pasta é recarregada e a cópia passa a ser o vídeo atual, para ser
+    /// comparada na projeção.
+    fn poll_compress(&mut self, ctx: &egui::Context) {
+        let Some(result) = self.compress.as_ref().and_then(|j| j.take_result()) else {
+            return;
+        };
+        let job = self.compress.take().unwrap();
+        if let Err(e) = result {
+            self.toast(ctx, format!("Não deu para comprimir {}: {}", job.source, e));
+            return;
+        }
+        let size = |name: &str| {
+            std::fs::metadata(job.dir.join(name))
+                .map(|m| view::size_label(m.len()))
+                .unwrap_or_default()
+        };
+        let msg = format!(
+            "Pronto: {} ({} → {})",
+            job.output,
+            size(&job.source),
+            size(&job.output)
+        );
+        // Pasta trocada no meio: a cópia fica lá, sem as marcações
+        if job.dir != self.state.video_dir() {
+            self.toast(ctx, msg);
+            return;
+        }
+        let mut curation = self.state.curation().clone();
+        let mark = curation.mark(&job.source);
+        let saved = curation.set_mark(&job.output, mark).and_then(|()| {
+            crate::curation::save_curation(&job.dir, &curation).map_err(|e| e.to_string())
+        });
+        let filter = self.state.color_filter().map(str::to_string);
+        self.open_folder(ctx, job.dir.clone());
+        if filter
+            .as_ref()
+            .is_some_and(|f| self.state.color_groups().iter().any(|(g, _)| g == f))
+        {
+            self.state.set_color_filter(filter);
+        }
+        self.state.select_name(&job.output);
+        if self.state.current_name() != Some(job.output.as_str()) {
+            // Escondida pelo filtro de cor (ainda sem análise): fica no original
+            self.state.select_name(&job.source);
+        }
+        match saved {
+            Ok(()) => self.toast(ctx, msg),
+            Err(e) => self.toast(ctx, format!("{msg}; marcações não copiadas: {e}")),
+        }
     }
 
     /// Manda para a lixeira os vídeos marcados para excluir e recarrega a
@@ -952,6 +1054,21 @@ impl Core {
                 self.purge(ctx, &plan);
             }
         }
+        if self.panels.settings {
+            let changed = view::draw_settings_panel(
+                ctx,
+                &mut self.panels.settings,
+                &mut self.panels.settings_tab,
+                &self.settings,
+            );
+            if let Some(settings) = changed {
+                if let Err(e) = crate::settings::save(&settings) {
+                    self.toast(ctx, format!("Não deu para gravar as configurações: {e}"));
+                }
+                self.settings = settings;
+                self.repaint_all(ctx);
+            }
+        }
         clicked
     }
 
@@ -989,6 +1106,7 @@ impl Core {
         state.gallery = self.state.gallery;
         self.gallery.cells = None;
         self.gallery.job = None;
+        self.gallery.probes = None;
         self.panels.purge_plan = None;
         self.state = state;
         self.loaded = None;
@@ -1098,6 +1216,14 @@ impl Core {
                 self.gallery.job = crate::gallery::PreviewJob::start_missing(&dir, names);
             }
         }
+        if self.gallery.probes.as_ref().is_none_or(|d| d.dir != dir) {
+            let ctx = ctx.clone();
+            self.gallery.probes = Some(crate::gallery::Probes::start(
+                &dir,
+                self.state.video_names(),
+                move || ctx.request_repaint_of(egui::ViewportId::ROOT),
+            ));
+        }
         // O tamanho dos quadrinhos vem da janela condutora (a do projetor,
         // ao projetar)
         if ctx.viewport_id() == self.driver_id() {
@@ -1138,13 +1264,33 @@ impl Core {
                 (p, bytes)
             });
         }
-        let player = self.player.as_ref().filter(|_| !in_gallery);
-        view::VideoInfo {
-            size: player.and_then(|p| p.video_size()),
-            bytes: self.file_size.as_ref().and_then(|(_, b)| *b),
-            fps: player.and_then(|p| p.fps()),
-            duration: player.and_then(|p| p.duration()),
-            screen: None,
+        let bytes = self.file_size.as_ref().and_then(|(_, b)| *b);
+        match self.player.as_ref().filter(|_| !in_gallery) {
+            Some(p) => view::VideoInfo {
+                size: p.video_size(),
+                bytes,
+                fps: p.fps(),
+                duration: p.duration(),
+                screen: None,
+                bitrate_alert: self.settings.alerta_bitrate,
+            },
+            // Na galeria, as medidas do ffprobe
+            None => {
+                let probe = self
+                    .state
+                    .current_name()
+                    .and_then(|n| self.gallery.probes.as_ref()?.get(n))
+                    .map(|(_, p)| p)
+                    .unwrap_or_default();
+                view::VideoInfo {
+                    size: probe.size,
+                    bytes,
+                    fps: probe.fps,
+                    duration: probe.duration,
+                    screen: None,
+                    bitrate_alert: self.settings.alerta_bitrate,
+                }
+            }
         }
     }
 
@@ -1157,6 +1303,18 @@ impl Core {
             .into_iter()
             .map(|(pos, name)| view::GalleryCell {
                 pos,
+                heavy: self.gallery.probes.as_ref().and_then(|d| {
+                    let (bytes, p) = d.get(&name)?;
+                    view::VideoInfo {
+                        size: p.size,
+                        bytes: Some(bytes),
+                        fps: p.fps,
+                        duration: p.duration,
+                        screen: None,
+                        bitrate_alert: self.settings.alerta_bitrate,
+                    }
+                    .heavy()
+                }),
                 texture: g.texture(&name),
                 pending: !g.is_ready(&name) && generating.is_some(),
                 name,
@@ -1207,6 +1365,7 @@ impl Core {
         self.sync_peek(ctx);
         self.poll_folder_pick(ctx);
         self.poll_analysis(ctx);
+        self.poll_compress(ctx);
         self.sync_fonts(ctx);
         self.sync_player();
         self.sync_gallery(ctx);
@@ -1316,6 +1475,8 @@ impl CuratorApp {
             menu: view::Menu::None,
             always_peek: std::env::var("VIDEO_CURATOR_PEEK").is_ok_and(|v| v == "1"),
             file_size: None,
+            compress: None,
+            settings: crate::settings::load(),
         };
         CuratorApp {
             core: Arc::new(CoreCell(Mutex::new(core))),

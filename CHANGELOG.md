@@ -3,6 +3,24 @@
 O que entrou em cada versão do Curador de Vídeos. Os pacotes ficam na página
 de [Releases](https://github.com/rdemetrescu/video-curator/releases).
 
+## Próxima versão
+
+### Novidades
+
+- **Taxa de bits na barra:** entre o tamanho e o fps (`6,7 Mbps`). Fica num
+  selo vermelho quando passa da taxa que o YouTube recomenda para a resolução
+  e o fps do vídeo (tabela no README, em Vídeos pesados). Na galeria, os
+  vídeos pesados mostram o selo vermelho no quadrinho.
+- **Shift+C:** grava uma cópia mais leve do vídeo atual
+  (`fogo_compressed.mp4`), com a mesma resolução e fps, sem som. A cópia herda
+  as marcações e vira o vídeo atual, para comparar com o original.
+- **Configurações (Ctrl+,):** janela com abas na lateral. A primeira, *Alerta
+  de bitrate*, explica o alerta, mostra a tabela do YouTube e escolhe o nível:
+  normal, folgado (o dobro da tabela) ou desligado. Fica gravado em
+  `configuracoes.json`.
+- **Barra da galeria:** mostra também a resolução, a duração, a taxa e o fps
+  do vídeo escolhido (antes, só o tamanho).
+
 ## 0.2.0 (18/12/2026)
 
 ### Novidades
