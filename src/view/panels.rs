@@ -407,6 +407,17 @@ pub fn draw_filter_panel(
                 }
             });
             ui.add_space(4.0);
+            ui.strong("Emenda do loop (l)");
+            ui.horizontal_wrapped(|ui| {
+                for f in LoopFilter::ALL {
+                    let label = format!("{} ({})", f.label(), state.count_with_loop(f));
+                    let selected = state.loop_filter() == f;
+                    if ui.selectable_label(selected, label).clicked() && !selected {
+                        event = Some(FilterPanelEvent::Action(Action::SetLoopFilter(f)));
+                    }
+                }
+            });
+            ui.add_space(4.0);
             ui.strong("Cor (↑ ↓)");
             if state.has_analysis() {
                 let current = state.color_filter();
@@ -633,7 +644,8 @@ fn analysis_tab(
     };
     ui.label(
         "A análise abre alguns quadros de cada vídeo com o ffmpeg e mede as \
-         cores (para o filtro de cor e a paleta da barra). Leva de uma fração \
+         cores (para o filtro de cor e a paleta da barra) e a emenda do loop \
+         (para o selo roxo \"corte no loop\" e o filtro de emenda). Leva de uma fração \
          de segundo a alguns segundos por vídeo, e fica guardada no \
          analise.json da pasta: cada vídeo só é analisado de novo se o \
          arquivo mudar.",

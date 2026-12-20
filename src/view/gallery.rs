@@ -22,6 +22,8 @@ pub struct GalleryCell {
     pub pending: bool,
     /// Taxa de bits do vídeo, se medida e acima do limite.
     pub heavy: Option<f64>,
+    /// Corte na volta do loop.
+    pub loop_cut: bool,
 }
 
 /// Altura reservada para a barra da galeria no modo completo do H.
@@ -136,6 +138,9 @@ pub(super) fn draw_gallery(
         }
         if marks_visible {
             draw_cell_marks(&p, *cell, &mark);
+            if item.loop_cut {
+                draw_loop_cut_badge(&p, *cell);
+            }
             if let Some(mbps) = item.heavy {
                 draw_heavy_badge(&p, *cell, mbps);
             }
@@ -209,6 +214,22 @@ pub(super) fn draw_cell_marks(painter: &egui::Painter, cell: Rect, mark: &crate:
         paint_indicator(painter, r, icon);
         x += w + gap;
     }
+}
+
+/// Selo roxo "corte no loop", embaixo à direita do quadrinho.
+fn draw_loop_cut_badge(painter: &egui::Painter, cell: Rect) {
+    let galley = painter.layout_no_wrap(
+        "corte no loop".into(),
+        FontId::proportional(14.0),
+        Color32::WHITE,
+    );
+    let size = galley.size() + Vec2::new(16.0, 8.0);
+    let pill = Rect::from_min_size(
+        Pos2::new(cell.right() - 10.0 - size.x, cell.bottom() - 10.0 - size.y),
+        size,
+    );
+    painter.rect_filled(pill, 6.0, PURPLE);
+    painter.galley(pill.min + Vec2::new(8.0, 4.0), galley, Color32::WHITE);
 }
 
 /// Selo vermelho com a taxa de bits, embaixo à esquerda do quadrinho, nos

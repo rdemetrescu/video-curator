@@ -167,6 +167,7 @@ pub fn input_actions(ctx: &egui::Context, arrows: Arrows, menu: &Menu) -> Vec<Ac
                 Key::Plus | Key::Equals if grid => Some(Action::GridZoom(1)),
                 Key::Minus if grid => Some(Action::GridZoom(-1)),
                 Key::G => Some(Action::ToggleGallery),
+                Key::L if filters && !modifiers.shift => Some(Action::CycleLoopFilter),
                 Key::L => Some(Action::ToggleLyrics),
                 Key::ArrowUp => Some(Action::NextLyricsEffect),
                 Key::ArrowDown => Some(Action::PrevLyricsEffect),
@@ -325,6 +326,8 @@ mod tests {
         let filters = |k| actions(vec![key(k, NONE)], Arrows::Colors, &Menu::None);
         assert_eq!(filters(Key::A), [Action::CycleRatingFilter]);
         assert_eq!(filters(Key::T), [Action::CycleKindFilter]);
+        assert_eq!(filters(Key::L), [Action::CycleLoopFilter]);
+        assert_eq!(main(Key::L, NONE), [Action::ToggleLyrics]);
         assert_eq!(main(Key::PageDown, NONE), [Action::NextSlide]);
         assert_eq!(main(Key::PageUp, NONE), [Action::PrevSlide]);
         assert_eq!(

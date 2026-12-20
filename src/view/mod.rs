@@ -23,7 +23,7 @@ use crate::curation::Status;
 use crate::fonts::FontCatalog;
 use crate::monitors::Monitor;
 use crate::state::{
-    Action, AppState, DisplayMode, KindFilter, RatingFilter, TAG_CONTADOR, TAG_DEVAGAR,
+    Action, AppState, DisplayMode, KindFilter, LoopFilter, RatingFilter, TAG_CONTADOR, TAG_DEVAGAR,
     TAG_ESCURECER, TAG_LETRA_PRETA,
 };
 use crate::style::{FontChoice, LyricsStyle};
@@ -39,6 +39,9 @@ const BLUE: Color32 = Color32::from_rgb(0x25, 0x63, 0xeb);
 const ORANGE: Color32 = Color32::from_rgb(0xf9, 0x73, 0x16);
 const YELLOW: Color32 = Color32::from_rgb(0xea, 0xb3, 0x08);
 const RED: Color32 = Color32::from_rgb(0xdc, 0x26, 0x26);
+/// Selo de corte na volta do loop (longe do ciano e do amarelo da barra da
+/// emenda, e do vermelho da taxa de bits).
+const PURPLE: Color32 = Color32::from_rgb(0x93, 0x33, 0xea);
 const TEAL: Color32 = Color32::from_rgb(0x0d, 0x94, 0x88);
 const ERROR_RED: Color32 = Color32::from_rgb(0xf8, 0x71, 0x71);
 const KBD_BG: Color32 = Color32::from_rgb(0x33, 0x33, 0x33);

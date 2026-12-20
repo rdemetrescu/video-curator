@@ -645,6 +645,8 @@ impl Core {
                 | Action::CycleKindFilter
                 | Action::SetRatingFilter(_)
                 | Action::SetKindFilter(_)
+                | Action::CycleLoopFilter
+                | Action::SetLoopFilter(_)
         ) {
             let msg = self.filter_summary();
             self.toast(ctx, msg);
@@ -653,7 +655,7 @@ impl Core {
 
     /// "Favoritos · Fundos · Cor: Azul (12 vídeos)" ou "Todos os vídeos (78)".
     fn filter_summary(&self) -> String {
-        use crate::state::{KindFilter, RatingFilter};
+        use crate::state::{KindFilter, LoopFilter, RatingFilter};
         let (_, total) = self.state.position();
         if !self.state.filtering() {
             return format!("Todos os vídeos ({})", total);
@@ -664,6 +666,9 @@ impl Core {
         }
         if self.state.kind_filter() != KindFilter::All {
             parts.push(self.state.kind_filter().label().to_string());
+        }
+        if self.state.loop_filter() != LoopFilter::All {
+            parts.push(self.state.loop_filter().label().to_string());
         }
         if let Some(g) = self.state.color_filter() {
             parts.push(format!("Cor: {}", g));
@@ -883,15 +888,19 @@ impl Core {
             Ok((analysis, failed)) => {
                 let groups = crate::colors::group_counts(&analysis).len();
                 self.state.set_analysis(analysis);
-                let msg = if failed.is_empty() {
-                    format!("Vídeos analisados: {} grupos de cor", groups)
-                } else {
-                    format!(
-                        "Vídeos analisados: {} grupos de cor ({} com erro)",
-                        groups,
-                        failed.len()
-                    )
-                };
+                let cuts = self
+                    .state
+                    .video_names()
+                    .iter()
+                    .filter(|n| self.state.loop_cut(n).is_some())
+                    .count();
+                let mut msg = format!("Vídeos analisados: {} grupos de cor", groups);
+                if cuts > 0 {
+                    msg += &format!(", {} com corte no loop", cuts);
+                }
+                if !failed.is_empty() {
+                    msg += &format!(" ({} com erro)", failed.len());
+                }
                 self.toast(ctx, msg);
                 // Quais falharam fica nas configurações, aba Análise de vídeos
                 if !failed.is_empty() {
@@ -1388,6 +1397,10 @@ impl Core {
             });
         }
         let bytes = self.file_size.as_ref().and_then(|(_, b)| *b);
+        let loop_cut = self
+            .state
+            .current_name()
+            .and_then(|n| self.state.loop_cut(n));
         match self.player.as_ref().filter(|_| !in_gallery) {
             Some(p) => view::VideoInfo {
                 size: p.video_size(),
@@ -1396,6 +1409,7 @@ impl Core {
                 duration: p.duration(),
                 screen: None,
                 bitrate_alert: self.settings.alerta_bitrate,
+                loop_cut,
             },
             // Na galeria, as medidas do ffprobe
             None => {
@@ -1412,6 +1426,7 @@ impl Core {
                     duration: probe.duration,
                     screen: None,
                     bitrate_alert: self.settings.alerta_bitrate,
+                    loop_cut,
                 }
             }
         }
@@ -1435,9 +1450,11 @@ impl Core {
                         duration: p.duration,
                         screen: None,
                         bitrate_alert: self.settings.alerta_bitrate,
+                        loop_cut: None,
                     }
                     .heavy()
                 }),
+                loop_cut: self.state.loop_cut(&name).is_some(),
                 texture: g.texture(&name),
                 pending: !g.is_ready(&name) && generating.is_some(),
                 name,

@@ -1,6 +1,7 @@
 //! Análise de cores dos vídeos (`--analisar`): tira alguns quadros de cada
 //! vídeo com o ffmpeg, calcula o brilho, as cores principais e a família de
-//! cor, e grava em `analise.json` na pasta dos vídeos.
+//! cor, e grava em `analise.json` na pasta dos vídeos. Na mesma passada mede
+//! a emenda do loop (ver `loopcut.rs`).
 //!
 //! A família vem só das partes coloridas: pixels quase pretos ou cinzas não
 //! contam. Assim uma galáxia escura com estrelas azuladas fica em "Azul";
@@ -76,6 +77,18 @@ pub struct VideoColors {
     pub paleta: Vec<Swatch>,
     /// Tamanho do arquivo analisado: se mudar, o vídeo é analisado de novo.
     pub bytes: u64,
+    /// Emenda do loop: razão entre a diferença do último quadro para o
+    /// primeiro e o movimento normal do vídeo (ver `loopcut.rs`). Ausente nos
+    /// arquivos de antes dessa medida: só ela é medida de novo.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub emenda: Option<f32>,
+}
+
+impl VideoColors {
+    /// Tudo medido, inclusive a emenda.
+    pub fn complete(&self) -> bool {
+        self.emenda.is_some()
+    }
 }
 
 #[derive(Serialize, Deserialize, Default, Debug)]
@@ -172,6 +185,7 @@ fn analyze_pixels(pixels: &[[u8; 3]], bytes: u64) -> VideoColors {
         saturacao: round3(mean_chroma),
         paleta: palette(pixels, &labs),
         bytes,
+        emenda: None,
     }
 }
 
@@ -343,14 +357,34 @@ fn frame_at(path: &Path, secs: f64) -> Result<Vec<[u8; 3]>, String> {
     Ok(out.stdout.as_chunks::<3>().0.to_vec())
 }
 
-fn analyze_video(path: &Path, bytes: u64) -> Result<VideoColors, String> {
-    let duration = duration_secs(path)?;
+fn analyze_colors(path: &Path, duration: f64, bytes: u64) -> Result<VideoColors, String> {
     let mut pixels = Vec::with_capacity(FRAMES * FRAME_W * FRAME_H);
     for k in 0..FRAMES {
         let t = duration * (k as f64 + 0.5) / FRAMES as f64;
         pixels.extend(frame_at(path, t)?);
     }
     Ok(analyze_pixels(&pixels, bytes))
+}
+
+/// Cores (se `previous` não as tem já) e emenda de um vídeo. Se só a emenda
+/// falhar, as cores voltam junto com o erro, para não medir tudo de novo.
+fn analyze_video(
+    path: &Path,
+    bytes: u64,
+    previous: Option<&VideoColors>,
+) -> Result<VideoColors, (Option<VideoColors>, String)> {
+    let duration = duration_secs(path).map_err(|e| (None, e))?;
+    let mut colors = match previous {
+        Some(v) => v.clone(),
+        None => analyze_colors(path, duration, bytes).map_err(|e| (None, e))?,
+    };
+    match crate::loopcut::measure(path, duration) {
+        Ok(ratio) => {
+            colors.emenda = Some(ratio);
+            Ok(colors)
+        }
+        Err(e) => Err((Some(colors), format!("emenda do loop: {e}"))),
+    }
 }
 
 /// Andamento da análise.
@@ -362,7 +396,7 @@ pub enum Progress<'a> {
         done: usize,
         todo: usize,
         name: &'a str,
-        result: &'a Result<VideoColors, String>,
+        result: Result<&'a VideoColors, &'a str>,
     },
 }
 
@@ -394,10 +428,17 @@ pub fn analyze_folder(
             .map(|m| m.len())
             .unwrap_or(0)
     };
-    let todo: Vec<(String, u64)> = videos
+    // Novos ou alterados: tudo; já analisados mas sem a emenda: só ela
+    let todo: Vec<(String, u64, Option<VideoColors>)> = videos
         .iter()
-        .map(|n| (n.clone(), size(n)))
-        .filter(|(n, bytes)| analysis.videos.get(n).map(|v| v.bytes) != Some(*bytes))
+        .filter_map(|n| {
+            let bytes = size(n);
+            match analysis.videos.get(n) {
+                Some(v) if v.bytes == bytes && v.complete() => None,
+                Some(v) if v.bytes == bytes => Some((n.clone(), bytes, Some(v.clone()))),
+                _ => Some((n.clone(), bytes, None)),
+            }
+        })
         .collect();
     on_progress(Progress::Start {
         todo: todo.len(),
@@ -415,14 +456,14 @@ pub fn analyze_folder(
         &todo,
         workers,
         || false,
-        |(name, bytes)| {
-            let result = analyze_video(&video_dir.join(name), *bytes);
+        |(name, bytes, previous)| {
+            let result = analyze_video(&video_dir.join(name), *bytes, previous.as_ref());
             let n = done.fetch_add(1, Ordering::Relaxed) + 1;
             on_progress(Progress::Video {
                 done: n,
                 todo: todo.len(),
                 name,
-                result: &result,
+                result: result.as_ref().map_err(|(_, e)| e.as_str()),
             });
             results.lock().unwrap().push((name.clone(), result));
         },
@@ -434,7 +475,12 @@ pub fn analyze_folder(
             Ok(v) => {
                 analysis.videos.insert(name, v);
             }
-            Err(e) => failed.push((name, e)),
+            Err((colors, e)) => {
+                if let Some(v) = colors {
+                    analysis.videos.insert(name.clone(), v);
+                }
+                failed.push((name, e));
+            }
         }
     }
     failed.sort();
@@ -475,7 +521,17 @@ pub fn run_analysis(video_dir: &Path, videos: &[String]) -> i32 {
             name,
             result,
         } => match result {
-            Ok(v) => println!("  [{}/{}] {} → {}", done, todo, name, v.familia),
+            Ok(v) => println!(
+                "  [{}/{}] {} → {}{}",
+                done,
+                todo,
+                name,
+                v.familia,
+                match v.emenda {
+                    Some(r) if crate::loopcut::is_cut(r) => format!(" · corte no loop ({r})"),
+                    _ => String::new(),
+                }
+            ),
             Err(e) => eprintln!("  [{}/{}] ⚠️  {}: {}", done, todo, name, e),
         },
     };

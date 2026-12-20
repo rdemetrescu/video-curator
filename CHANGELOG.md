@@ -31,6 +31,12 @@ de [Releases](https://github.com/rdemetrescu/video-curator/releases).
   pelo botão **Analisar agora**. O botão saiu da janela de filtros.
 - **Pasta vigiada:** vídeos copiados para a pasta com o app aberto entram na
   lista (depois que a cópia termina), e os apagados por fora saem.
+- **Corte no loop:** a análise dos vídeos também mede a emenda (o último
+  quadro comparado com o primeiro e com o movimento normal do vídeo). Os que
+  dão um pulo na volta ganham o selo roxo "corte no loop", na barra e na
+  galeria, e a janela de filtros ganhou o filtro de emenda (**l**: todos, com
+  corte, sem corte). Os contadores ficam de fora. Num `analise.json` antigo,
+  só a emenda é medida.
 - **Fontes variáveis:** fontes que trazem todos os pesos num arquivo só
   (como a Montserrat do Google Fonts) mostram todos os pesos na janela de
   fonte, e a letra sai no peso escolhido. Antes aparecia só o peso padrão do

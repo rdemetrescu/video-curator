@@ -13,6 +13,7 @@ mod folder;
 mod fonts;
 mod gallery;
 mod jobs;
+mod loopcut;
 mod monitors;
 mod player;
 mod seam;

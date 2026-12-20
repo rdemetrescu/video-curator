@@ -8,7 +8,7 @@ use crate::style::{self, LyricsStyle};
 use std::path::PathBuf;
 
 pub use crate::curation::{TAG_CONTADOR, TAG_DEVAGAR, TAG_ESCURECER, TAG_LETRA_PRETA};
-pub use crate::filters::{KindFilter, RatingFilter};
+pub use crate::filters::{KindFilter, LoopFilter, RatingFilter};
 
 /// Modos de exibição alternados pela tecla H.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -103,9 +103,13 @@ pub enum Action {
     /// t (com a janela de filtros aberta): próximo filtro de tipo (todos →
     /// fundos → contadores).
     CycleKindFilter,
+    /// l (com a janela de filtros aberta): próximo filtro de emenda (todos →
+    /// com corte → sem corte).
+    CycleLoopFilter,
     /// Cliques na janela de filtros.
     SetRatingFilter(RatingFilter),
     SetKindFilter(KindFilter),
+    SetLoopFilter(LoopFilter),
     /// Ctrl+O: escolher outra pasta de vídeos.
     ChangeFolder,
     /// Shift+X: janela para apagar os vídeos marcados para excluir.
@@ -163,6 +167,15 @@ pub fn tag_key(tag: &str) -> Option<&'static str> {
     }
 }
 
+/// Os filtros ligados (ou como ficariam, para contar os vídeos de cada opção).
+#[derive(Clone, Copy)]
+struct Filters<'a> {
+    rating: RatingFilter,
+    kind: KindFilter,
+    loop_: LoopFilter,
+    color: Option<&'a str>,
+}
+
 pub struct AppState {
     video_dir: PathBuf,
     curation: Curation,
@@ -181,6 +194,7 @@ pub struct AppState {
     color_filter: Option<String>,
     rating_filter: RatingFilter,
     kind_filter: KindFilter,
+    loop_filter: LoopFilter,
     /// Galeria aberta (G).
     pub gallery: bool,
     /// O vídeo foi aberto pela galeria (Enter): Esc volta para ela.
@@ -211,6 +225,7 @@ impl AppState {
             color_filter: None,
             rating_filter: RatingFilter::All,
             kind_filter: KindFilter::All,
+            loop_filter: LoopFilter::All,
             gallery: false,
             from_gallery: false,
             grid: DEFAULT_GRID,
@@ -238,6 +253,7 @@ impl AppState {
         self.grid = other.grid;
         self.rating_filter = other.rating_filter;
         self.kind_filter = other.kind_filter;
+        self.loop_filter = other.loop_filter;
         self.after_filter_change();
         self
     }
@@ -343,7 +359,7 @@ impl AppState {
             Some(a) => self
                 .videos
                 .iter()
-                .filter(|v| !a.videos.contains_key(*v))
+                .filter(|v| !a.videos.get(*v).is_some_and(|c| c.complete()))
                 .count(),
             None => self.videos.len(),
         }
@@ -367,19 +383,26 @@ impl AppState {
         self.analysis.as_ref()?.family(self.videos.get(i)?)
     }
 
-    /// O vídeo `i` passa pelos filtros de avaliação e de tipo.
-    fn passes_marks(&self, i: usize) -> bool {
-        let mark = self.curation.mark_ref(&self.videos[i]);
-        self.rating_filter.passes(mark) && self.kind_filter.passes(mark)
+    /// Razão da emenda do vídeo `name` (ver `loopcut.rs`), se passa do
+    /// limite. Os contadores ficam de fora: o corte na volta é do jeito deles.
+    pub fn loop_cut(&self, name: &str) -> Option<f32> {
+        if self.curation.mark_ref(name).has_tag(TAG_CONTADOR) {
+            return None;
+        }
+        let ratio = self.analysis.as_ref()?.videos.get(name)?.emenda?;
+        crate::loopcut::is_cut(ratio).then_some(ratio)
+    }
+
+    /// O vídeo `i` tem corte no loop (`None`: emenda ainda não medida).
+    fn has_loop_cut(&self, i: usize) -> Option<bool> {
+        let name = self.videos.get(i)?;
+        self.analysis.as_ref()?.videos.get(name)?.emenda?;
+        Some(self.loop_cut(name).is_some())
     }
 
     /// O vídeo `i` passa por todos os filtros.
     fn visible(&self, i: usize) -> bool {
-        let color = match &self.color_filter {
-            None => true,
-            Some(f) => self.family_of(i) == Some(f.as_str()),
-        };
-        color && self.passes_marks(i)
+        self.passes(i, self.filters_probe())
     }
 
     pub fn rating_filter(&self) -> RatingFilter {
@@ -390,43 +413,59 @@ impl AppState {
         self.kind_filter
     }
 
+    pub fn loop_filter(&self) -> LoopFilter {
+        self.loop_filter
+    }
+
     /// Algum filtro ligado.
     pub fn filtering(&self) -> bool {
         self.color_filter.is_some()
             || self.rating_filter != RatingFilter::All
             || self.kind_filter != KindFilter::All
+            || self.loop_filter != LoopFilter::All
     }
 
     /// Quantos vídeos passariam com este filtro de avaliação (e os outros
     /// como estão).
     pub fn count_with_rating(&self, f: RatingFilter) -> usize {
         let mut probe = self.filters_probe();
-        probe.0 = f;
+        probe.rating = f;
         self.count_with(probe)
     }
 
     pub fn count_with_kind(&self, f: KindFilter) -> usize {
         let mut probe = self.filters_probe();
-        probe.1 = f;
+        probe.kind = f;
         self.count_with(probe)
     }
 
-    fn filters_probe(&self) -> (RatingFilter, KindFilter, Option<&str>) {
-        (
-            self.rating_filter,
-            self.kind_filter,
-            self.color_filter.as_deref(),
-        )
+    pub fn count_with_loop(&self, f: LoopFilter) -> usize {
+        let mut probe = self.filters_probe();
+        probe.loop_ = f;
+        self.count_with(probe)
     }
 
-    fn count_with(&self, (rating, kind, color): (RatingFilter, KindFilter, Option<&str>)) -> usize {
+    fn filters_probe(&self) -> Filters<'_> {
+        Filters {
+            rating: self.rating_filter,
+            kind: self.kind_filter,
+            loop_: self.loop_filter,
+            color: self.color_filter.as_deref(),
+        }
+    }
+
+    /// O vídeo `i` passa pelos filtros `f`.
+    fn passes(&self, i: usize, f: Filters) -> bool {
+        let mark = self.curation.mark_ref(&self.videos[i]);
+        f.rating.passes(mark)
+            && f.kind.passes(mark)
+            && (f.loop_ == LoopFilter::All || f.loop_.passes(self.has_loop_cut(i)))
+            && f.color.is_none_or(|c| self.family_of(i) == Some(c))
+    }
+
+    fn count_with(&self, f: Filters) -> usize {
         (0..self.videos.len())
-            .filter(|i| {
-                let mark = self.curation.mark_ref(&self.videos[*i]);
-                rating.passes(mark)
-                    && kind.passes(mark)
-                    && color.is_none_or(|c| self.family_of(*i) == Some(c))
-            })
+            .filter(|i| self.passes(*i, f))
             .count()
     }
 
@@ -460,10 +499,19 @@ impl AppState {
     /// para o menor, com quantos vídeos cada uma mostraria (com os filtros de
     /// avaliação e tipo como estão).
     pub fn color_options(&self) -> Vec<(Option<String>, usize)> {
-        let (rating, kind, _) = self.filters_probe();
-        let mut options = vec![(None, self.count_with((rating, kind, None)))];
+        let probe = self.filters_probe();
+        let mut options = vec![(
+            None,
+            self.count_with(Filters {
+                color: None,
+                ..probe
+            }),
+        )];
         options.extend(self.color_groups().into_iter().map(|(g, _)| {
-            let n = self.count_with((rating, kind, Some(&g)));
+            let n = self.count_with(Filters {
+                color: Some(&g),
+                ..probe
+            });
             (Some(g), n)
         }));
         options
@@ -757,6 +805,7 @@ impl AppState {
             Action::ClearFilters => {
                 self.rating_filter = RatingFilter::All;
                 self.kind_filter = KindFilter::All;
+                self.loop_filter = LoopFilter::All;
                 self.set_color_filter(None);
             }
             Action::CycleRatingFilter => {
@@ -773,6 +822,14 @@ impl AppState {
             }
             Action::SetKindFilter(f) => {
                 self.kind_filter = f;
+                self.after_filter_change();
+            }
+            Action::CycleLoopFilter => {
+                self.loop_filter = cycle(&LoopFilter::ALL, self.loop_filter);
+                self.after_filter_change();
+            }
+            Action::SetLoopFilter(f) => {
+                self.loop_filter = f;
                 self.after_filter_change();
             }
         }
@@ -800,6 +857,44 @@ mod tests {
     }
 
     #[test]
+    fn filtro_de_emenda_e_contadores() {
+        use crate::colors::{Analysis, VideoColors};
+        let d = temp_dir("emenda");
+        let measured = |emenda: Option<f32>| VideoColors {
+            familia: "Azul".into(),
+            brilho: 0.1,
+            saturacao: 0.05,
+            paleta: Vec::new(),
+            bytes: 0,
+            emenda,
+        };
+        let mut analysis = Analysis::default();
+        analysis.videos.insert("a.mp4".into(), measured(Some(2.0)));
+        analysis.videos.insert("b.mov".into(), measured(Some(15.0)));
+        analysis.videos.insert("c.webm".into(), measured(None)); // arquivo antigo
+        let mut s = AppState::new(d.clone(), Curation::default()).with_analysis(Some(analysis));
+        assert_eq!(s.unanalyzed_count(), 1);
+        assert_eq!(s.loop_cut("b.mov"), Some(15.0));
+        assert_eq!(s.loop_cut("a.mp4"), None);
+        assert_eq!(s.count_with_loop(LoopFilter::Cut), 1);
+        assert_eq!(s.count_with_loop(LoopFilter::Smooth), 1);
+
+        s.apply(Action::CycleLoopFilter); // com corte
+        assert_eq!(s.current_name(), Some("b.mov"));
+        assert_eq!(s.position(), (0, 1));
+
+        // Contador: o corte na volta é esperado
+        s.apply(Action::ToggleTagNamed(TAG_CONTADOR));
+        assert_eq!(s.loop_cut("b.mov"), None);
+        assert_eq!(s.count_with_loop(LoopFilter::Cut), 0);
+        assert_eq!(s.count_with_loop(LoopFilter::Smooth), 2);
+
+        s.apply(Action::ClearFilters);
+        assert_eq!(s.loop_filter(), LoopFilter::All);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
     fn filtro_de_cor_limita_a_navegacao() {
         use crate::colors::{Analysis, VideoColors};
         let d = temp_dir("cor");
@@ -809,6 +904,7 @@ mod tests {
             saturacao: 0.05,
             paleta: Vec::new(),
             bytes: 0,
+            emenda: None,
         };
         let mut analysis = Analysis::default();
         analysis.videos.insert("a.mp4".into(), color("Azul"));

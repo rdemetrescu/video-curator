@@ -171,6 +171,9 @@ pub(super) fn info_row(ui: &mut egui::Ui, state: &AppState, info: &VideoInfo) {
     if state.kind_filter() != KindFilter::All {
         chips.push(state.kind_filter().label().to_string());
     }
+    if state.loop_filter() != LoopFilter::All {
+        chips.push(state.loop_filter().label().to_string());
+    }
     if let Some(group) = state.color_filter() {
         chips.push(format!("Cor: {}", group));
     }
@@ -219,15 +222,15 @@ pub(super) fn info_row(ui: &mut egui::Ui, state: &AppState, info: &VideoInfo) {
     for (text, alert) in info.parts(state.playback_speed()) {
         match alert {
             Alert::None => plain.push(text),
-            Alert::Warn | Alert::Heavy => {
+            Alert::Warn | Alert::Heavy | Alert::Cut => {
                 if !plain.is_empty() {
                     flush(ui, &mut plain, after_chip);
                     ui.add_space(6.0);
                 }
-                let (fill, color) = if alert == Alert::Heavy {
-                    (RED, Color32::WHITE)
-                } else {
-                    (ORANGE, Color32::BLACK)
+                let (fill, color) = match alert {
+                    Alert::Heavy => (RED, Color32::WHITE),
+                    Alert::Cut => (PURPLE, Color32::WHITE),
+                    _ => (ORANGE, Color32::BLACK),
                 };
                 chip(ui, &text, fill, color);
                 after_chip = true;
@@ -1038,6 +1041,8 @@ pub enum Alert {
     Warn,
     /// Selo vermelho: taxa de bits acima de [`heavy_limit_mbps`].
     Heavy,
+    /// Selo roxo: corte na volta do loop (ver `loopcut.rs`).
+    Cut,
 }
 
 /// Dados do vídeo atual mostrados ao lado do nome. O que ainda não se sabe
@@ -1056,6 +1061,8 @@ pub struct VideoInfo {
     pub fps: Option<f64>,
     /// Nível do alerta de taxa de bits (nas configurações).
     pub bitrate_alert: crate::settings::BitrateAlert,
+    /// Corte na volta do loop (a razão medida), se passou do limite.
+    pub loop_cut: Option<f32>,
 }
 
 impl VideoInfo {
@@ -1090,6 +1097,9 @@ impl VideoInfo {
         }
         if let Some(fps) = self.fps {
             parts.push((fps_label(fps, speed), Alert::None));
+        }
+        if self.loop_cut.is_some() {
+            parts.push(("corte no loop".to_string(), Alert::Cut));
         }
         parts
     }

@@ -113,7 +113,7 @@ funciona sem Shift.
 | Shift+X | Apagar os vídeos marcados com X: mostra a lista e, se você confirmar, manda para a lixeira |
 | Shift+C | Grava uma cópia mais leve do vídeo atual, ao lado dele (veja Vídeos pesados) |
 | G | Galeria: vários vídeos ao mesmo tempo numa grade (veja abaixo) |
-| f | Filtros: avaliação, tipo e cor (veja abaixo). Com a janela aberta, **a** troca a avaliação, **t** o tipo e ↑ ↓ a cor |
+| f | Filtros: avaliação, tipo, emenda do loop e cor (veja abaixo). Com a janela aberta, **a** troca a avaliação, **t** o tipo, **l** a emenda e ↑ ↓ a cor |
 | Shift+F | Desliga todos os filtros |
 | Ctrl+O | Trocar a pasta dos vídeos |
 | Ctrl+, | Configurações: alerta de taxa de bits e análise dos vídeos |
@@ -350,6 +350,15 @@ cada volta, o que incomoda no telão.
   fica parado, para a letra não trocar no meio; ao sair com Esc, ele volta a
   contar (se estava ligado).
 
+A **análise dos vídeos** (veja Cores dos vídeos) também mede a emenda: compara
+o último quadro com o primeiro e com o movimento normal do vídeo (quadros
+seguidos do meio dele). Quando a diferença na volta passa de 10 vezes o
+movimento normal, o vídeo ganha o selo roxo **corte no loop**, na barra e na
+galeria, e entra no filtro "Loop com corte" (**l** na janela de filtros). Os
+vídeos com a tag `contador` ficam de fora: neles, o corte na volta é
+esperado. A medida aponta os casos claros; nos que ficam perto do limite, o
+**J** tira a dúvida.
+
 ## Fluxo sugerido
 
 1. Abra a pasta com os vídeos baixados.
@@ -359,7 +368,8 @@ cada volta, o que incomoda no telão.
 3. Use os filtros (f): "não avaliados" mostra só o que falta, e a cor agrupa
    os parecidos. A galeria (G) ajuda a comparar vários de uma vez, e os selos
    laranja apontam os vídeos pequenos ou de outra proporção.
-4. Na dúvida se um vídeo emenda bem, aperte J para ver a volta do loop.
+4. Os vídeos com o selo roxo "corte no loop" dão um pulo na volta. Na dúvida
+   se um vídeo emenda bem, aperte J para ver a volta do loop.
 5. Nos vídeos com a taxa em vermelho, aperte Shift+C para gravar uma cópia
    mais leve, e compare os dois na projeção.
 6. Aperte Shift+X para mandar para a lixeira os vídeos marcados com X.
@@ -398,13 +408,16 @@ excluídos (Shift+X) apaga as prévias deles também.
 
 ## Filtros
 
-A janela **f** junta três filtros, que se combinam (por exemplo, "favoritos
+A janela **f** junta quatro filtros, que se combinam (por exemplo, "favoritos
 azuis"). Eles valem na tela normal e na galeria:
 
 - **Avaliação** (**a** com a janela aberta): todos, favoritos, excluídos ou não avaliados
   (nem favoritado nem marcado para excluir).
 - **Tipo** (**t** com a janela aberta): todos, só fundos (a maioria) ou só contadores
   (tag `contador`).
+- **Emenda do loop** (**l** com a janela aberta): todos, loop com corte ou loop
+  sem corte (veja Emenda do loop). Vídeos ainda não analisados só aparecem em
+  "todos".
 - **Cor** (↑ ↓ com a janela aberta): os grupos da análise de cores (veja Cores
   dos vídeos).
 
@@ -419,12 +432,14 @@ direto para o vizinho.
 ## Cores dos vídeos
 
 A **análise** tira 8 quadros de cada vídeo e calcula o brilho, a paleta e a
-família de cor: Azul, Roxo, Vermelho, Laranja, Amarelo, Verde, Ciano, Rosa ou
+família de cor (e, na mesma passada, mede a emenda do loop; veja Emenda do
+loop): Azul, Roxo, Vermelho, Laranja, Amarelo, Verde, Ciano, Rosa ou
 Sem cor. Leva de uma fração de segundo a alguns segundos por vídeo, roda em
 segundo plano (o canto de cima à direita mostra o andamento) e usa só metade
 dos núcleos do computador, para não atrapalhar o vídeo que está tocando. O
 resultado fica em `analise.json`, na pasta dos vídeos; cada vídeo só é
-analisado de novo se o arquivo mudar.
+analisado de novo se o arquivo mudar. Num `analise.json` de antes da medida
+da emenda, só ela é medida, sem refazer as cores.
 
 Ao abrir a pasta, e quando aparecem vídeos novos nela com o app aberto, uma
 janela pergunta se analisa os vídeos que ainda não foram analisados. Nas
