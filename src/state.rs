@@ -315,6 +315,19 @@ impl AppState {
         }
     }
 
+    /// Troca a lista de vídeos (vídeos copiados ou apagados por fora, com o
+    /// app aberto), ficando no vídeo atual. Se ele saiu, fica no que tomou o
+    /// lugar dele.
+    pub fn set_videos(&mut self, videos: Vec<String>) {
+        let current = self.current_name().map(str::to_string);
+        let old_idx = self.idx;
+        self.videos = videos;
+        self.idx = current
+            .and_then(|name| self.videos.iter().position(|v| *v == name))
+            .unwrap_or(old_idx.min(self.videos.len().saturating_sub(1)));
+        self.snap_to_visible();
+    }
+
     /// Vai para o vídeo `name`, se existir (e o filtro deixar).
     pub fn select_name(&mut self, name: &str) {
         if let Some(i) = self.videos.iter().position(|v| v == name) {
@@ -850,6 +863,24 @@ mod tests {
         assert_eq!(s.current_name(), Some("c.webm"));
         s.next();
         assert_eq!(s.current_name(), Some("a.mp4"));
+        fs::remove_dir_all(d).ok();
+    }
+
+    #[test]
+    fn lista_nova_fica_no_video_atual() {
+        let d = temp_dir("lista");
+        let mut s = AppState::new(d.clone(), Curation::default());
+        s.next();
+        assert_eq!(s.current_name(), Some("b.mov"));
+        // Copiaram um vídeo que vem antes na ordem: continua no b.mov
+        let names = |v: &[&str]| v.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+        s.set_videos(names(&["0.mp4", "a.mp4", "b.mov", "c.webm"]));
+        assert_eq!(s.current_name(), Some("b.mov"));
+        // Apagaram o atual: fica no que tomou o lugar dele
+        s.set_videos(names(&["0.mp4", "a.mp4", "c.webm"]));
+        assert_eq!(s.current_name(), Some("c.webm"));
+        s.set_videos(Vec::new());
+        assert_eq!(s.current_name(), None);
         fs::remove_dir_all(d).ok();
     }
 

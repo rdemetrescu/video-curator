@@ -46,10 +46,43 @@ impl BitrateAlert {
     }
 }
 
+/// Quando analisar os vídeos ainda sem análise (ao abrir a pasta ou quando
+/// aparecem vídeos novos nela).
+#[derive(Serialize, Deserialize, Clone, Copy, Default, PartialEq, Eq, Debug)]
+#[serde(rename_all = "lowercase")]
+pub enum AutoAnalysis {
+    /// Pergunta antes de analisar (o padrão: numa pasta grande, a primeira
+    /// análise leva alguns minutos).
+    #[default]
+    Perguntar,
+    /// Analisa sozinho, em segundo plano.
+    Sempre,
+    /// Só pelo botão "Analisar agora" das configurações.
+    Manual,
+}
+
+impl AutoAnalysis {
+    pub const ALL: [AutoAnalysis; 3] = [
+        AutoAnalysis::Perguntar,
+        AutoAnalysis::Sempre,
+        AutoAnalysis::Manual,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            AutoAnalysis::Perguntar => "Perguntar antes",
+            AutoAnalysis::Sempre => "Sempre, sem perguntar",
+            AutoAnalysis::Manual => "Nunca: só pelo botão abaixo",
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, Default, PartialEq, Debug)]
 #[serde(default)]
 pub struct Settings {
     pub alerta_bitrate: BitrateAlert,
+    /// Quando analisar os vídeos novos.
+    pub analise_automatica: AutoAnalysis,
     /// Barra de progresso fina embaixo do vídeo (tecla p).
     pub progresso: bool,
 }
@@ -86,15 +119,18 @@ mod tests {
     fn le_e_grava_o_json() {
         let s = Settings {
             alerta_bitrate: BitrateAlert::Folgado,
+            analise_automatica: AutoAnalysis::Perguntar,
             progresso: true,
         };
         let json = serde_json::to_string(&s).unwrap();
-        assert_eq!(json, r#"{"alerta_bitrate":"folgado","progresso":true}"#);
-        assert_eq!(serde_json::from_str::<Settings>(&json).unwrap(), s);
-        // Arquivo vazio ou de versão antiga: o padrão
         assert_eq!(
-            serde_json::from_str::<Settings>("{}").unwrap(),
-            Settings::default()
+            json,
+            r#"{"alerta_bitrate":"folgado","analise_automatica":"perguntar","progresso":true}"#
         );
+        assert_eq!(serde_json::from_str::<Settings>(&json).unwrap(), s);
+        // Arquivo vazio ou de versão antiga: o padrão (perguntar antes)
+        let old: Settings = serde_json::from_str(r#"{"alerta_bitrate":"normal"}"#).unwrap();
+        assert_eq!(old, Settings::default());
+        assert_eq!(old.analise_automatica, AutoAnalysis::Perguntar);
     }
 }

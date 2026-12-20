@@ -24,6 +24,13 @@ de [Releases](https://github.com/rdemetrescu/video-curator/releases).
   vídeo e para, para conferir se a volta do loop dá um pulo. J repete, ← →
   passam para a emenda do próximo vídeo, Esc volta ao loop normal. Enquanto
   isso, o temporizador dos slides fica parado.
+- **Análise automática:** ao abrir a pasta e quando aparecem vídeos novos, o
+  app pergunta se analisa os vídeos (as cores), que rodam em segundo plano e
+  com metade dos núcleos. Nas configurações (Ctrl+,), a aba *Análise de
+  vídeos* escolhe entre perguntar antes (o padrão), sempre sem perguntar ou só
+  pelo botão **Analisar agora**. O botão saiu da janela de filtros.
+- **Pasta vigiada:** vídeos copiados para a pasta com o app aberto entram na
+  lista (depois que a cópia termina), e os apagados por fora saem.
 - **Barra da galeria:** mostra também a resolução, a duração, a taxa e o fps
   do vídeo escolhido (antes, só o tamanho).
 

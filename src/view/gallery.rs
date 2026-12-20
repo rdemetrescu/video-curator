@@ -246,7 +246,7 @@ pub(super) fn draw_gallery_bar(
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
                         info_row(ui, state, info);
-                        let gray = Color32::from_gray(0xbb);
+                        let gray = NOTE_COLOR;
                         let (cols, rows) = state.grid();
                         ui.label(
                             RichText::new(format!(

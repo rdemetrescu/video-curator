@@ -380,12 +380,14 @@ pub fn analyze_folder(
 ) -> AnalysisResult {
     if !crate::ffmpeg::available() {
         return Err(format!(
-            "Preciso do ffmpeg para analisar as cores. {}",
+            "Preciso do ffmpeg para analisar os vídeos. {}",
             crate::ffmpeg::missing_hint()
         ));
     }
     let mut analysis = Analysis::load(video_dir).unwrap_or_default();
+    let stored = analysis.videos.len();
     analysis.videos.retain(|name, _| videos.contains(name));
+    let removed = analysis.videos.len() != stored;
 
     let size = |name: &str| {
         std::fs::metadata(video_dir.join(name))
@@ -404,9 +406,11 @@ pub fn analyze_folder(
 
     let done = AtomicUsize::new(0);
     let results = Mutex::new(Vec::new());
+    // Metade dos núcleos: a análise roda sozinha em segundo plano e não pode
+    // disputar com o vídeo que está tocando
     let workers = std::thread::available_parallelism()
-        .map(|n| n.get())
-        .unwrap_or(4);
+        .map(|n| (n.get() / 2).max(1))
+        .unwrap_or(2);
     for_each_parallel(
         &todo,
         workers,
@@ -434,9 +438,16 @@ pub fn analyze_folder(
         }
     }
     failed.sort();
-    analysis
-        .save(video_dir)
-        .map_err(|e| format!("Não consegui gravar {}: {}", ANALYSIS_FILE, e))?;
+    // Numa pasta só de leitura (pendrive protegido, rede), a análise vale
+    // enquanto o app estiver aberto: o erro vai junto com os que falharam
+    if !todo.is_empty() || removed {
+        if let Err(e) = analysis.save(video_dir) {
+            failed.push((
+                ANALYSIS_FILE.to_string(),
+                format!("não deu para gravar: {e}"),
+            ));
+        }
+    }
     Ok((analysis, failed))
 }
 
@@ -487,7 +498,8 @@ pub fn run_analysis(video_dir: &Path, videos: &[String]) -> i32 {
     0
 }
 
-/// Análise rodando em segundo plano (pela janela de filtros).
+/// Análise rodando em segundo plano (sozinha, ao abrir a pasta ou com vídeos
+/// novos, ou pelo botão das configurações).
 pub struct AnalysisJob {
     pub dir: PathBuf,
     job: Job<JobState>,

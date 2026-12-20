@@ -198,7 +198,7 @@ pub(super) fn info_row(ui: &mut egui::Ui, state: &AppState, info: &VideoInfo) {
     // O que não casa com a tela (resolução menor, outra proporção) vira um
     // selo laranja próprio, para os dois alertas se distinguirem de longe; o
     // resto fica em texto cinza, separado por " · ".
-    let gray = Color32::from_gray(0xbb);
+    let gray = NOTE_COLOR;
     let mut plain: Vec<String> = Vec::new();
     // Bolinha com um espaço largo (en space) de cada lado, e um respiro a
     // mais entre os selos e o texto ao lado deles
@@ -309,7 +309,7 @@ pub fn draw_hud(
                                     sel, del
                                 ))
                                 .size(14.0)
-                                .color(Color32::from_gray(0xbb)),
+                                .color(NOTE_COLOR),
                             );
                         },
                     );
@@ -596,7 +596,7 @@ pub fn draw_identify(ui: &mut egui::Ui, title: &str, info: &VideoInfo) {
     let big = (big * (rect.width() * 0.9 / natural).min(1.0)).max(12.0);
     let (_, (title, screen_line, video_line)) = identify_lines(painter, title, info, big);
     let small = big * 0.35;
-    let gray = Color32::from_gray(0xbb);
+    let gray = NOTE_COLOR;
     let has_video = video_line.len() > 1;
 
     // O mesmo espaço entre as três linhas
@@ -631,7 +631,7 @@ fn identify_lines(
     big: f32,
 ) -> (f32, IdentifyLines) {
     let small = big * 0.35;
-    let gray = Color32::from_gray(0xbb);
+    let gray = NOTE_COLOR;
     let galley = |text: String, size: f32, color: Color32| {
         painter.layout_no_wrap(text, FontId::proportional(size), color)
     };
@@ -875,7 +875,7 @@ pub fn draw_menu(ctx: &egui::Context, menu: &Menu, timer: bool, interval: f64) {
                 .inner_margin(Margin::symmetric(18, 12))
                 .show(ui, |ui| {
                     ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-                    let gray = Color32::from_gray(0xbb);
+                    let gray = NOTE_COLOR;
                     match menu {
                         Menu::None => {}
                         Menu::Text => {

@@ -20,6 +20,7 @@ mod settings;
 mod state;
 mod style;
 mod view;
+mod watch;
 
 use std::{env, path::PathBuf, process};
 

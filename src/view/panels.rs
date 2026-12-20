@@ -32,7 +32,7 @@ pub fn draw_monitor_panel(
                 ui.label(
                     RichText::new("As teclas 1, 2, 3… ligam e desligam cada monitor")
                         .size(12.0)
-                        .color(Color32::from_gray(0x99)),
+                        .color(NOTE_COLOR),
                 );
             }
             ui.separator();
@@ -308,21 +308,19 @@ pub(super) fn family_color(name: &str) -> Color32 {
 pub enum FilterPanelEvent {
     /// Filtrar pelo grupo (None = todas).
     Pick(Option<String>),
-    /// Analisar as cores (os vídeos ainda não analisados).
-    Analyze,
     /// Filtros de avaliação e tipo (clicados).
     Action(Action),
 }
 
 /// Janela (tecla f) de filtros: avaliação, tipo e grupo de cor. ↑ ↓ trocam o
-/// grupo (tratados em `input_actions`); um clique também. Sem análise, ou com
-/// vídeos novos, oferece analisar; `analyzing` é o andamento (feitos, total).
+/// grupo (tratados em `input_actions`); um clique também. As cores vêm da
+/// análise (configurações, aba Análise de vídeos); `analyzing` é o andamento dela
+/// (feitos, total).
 pub fn draw_filter_panel(
     ctx: &egui::Context,
     open: &mut bool,
     state: &AppState,
     analyzing: Option<(usize, usize)>,
-    analysis_error: Option<&str>,
 ) -> Option<FilterPanelEvent> {
     let mut event = None;
     egui::Window::new("Filtros")
@@ -395,42 +393,10 @@ pub fn draw_filter_panel(
                 ui.separator();
             } else {
                 ui.label("As cores dos vídeos desta pasta ainda não foram analisadas.");
-                ui.add_space(4.0);
+                ui.weak("A análise fica nas configurações (Ctrl+,), aba Análise de vídeos.");
             }
-
-            let pending = state.unanalyzed_count();
-            match analyzing {
-                Some((done, total)) => {
-                    let frac = if total == 0 {
-                        0.0
-                    } else {
-                        done as f32 / total as f32
-                    };
-                    ui.label("Analisando as cores…");
-                    ui.add(
-                        egui::ProgressBar::new(frac)
-                            .text(format!("{} de {}", done, total))
-                            .desired_width(220.0),
-                    );
-                    ui.weak("Dá para continuar usando o app enquanto isso.");
-                }
-                None if pending > 0 => {
-                    let label = if state.has_analysis() {
-                        format!("Analisar {} vídeo(s) novo(s)", pending)
-                    } else {
-                        "Analisar as cores".to_string()
-                    };
-                    if ui.button(label).clicked() {
-                        event = Some(FilterPanelEvent::Analyze);
-                    }
-                    if !state.has_analysis() {
-                        ui.weak("Leva alguns segundos por vídeo.");
-                    }
-                }
-                None => {}
-            }
-            if let Some(e) = analysis_error {
-                ui.colored_label(ERROR_RED, e);
+            if let Some((done, total)) = analyzing {
+                ui.weak(format!("Analisando os vídeos… {} de {}", done, total));
             }
         });
     event
@@ -518,31 +484,53 @@ pub(super) fn font_search_id() -> egui::Id {
 pub enum SettingsTab {
     #[default]
     Bitrate,
+    Analysis,
 }
 
 impl SettingsTab {
-    const ALL: [SettingsTab; 1] = [SettingsTab::Bitrate];
+    const ALL: [SettingsTab; 2] = [SettingsTab::Bitrate, SettingsTab::Analysis];
 
     fn label(self) -> &'static str {
         match self {
             SettingsTab::Bitrate => "Alerta de bitrate",
+            SettingsTab::Analysis => "Análise de vídeos",
         }
     }
+}
+
+/// O que a aba Análise de vídeos mostra.
+pub struct AnalysisStatus<'a> {
+    /// Analisando agora: (feitos, total).
+    pub running: Option<(usize, usize)>,
+    /// Vídeos da pasta ainda sem análise.
+    pub pending: usize,
+    /// Vídeos da pasta.
+    pub total: usize,
+    /// O que deu errado na última análise.
+    pub error: Option<&'a str>,
+}
+
+/// O que mudou na janela de configurações.
+pub enum SettingsEvent {
+    Changed(crate::settings::Settings),
+    /// Botão "Analisar agora".
+    AnalyzeNow,
 }
 
 /// Página do YouTube com a tabela de taxas, já aberta na parte das taxas.
 pub const YOUTUBE_BITRATES_URL: &str =
     "https://support.google.com/youtube/answer/1722171?hl=pt-BR#zippy=%2Ctaxa-de-bits";
 
-/// Janela de configurações (Ctrl+,), com as abas na lateral. Devolve as
-/// configurações novas quando algo muda.
+/// Janela de configurações (Ctrl+,), com as abas na lateral.
 pub fn draw_settings_panel(
     ctx: &egui::Context,
     open: &mut bool,
     tab: &mut SettingsTab,
     settings: &crate::settings::Settings,
-) -> Option<crate::settings::Settings> {
+    analysis: &AnalysisStatus,
+) -> Option<SettingsEvent> {
     let mut new = settings.clone();
+    let mut analyze = false;
     egui::Window::new("Configurações")
         .open(open)
         .collapsible(false)
@@ -567,19 +555,87 @@ pub fn draw_settings_panel(
                     ui.set_width(380.0);
                     match tab {
                         SettingsTab::Bitrate => bitrate_tab(ui, &mut new),
+                        SettingsTab::Analysis => analyze = analysis_tab(ui, &mut new, analysis),
                     }
                 });
             });
         });
-    (new != *settings).then_some(new)
+    if analyze {
+        Some(SettingsEvent::AnalyzeNow)
+    } else {
+        (new != *settings).then_some(SettingsEvent::Changed(new))
+    }
+}
+
+/// Aba Análise. Devolve true quando o botão "Analisar agora" é clicado.
+fn analysis_tab(
+    ui: &mut egui::Ui,
+    settings: &mut crate::settings::Settings,
+    status: &AnalysisStatus,
+) -> bool {
+    use crate::settings::AutoAnalysis;
+    let note = |ui: &mut egui::Ui, text: &str| {
+        ui.label(RichText::new(text).color(NOTE_COLOR));
+    };
+    ui.label(
+        "A análise abre alguns quadros de cada vídeo com o ffmpeg e mede as \
+         cores (para o filtro de cor e a paleta da barra). Leva de uma fração \
+         de segundo a alguns segundos por vídeo, e fica guardada no \
+         analise.json da pasta: cada vídeo só é analisado de novo se o \
+         arquivo mudar.",
+    );
+    ui.add_space(8.0);
+    ui.strong("Analisar os vídeos novos automaticamente:");
+    for mode in AutoAnalysis::ALL {
+        ui.radio_value(&mut settings.analise_automatica, mode, mode.label());
+    }
+    note(
+        ui,
+        "Vale ao abrir a pasta e quando aparecem vídeos novos nela com o app \
+         aberto (copiados para a pasta, por exemplo).",
+    );
+    ui.add_space(8.0);
+    let mut clicked = false;
+    match status.running {
+        Some((done, total)) => {
+            let frac = if total == 0 {
+                0.0
+            } else {
+                done as f32 / total as f32
+            };
+            ui.label("Analisando os vídeos…");
+            ui.add(
+                egui::ProgressBar::new(frac)
+                    .text(format!("{} de {}", done, total))
+                    .desired_width(260.0),
+            );
+            note(ui, "Dá para continuar usando o app enquanto isso.");
+        }
+        None => {
+            let label = if status.pending > 0 {
+                format!("Analisar agora ({} sem análise)", status.pending)
+            } else {
+                "Analisar agora".to_string()
+            };
+            clicked = ui
+                .add_enabled(status.pending > 0, egui::Button::new(label))
+                .clicked();
+            if status.pending == 0 && status.total > 0 {
+                note(ui, "Todos os vídeos desta pasta já foram analisados.");
+            }
+        }
+    }
+    if let Some(e) = status.error {
+        ui.colored_label(ERROR_RED, e);
+    }
+    clicked
 }
 
 fn bitrate_tab(ui: &mut egui::Ui, settings: &mut crate::settings::Settings) {
     use crate::settings::BitrateAlert;
     // O cinza padrão do egui é escuro demais para ler parágrafos
-    ui.visuals_mut().override_text_color = Some(Color32::from_gray(225));
     let note = |ui: &mut egui::Ui, text: &str| {
-        ui.label(RichText::new(text).color(Color32::from_gray(175)));
+        ui.label(RichText::new(text).color(NOTE_COLOR));
     };
     ui.label(
         "A taxa de bits (Mbps) é quanto do arquivo se gasta por segundo de \
@@ -646,4 +702,49 @@ fn bitrate_tab(ui: &mut egui::Ui, settings: &mut crate::settings::Settings) {
         "Fonte: Configurações recomendadas de codificação de envio do YouTube",
         YOUTUBE_BITRATES_URL,
     );
+}
+
+/// Pergunta se analisa os vídeos sem análise (modo "perguntar antes").
+/// Devolve Some(true) para analisar, Some(false) para "agora não".
+pub fn draw_analysis_prompt(ctx: &egui::Context, pending: usize) -> Option<bool> {
+    let mut answer = None;
+    egui::Window::new("Analisar os vídeos?")
+        .collapsible(false)
+        .resizable(false)
+        .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
+        .show(ctx, |ui| {
+            ui.label(format!(
+                "{} vídeo(s) desta pasta ainda não foram analisados.",
+                pending
+            ));
+            ui.weak("A análise roda em segundo plano; dá para usar o app enquanto isso.");
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                if ui.button("Analisar agora").clicked() {
+                    answer = Some(true);
+                }
+                if ui.button("Agora não").clicked() {
+                    answer = Some(false);
+                }
+            });
+            ui.weak("Dá para mudar isso nas configurações (Ctrl+,), aba Análise de vídeos.");
+        });
+    answer
+}
+
+/// Texto normal dos popups.
+pub const TEXT_COLOR: Color32 = Color32::from_gray(230);
+/// Texto secundário (notas, dicas de tecla): mais apagado que o normal, mas
+/// ainda legível sobre o fundo escuro das janelas.
+pub const NOTE_COLOR: Color32 = Color32::from_gray(190);
+
+/// Cores de texto com mais contraste em todas as janelas (o padrão do egui
+/// deixa o texto cinza e as notas quase sumindo).
+pub fn setup_visuals(ctx: &egui::Context) {
+    ctx.all_styles_mut(|s| {
+        s.visuals.override_text_color = None;
+        s.visuals.widgets.noninteractive.fg_stroke.color = TEXT_COLOR;
+        s.visuals.widgets.inactive.fg_stroke.color = TEXT_COLOR;
+        s.visuals.weak_text_color = Some(NOTE_COLOR);
+    });
 }

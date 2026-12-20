@@ -86,7 +86,9 @@ estão os vídeos. Nas vezes seguintes, ele abre direto na última pasta usada.
 Para trocar de pasta com o app aberto, aperte **Ctrl+O**.
 
 O app lista os vídeos `.mp4`, `.mov`, `.mkv`, `.webm` e `.avi` da pasta (sem
-entrar nas subpastas).
+entrar nas subpastas). Com o app aberto, ele olha a pasta a cada 5 segundos:
+vídeos copiados para ela entram na lista (só depois que a cópia termina), e
+os apagados por fora saem.
 
 Quem prefere o terminal também pode passar a pasta direto:
 
@@ -114,7 +116,7 @@ funciona sem Shift.
 | f | Filtros: avaliação, tipo e cor (veja abaixo). Com a janela aberta, **a** troca a avaliação, **t** o tipo e ↑ ↓ a cor |
 | Shift+F | Desliga todos os filtros |
 | Ctrl+O | Trocar a pasta dos vídeos |
-| Ctrl+, | Configurações (por enquanto, o alerta de taxa de bits) |
+| Ctrl+, | Configurações: alerta de taxa de bits e análise dos vídeos |
 
 **Letra e slides**
 
@@ -403,7 +405,8 @@ azuis"). Eles valem na tela normal e na galeria:
   (nem favoritado nem marcado para excluir).
 - **Tipo** (**t** com a janela aberta): todos, só fundos (a maioria) ou só contadores
   (tag `contador`).
-- **Cor** (↑ ↓ com a janela aberta): os grupos da análise de cores, abaixo.
+- **Cor** (↑ ↓ com a janela aberta): os grupos da análise de cores (veja Cores
+  dos vídeos).
 
 ![Janela de filtros (f) sobre a galeria, com o filtro de cor "Azul": a contagem de cada opção aparece ao lado, e o rodapé mostra "1 / 29" e o chip "Cor: Azul"](docs/screenshots/filtros.jpg)
 
@@ -415,13 +418,27 @@ direto para o vizinho.
 
 ## Cores dos vídeos
 
-Aperte **f** e clique em **Analisar as cores**. O app tira 8 quadros de cada
-vídeo e calcula o brilho, a paleta e a família de cor: Azul, Roxo, Vermelho,
-Laranja, Amarelo, Verde, Ciano, Rosa ou Sem cor. Leva alguns segundos por
-vídeo, e dá para continuar usando o app enquanto isso. O resultado fica em
-`analise.json`, na pasta dos vídeos. Quando aparecerem vídeos novos na pasta,
-a mesma janela oferece analisar só eles. Se algum vídeo não puder ser
-analisado, a janela mostra qual foi e o motivo.
+A **análise** tira 8 quadros de cada vídeo e calcula o brilho, a paleta e a
+família de cor: Azul, Roxo, Vermelho, Laranja, Amarelo, Verde, Ciano, Rosa ou
+Sem cor. Leva de uma fração de segundo a alguns segundos por vídeo, roda em
+segundo plano (o canto de cima à direita mostra o andamento) e usa só metade
+dos núcleos do computador, para não atrapalhar o vídeo que está tocando. O
+resultado fica em `analise.json`, na pasta dos vídeos; cada vídeo só é
+analisado de novo se o arquivo mudar.
+
+Ao abrir a pasta, e quando aparecem vídeos novos nela com o app aberto, uma
+janela pergunta se analisa os vídeos que ainda não foram analisados. Nas
+**configurações (Ctrl+,)**, a aba *Análise de vídeos* escolhe como ela
+começa:
+
+- **Perguntar antes** (o padrão);
+- **Sempre, sem perguntar:** analisa sozinho, em segundo plano;
+- **Nunca:** só pelo botão **Analisar agora**, na mesma aba.
+
+O botão também mostra quantos vídeos estão sem análise, e a aba lista os que
+não puderam ser analisados e o motivo. Numa pasta onde não dá para gravar (um
+pendrive protegido, por exemplo), a análise vale enquanto o app estiver
+aberto.
 
 A família de cor vem só das partes coloridas do vídeo. Uma galáxia escura com
 estrelas azuladas fica em "Azul". Em "Sem cor" ficam só os vídeos realmente sem

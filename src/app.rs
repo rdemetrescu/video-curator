@@ -45,9 +45,16 @@ struct Core {
     font_error: Option<String>,
     /// Aviso rápido na janela principal e quando apareceu.
     toast: Option<(String, Instant)>,
-    /// Análise de cores rodando (pela janela de filtros) e o último erro dela.
+    /// Análise dos vídeos rodando e o último erro dela.
     analysis_job: Option<crate::colors::AnalysisJob>,
     analysis_error: Option<String>,
+    /// Ver se há vídeos sem análise (ao abrir a pasta ou quando a lista
+    /// muda) e, conforme as configurações, analisar ou perguntar.
+    analysis_check: bool,
+    /// Perguntando se analisa os vídeos novos (modo "perguntar antes").
+    analysis_prompt: bool,
+    /// Vigia a pasta para ver vídeos copiados ou apagados com o app aberto.
+    watch: Option<crate::watch::FolderWatch>,
     /// Janela de escolher pasta aberta (Ctrl+O): a resposta chega por aqui.
     folder_pick: Option<mpsc::Receiver<Option<PathBuf>>>,
     /// Shift segurado na janela com o foco (e qual é ela): todas as janelas
@@ -436,6 +443,7 @@ impl Core {
             Action::Escape if self.panels.text => self.panels.text = false,
             Action::Escape if self.panels.monitor => self.panels.monitor = false,
             Action::Escape if self.panels.settings => self.panels.settings = false,
+            Action::Escape if self.analysis_prompt => self.analysis_prompt = false,
             // Sai do modo emenda e volta ao loop normal
             Action::Escape if self.seam.is_some() => self.seam = None,
             // Da galeria volta ao vídeo; do vídeo aberto pela galeria, volta a ela
@@ -624,7 +632,8 @@ impl Core {
         {
             self.toast(
                 ctx,
-                "Cores não analisadas: use o botão da janela de filtros (f)".to_string(),
+                "Cores ainda não analisadas (configurações, Ctrl+,: aba Análise de vídeos)"
+                    .to_string(),
             );
         } else if matches!(
             action,
@@ -760,15 +769,21 @@ impl Core {
                 view::draw_toast(&ctx, text);
             }
         }
-        if let Some(job) = self.compress.as_ref().filter(|_| show_errors) {
-            view::draw_status(
-                &ctx,
-                &format!(
+        if show_errors {
+            let mut status = Vec::new();
+            if let Some(job) = &self.compress {
+                status.push(format!(
                     "Comprimindo {} … {:.0}%",
                     job.source,
                     job.progress() * 100.0
-                ),
-            );
+                ));
+            }
+            if let Some((done, total)) = self.analysis_job.as_ref().map(|j| j.progress()) {
+                status.push(format!("Analisando os vídeos… {done} de {total}"));
+            }
+            if !status.is_empty() {
+                view::draw_status(&ctx, &status.join("\n"));
+            }
         }
         if !clicked.is_empty() {
             for a in clicked {
@@ -783,12 +798,71 @@ impl Core {
         if self.analysis_job.is_some() {
             return;
         }
+        self.analysis_prompt = false;
         self.analysis_error = None;
         let ctx = ctx.clone();
         self.analysis_job = Some(crate::colors::AnalysisJob::start(
             self.state.video_dir().to_path_buf(),
             move || ctx.request_repaint_of(egui::ViewportId::ROOT),
         ));
+    }
+
+    /// Ao abrir a pasta ou quando a lista de vídeos muda: se há vídeos sem
+    /// análise, analisa ou pergunta, conforme as configurações.
+    fn check_analysis(&mut self, ctx: &egui::Context) {
+        if !self.analysis_check || self.analysis_job.is_some() {
+            return;
+        }
+        self.analysis_check = false;
+        if self.state.unanalyzed_count() == 0 {
+            return;
+        }
+        match self.settings.analise_automatica {
+            crate::settings::AutoAnalysis::Sempre => self.start_analysis(ctx),
+            crate::settings::AutoAnalysis::Perguntar => self.analysis_prompt = true,
+            crate::settings::AutoAnalysis::Manual => {}
+        }
+    }
+
+    /// Vídeos copiados ou apagados na pasta com o app aberto: atualiza a
+    /// lista (e a galeria) e vê se há o que analisar.
+    fn poll_watch(&mut self, ctx: &egui::Context) {
+        let dir = self.state.video_dir().to_path_buf();
+        if self.watch.as_ref().is_none_or(|w| w.dir != dir) {
+            let ctx = ctx.clone();
+            self.watch = Some(crate::watch::FolderWatch::start(
+                &dir,
+                self.state.video_names(),
+                move || ctx.request_repaint_of(egui::ViewportId::ROOT),
+            ));
+            return;
+        }
+        let Some(names) = self.watch.as_ref().and_then(|w| w.take_changed()) else {
+            return;
+        };
+        let before = self.state.video_names().len();
+        let added = names
+            .iter()
+            .filter(|n| !self.state.video_names().contains(n))
+            .count();
+        let removed = before + added - names.len();
+        self.state.set_videos(names);
+        self.gallery.cells = None;
+        self.gallery.job = None;
+        self.gallery.probes = None;
+        self.panels.purge_plan = None;
+        self.analysis_check = true;
+        let mut parts = Vec::new();
+        if added > 0 {
+            parts.push(format!("{added} vídeo(s) novo(s)"));
+        }
+        if removed > 0 {
+            parts.push(format!("{removed} vídeo(s) a menos"));
+        }
+        if !parts.is_empty() {
+            self.toast(ctx, format!("Pasta atualizada: {}", parts.join(", ")));
+        }
+        self.repaint_all(ctx);
     }
 
     /// Recebe o resultado da análise de cores, quando terminar.
@@ -809,16 +883,16 @@ impl Core {
                 let groups = crate::colors::group_counts(&analysis).len();
                 self.state.set_analysis(analysis);
                 let msg = if failed.is_empty() {
-                    format!("Cores analisadas: {} grupos", groups)
+                    format!("Vídeos analisados: {} grupos de cor", groups)
                 } else {
                     format!(
-                        "Cores analisadas: {} grupos ({} vídeo(s) com erro)",
+                        "Vídeos analisados: {} grupos de cor ({} com erro)",
                         groups,
                         failed.len()
                     )
                 };
                 self.toast(ctx, msg);
-                // Quais falharam fica na janela de filtros, embaixo do botão
+                // Quais falharam fica nas configurações, aba Análise de vídeos
                 if !failed.is_empty() {
                     let mut lines: Vec<String> = failed
                         .iter()
@@ -1055,19 +1129,13 @@ impl Core {
         }
         if self.panels.filter {
             let analyzing = self.analysis_job.as_ref().map(|j| j.progress());
-            let event = view::draw_filter_panel(
-                ctx,
-                &mut self.panels.filter,
-                &self.state,
-                analyzing,
-                self.analysis_error.as_deref(),
-            );
+            let event =
+                view::draw_filter_panel(ctx, &mut self.panels.filter, &self.state, analyzing);
             match event {
                 Some(view::FilterPanelEvent::Pick(filter)) => {
                     self.state.set_color_filter(filter);
                     self.repaint_all(ctx);
                 }
-                Some(view::FilterPanelEvent::Analyze) => self.start_analysis(ctx),
                 Some(view::FilterPanelEvent::Action(a)) => clicked.push(a),
                 None => {}
             }
@@ -1085,18 +1153,39 @@ impl Core {
             }
         }
         if self.panels.settings {
-            let changed = view::draw_settings_panel(
+            let status = view::AnalysisStatus {
+                running: self.analysis_job.as_ref().map(|j| j.progress()),
+                pending: self.state.unanalyzed_count(),
+                total: self.state.video_names().len(),
+                error: self.analysis_error.as_deref(),
+            };
+            let event = view::draw_settings_panel(
                 ctx,
                 &mut self.panels.settings,
                 &mut self.panels.settings_tab,
                 &self.settings,
+                &status,
             );
-            if let Some(settings) = changed {
-                if let Err(e) = crate::settings::save(&settings) {
-                    self.toast(ctx, format!("Não deu para gravar as configurações: {e}"));
+            match event {
+                Some(view::SettingsEvent::Changed(settings)) => {
+                    if let Err(e) = crate::settings::save(&settings) {
+                        self.toast(ctx, format!("Não deu para gravar as configurações: {e}"));
+                    }
+                    self.settings = settings;
+                    self.repaint_all(ctx);
                 }
-                self.settings = settings;
-                self.repaint_all(ctx);
+                Some(view::SettingsEvent::AnalyzeNow) => self.start_analysis(ctx),
+                None => {}
+            }
+        }
+        if self.analysis_prompt {
+            match view::draw_analysis_prompt(ctx, self.state.unanalyzed_count()) {
+                Some(true) => {
+                    self.analysis_prompt = false;
+                    self.start_analysis(ctx);
+                }
+                Some(false) => self.analysis_prompt = false,
+                None => {}
             }
         }
         clicked
@@ -1140,6 +1229,9 @@ impl Core {
         self.panels.purge_plan = None;
         self.state = state;
         self.loaded = None;
+        self.watch = None;
+        self.analysis_check = true;
+        self.analysis_prompt = false;
         crate::folder::remember(&dir);
         let name = dir.file_name().unwrap_or(dir.as_os_str()).to_string_lossy();
         let (_, total) = self.state.position();
@@ -1470,6 +1562,8 @@ impl Core {
         self.sync_peek(ctx);
         self.poll_folder_pick(ctx);
         self.poll_analysis(ctx);
+        self.poll_watch(ctx);
+        self.check_analysis(ctx);
         self.poll_compress(ctx);
         self.sync_fonts(ctx);
         self.poll_seam();
@@ -1520,6 +1614,7 @@ impl CuratorApp {
     pub fn new(cc: &eframe::CreationContext<'_>, state: AppState) -> Self {
         let applied_font = state.style().font.clone();
         let font_error = view::setup_fonts(&cc.egui_ctx, applied_font.as_ref()).err();
+        view::setup_visuals(&cc.egui_ctx);
         if let Some(e) = &font_error {
             eprintln!("⚠️  {}", e);
         }
@@ -1577,6 +1672,9 @@ impl CuratorApp {
             toast: None,
             analysis_job: None,
             analysis_error: None,
+            analysis_check: true,
+            analysis_prompt: false,
+            watch: None,
             folder_pick: None,
             peek: None,
             identify: false,
