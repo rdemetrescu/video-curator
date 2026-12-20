@@ -240,7 +240,8 @@ struct Panels {
     /// Configurações (Ctrl+,) e a aba escolhida nela.
     settings: bool,
     settings_tab: view::SettingsTab,
-    font_search: String,
+    /// Busca e frase de teste da janela de fonte.
+    font_ui: view::FontPanelUi,
     /// Passos pendentes na lista de fontes (↑ ↓), aplicados pela janela.
     font_nav: isize,
     /// Rolar a lista até a fonte atual (ao abrir, assim que houver catálogo).
@@ -1117,7 +1118,7 @@ impl Core {
                 ctx,
                 &mut self.panels.font,
                 catalog,
-                &mut self.panels.font_search,
+                &mut self.panels.font_ui,
                 self.state.style(),
                 nav,
                 scroll,
@@ -1563,6 +1564,16 @@ impl Core {
         self.poll_folder_pick(ctx);
         self.poll_analysis(ctx);
         self.poll_watch(ctx);
+        if !self.panels.font {
+            self.panels.font_ui.sample = false;
+        } else if self.panels.font_ui.only_favorites {
+            // Comparando as preferidas: todas no mesmo tamanho
+            let mut style = self.state.style().clone();
+            if style.size_favorites_like_current() {
+                self.state.set_style(style);
+                self.repaint_all(ctx);
+            }
+        }
         self.check_analysis(ctx);
         self.poll_compress(ctx);
         self.sync_fonts(ctx);
@@ -1601,6 +1612,10 @@ impl Core {
         }
         let mut scene = Scene::from_state(&self.state, video);
         scene.text = self.slides.current(ctx, self.state.style()).0;
+        if self.panels.font && self.panels.font_ui.sample {
+            scene.text = view::FONT_SAMPLE.to_string();
+            scene.show_lyrics = true;
+        }
         scene.progress = self.progress();
         scene
     }

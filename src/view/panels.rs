@@ -49,6 +49,26 @@ pub fn draw_monitor_panel(
     actions
 }
 
+/// Frase de teste da janela de fonte: todas as letras, em maiúsculas e
+/// minúsculas, e as letras acentuadas do português (e o Ç), também nos
+/// dois casos.
+pub const FONT_SAMPLE: &str = "THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG\n\
+                               the quick brown fox jumps over the lazy dog\n\
+                               ÁÀÂÃÉÊÍÓÔÕÚÇ\n\
+                               áàâãéêíóôõúç";
+
+/// O que a janela de fonte guarda entre um quadro e outro.
+#[derive(Default)]
+pub struct FontPanelUi {
+    /// Texto da busca na lista de fontes.
+    pub search: String,
+    /// Mostrar a [`FONT_SAMPLE`] no lugar da letra, só enquanto a janela está
+    /// aberta (ao fechar, volta a letra de verdade).
+    pub sample: bool,
+    /// Mostrar só as fontes preferidas (★) na lista.
+    pub only_favorites: bool,
+}
+
 /// Janela (tecla F) para escolher a fonte da letra, o estilo e o tamanho.
 /// `nav`: quantas fontes andar na lista (↑ ↓) neste quadro.
 /// Devolve o estilo novo quando algo muda.
@@ -56,7 +76,7 @@ pub fn draw_font_panel(
     ctx: &egui::Context,
     open: &mut bool,
     catalog: Option<&FontCatalog>,
-    search: &mut String,
+    panel: &mut FontPanelUi,
     style: &LyricsStyle,
     nav: isize,
     scroll_to_current: bool,
@@ -85,16 +105,27 @@ pub fn draw_font_panel(
             };
 
             ui.add(
-                egui::TextEdit::singleline(search)
+                egui::TextEdit::singleline(&mut panel.search)
                     .id(font_search_id())
                     .hint_text("Buscar fonte…")
                     .desired_width(f32::INFINITY),
             );
-            let query = search.to_lowercase();
+            ui.horizontal(|ui| {
+                let count = style.favorite_fonts.len();
+                ui.add_enabled_ui(count > 0 || panel.only_favorites, |ui| {
+                    ui.toggle_value(
+                        &mut panel.only_favorites,
+                        format!("★ Só as preferidas ({})", count),
+                    )
+                    .on_hover_text("Mostra só as fontes marcadas com ★, para comparar entre elas");
+                });
+            });
+            let query = panel.search.to_lowercase();
             let shown: Vec<_> = catalog
                 .families
                 .iter()
                 .filter(|f| f.name.to_lowercase().contains(&query))
+                .filter(|f| !panel.only_favorites || style.favorite_fonts.contains(&f.name))
                 .collect();
             // Mantém o peso/itálico anteriores, se a família nova tiver
             let (w, it) = style
@@ -141,16 +172,32 @@ pub fn draw_font_panel(
             area.show_rows(ui, row_h, shown.len(), |ui, range| {
                 for i in range {
                     let fam = shown[i];
-                    if ui
-                        .selectable_label(selected_idx == Some(i), &fam.name)
-                        .clicked()
-                    {
-                        new.font = pick(fam);
-                    }
+                    ui.horizontal(|ui| {
+                        let favorite = new.favorite_fonts.contains(&fam.name);
+                        let (star, color, tip) = if favorite {
+                            ("★", Color32::from_rgb(0xfa, 0xcc, 0x15), "Tirar das preferidas")
+                        } else {
+                            ("☆", NOTE_COLOR, "Marcar como preferida")
+                        };
+                        let star = egui::Button::new(RichText::new(star).color(color)).frame(false);
+                        if ui.add(star).on_hover_text(tip).clicked() {
+                            new.toggle_favorite(&fam.name);
+                        }
+                        if ui
+                            .selectable_label(selected_idx == Some(i), &fam.name)
+                            .clicked()
+                        {
+                            new.font = pick(fam);
+                        }
+                    });
                 }
             });
             if shown.is_empty() {
-                ui.label("Nenhuma fonte encontrada.");
+                ui.label(if panel.only_favorites && query.is_empty() {
+                    "Nenhuma fonte preferida: marque com ☆ na lista."
+                } else {
+                    "Nenhuma fonte encontrada."
+                });
             }
             // Separa a lista do peso e dos ajustes da fonte escolhida
             ui.separator();
@@ -171,9 +218,13 @@ pub fn draw_font_panel(
                         });
                 }
             }
-            if ui.button("Usar fonte padrão").clicked() {
-                new.font = None;
-            }
+            ui.horizontal(|ui| {
+                if ui.button("Usar fonte padrão").clicked() {
+                    new.font = None;
+                }
+                ui.toggle_value(&mut panel.sample, "Frase de teste")
+                    .on_hover_text("Mostra todas as letras, maiúsculas, minúsculas e acentos, no lugar da letra (até fechar esta janela)");
+            });
 
             ui.separator();
             ui.horizontal(|ui| {
@@ -207,6 +258,9 @@ pub fn draw_font_panel(
                 }
                 new.set_size_percent(size);
             });
+            if panel.only_favorites {
+                ui.weak("Só as preferidas: o tamanho vale para todas elas, para comparar.");
+            }
             ui.weak(
                 "↑ ↓ percorrem as fontes, ← → mudam o tamanho. Feche (Esc) para as setas \
                  voltarem a trocar vídeo e estilo.",

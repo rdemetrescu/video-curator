@@ -31,6 +31,18 @@ de [Releases](https://github.com/rdemetrescu/video-curator/releases).
   pelo botão **Analisar agora**. O botão saiu da janela de filtros.
 - **Pasta vigiada:** vídeos copiados para a pasta com o app aberto entram na
   lista (depois que a cópia termina), e os apagados por fora saem.
+- **Fontes variáveis:** fontes que trazem todos os pesos num arquivo só
+  (como a Montserrat do Google Fonts) mostram todos os pesos na janela de
+  fonte, e a letra sai no peso escolhido. Antes aparecia só o peso padrão do
+  arquivo (na Montserrat, o mais fino).
+- **Frase de teste na janela de fonte:** um botão troca a letra por
+  "THE QUICK BROWN FOX…" em maiúsculas e minúsculas, mais as letras
+  acentuadas e o Ç (ÁÀÂÃÉÊÍÓÔÕÚÇ e áàâãéêíóôõúç), para comparar as fontes.
+  Ao fechar a janela, volta a letra.
+- **Fontes preferidas:** a ☆ ao lado de cada fonte marca as preferidas
+  (ficam gravadas). O botão **★ Só as preferidas** mostra só elas na lista
+  (↑ ↓ passam de uma para outra) e deixa todas no mesmo tamanho, para
+  comparar quanto espaço cada uma ocupa na tela.
 - **Barra da galeria:** mostra também a resolução, a duração, a taxa e o fps
   do vídeo escolhido (antes, só o tamanho).
 

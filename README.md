@@ -179,7 +179,7 @@ com as opções; a próxima tecla escolhe (Esc ou qualquer outra tecla cancela).
 | Depois do t | Ação |
 |---|---|
 | e | Editar o texto da letra. Cada bloco separado por uma linha em branco vira um slide. A letra na tela só muda quando você salva (**Ctrl+S**); Esc ou fechar a janela descarta as alterações |
-| f | Escolher a fonte (entre as instaladas no computador), o peso e o tamanho. ↑ ↓ percorrem as fontes e ← → mudam o tamanho; cada fonte guarda o seu tamanho |
+| f | Escolher a fonte (entre as instaladas no computador), o peso e o tamanho. ↑ ↓ percorrem as fontes e ← → mudam o tamanho; cada fonte guarda o seu tamanho. Fontes variáveis (um arquivo só com todos os pesos, comum no Google Fonts) mostram todos os pesos. O botão **Frase de teste** troca a letra por todas as letras, maiúsculas e minúsculas, e os acentos, até fechar a janela. A ☆ ao lado de cada fonte marca as preferidas, e **★ Só as preferidas** mostra só elas, todas no mesmo tamanho, para comparar quanto espaço cada uma ocupa |
 | n / p | Próximo / anterior slide. Passar à mão desliga o temporizador |
 | t | Liga / desliga a troca automática dos slides (começa ligada) |
 | i | Intervalo entre os slides: digite os segundos (aceita fração, como 2,5) e Enter, que já liga o temporizador |

@@ -164,6 +164,33 @@ fn inspect(data: &[u8], index: u32) -> Option<u64> {
     Some(hasher.finish())
 }
 
+/// Faixa do eixo de peso (`wght`) de uma fonte variável; `None` numa fonte
+/// comum, de um peso só.
+pub fn weight_range(data: &[u8], index: u32) -> Option<(f32, f32)> {
+    let font = FontRef::from_index(data, index).ok()?;
+    let axis = font
+        .axes()
+        .iter()
+        .find(|a| a.tag() == skrifa::Tag::new(b"wght"))?;
+    (axis.max_value() > axis.min_value()).then(|| (axis.min_value(), axis.max_value()))
+}
+
+/// Pesos oferecidos numa fonte variável: as centenas dentro da faixa, mais as
+/// pontas (ex.: 100–900 dá 100, 200, ..., 900; 250–750 dá 250, 300, ..., 750).
+fn variable_weights(min: f32, max: f32) -> Vec<u16> {
+    let (lo, hi) = (min.round().max(1.0) as u16, max.round().min(1000.0) as u16);
+    let mut weights = vec![lo];
+    weights.extend(
+        (lo / 100 + 1..=hi / 100)
+            .map(|c| c * 100)
+            .filter(|&w| w > lo && w < hi),
+    );
+    if hi > lo {
+        weights.push(hi);
+    }
+    weights
+}
+
 impl FontCatalog {
     fn scan() -> Self {
         let mut db = fontdb::Database::new();
@@ -179,29 +206,37 @@ impl FontCatalog {
                 continue;
             };
             ids.insert((path.clone(), info.index), info.id);
-            let face = Face {
-                weight: info.weight.0,
-                italic: info.style != fontdb::Style::Normal,
-                stretch_distance: (info.stretch.to_number() as i32 - 5).unsigned_abs() as u16,
-                path,
-                index: info.index,
-            };
+            // Fonte variável: um arquivo com todos os pesos; vira uma face por peso
+            let weights = db
+                .with_face_data(info.id, weight_range)
+                .flatten()
+                .map(|(min, max)| variable_weights(min, max))
+                .unwrap_or_else(|| vec![info.weight.0]);
             let family = by_name
                 .entry(name.to_lowercase())
                 .or_insert_with(|| Family {
                     name: name.clone(),
                     faces: Vec::new(),
                 });
-            // Mesmo peso/estilo em larguras ou formatos diferentes: fica a de
-            // largura mais próxima da normal (ex.: DejaVu Serif, não a Condensed)
-            match family
-                .faces
-                .iter_mut()
-                .find(|f| f.weight == face.weight && f.italic == face.italic)
-            {
-                Some(f) if face.stretch_distance < f.stretch_distance => *f = face,
-                Some(_) => {}
-                None => family.faces.push(face),
+            for weight in weights {
+                let face = Face {
+                    weight,
+                    italic: info.style != fontdb::Style::Normal,
+                    stretch_distance: (info.stretch.to_number() as i32 - 5).unsigned_abs() as u16,
+                    path: path.clone(),
+                    index: info.index,
+                };
+                // Mesmo peso/estilo em larguras ou formatos diferentes: fica a de
+                // largura mais próxima da normal (ex.: DejaVu Serif, não a Condensed)
+                match family
+                    .faces
+                    .iter_mut()
+                    .find(|f| f.weight == face.weight && f.italic == face.italic)
+                {
+                    Some(f) if face.stretch_distance < f.stretch_distance => *f = face,
+                    Some(_) => {}
+                    None => family.faces.push(face),
+                }
             }
         }
         let mut families: Vec<Family> = by_name.into_values().collect();
@@ -319,6 +354,19 @@ mod tests {
             name: name.into(),
             faces: vec![face(400, false)],
         }
+    }
+
+    #[test]
+    fn pesos_da_fonte_variavel() {
+        assert_eq!(
+            variable_weights(100.0, 900.0),
+            [100, 200, 300, 400, 500, 600, 700, 800, 900]
+        );
+        assert_eq!(
+            variable_weights(250.0, 750.0),
+            [250, 300, 400, 500, 600, 700, 750]
+        );
+        assert_eq!(variable_weights(400.0, 400.0), [400]);
     }
 
     #[test]

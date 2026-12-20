@@ -2,7 +2,7 @@
 //! pasta de configuração do usuário para valer entre execuções.
 
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 const CONFIG_FILE: &str = "estilo.json";
@@ -50,6 +50,9 @@ pub struct LyricsStyle {
     /// em % do tamanho padrão, que acompanha a largura da tela. Fonte que não
     /// está aqui usa 100%.
     pub font_sizes: BTreeMap<String, u32>,
+    /// Fontes marcadas como preferidas (★) na janela de fonte, pelo nome da
+    /// família.
+    pub favorite_fonts: BTreeSet<String>,
 }
 
 pub const SIZE_MIN: u32 = 40;
@@ -65,6 +68,7 @@ impl Default for LyricsStyle {
             text: SAMPLE_LYRICS.to_string(),
             slide_interval_secs: 5.0,
             font_sizes: BTreeMap::new(),
+            favorite_fonts: BTreeSet::new(),
         }
     }
 }
@@ -113,6 +117,37 @@ impl LyricsStyle {
         } else {
             self.font_sizes.insert(key, size);
         }
+    }
+
+    /// Marca ou desmarca a família como preferida.
+    pub fn toggle_favorite(&mut self, family: &str) {
+        if !self.favorite_fonts.remove(family) {
+            self.favorite_fonts.insert(family.to_string());
+        }
+    }
+
+    /// Põe todas as preferidas no tamanho da fonte atual (para comparar com
+    /// justiça). Devolve `false` se já estavam assim ou se a fonte atual não é
+    /// uma das preferidas.
+    pub fn size_favorites_like_current(&mut self) -> bool {
+        let key = self.size_key();
+        if !self.favorite_fonts.contains(&key) {
+            return false;
+        }
+        let size = self.size_percent();
+        let mut changed = false;
+        for family in &self.favorite_fonts {
+            let current = self.font_sizes.get(family).copied().unwrap_or(100);
+            if current != size {
+                changed = true;
+                if size == 100 {
+                    self.font_sizes.remove(family);
+                } else {
+                    self.font_sizes.insert(family.clone(), size);
+                }
+            }
+        }
+        changed
     }
 
     /// Aumenta (`step` > 0) ou diminui o tamanho da fonte atual em passos de 10%.
@@ -286,6 +321,31 @@ mod tests {
         );
         assert_eq!(split_slides(SAMPLE_LYRICS).len(), 3);
         assert!(split_slides("\n  \n").is_empty());
+    }
+
+    #[test]
+    fn preferidas_ficam_no_tamanho_da_atual() {
+        let mut s = LyricsStyle {
+            font: Some(FontChoice {
+                family: "A".into(),
+                weight: 400,
+                italic: false,
+                path: PathBuf::new(),
+                index: 0,
+            }),
+            ..Default::default()
+        };
+        s.toggle_favorite("A");
+        s.toggle_favorite("B");
+        s.font_sizes.insert("C".into(), 80);
+        s.set_size_percent(130);
+        assert!(s.size_favorites_like_current());
+        assert_eq!(s.font_sizes.get("B"), Some(&130));
+        assert_eq!(s.font_sizes.get("C"), Some(&80));
+        assert!(!s.size_favorites_like_current());
+        s.toggle_favorite("A");
+        assert!(!s.favorite_fonts.contains("A"));
+        assert!(!s.size_favorites_like_current());
     }
 
     #[test]

@@ -29,12 +29,20 @@ pub fn setup_fonts(ctx: &egui::Context, font: Option<&FontChoice>) -> Result<(),
     if let Some(f) = font {
         match std::fs::read(&f.path) {
             Ok(bytes) => {
+                // Fonte variável: desenha no peso escolhido
+                let mut tweak = egui::FontTweak::default();
+                if let Some((min, max)) = crate::fonts::weight_range(&bytes, f.index) {
+                    tweak.coords.push("wght", (f.weight as f32).clamp(min, max));
+                }
                 fonts.font_data.insert(
                     "letra-escolhida".into(),
-                    std::sync::Arc::new(egui::FontData {
-                        index: f.index,
-                        ..egui::FontData::from_owned(bytes)
-                    }),
+                    std::sync::Arc::new(
+                        egui::FontData {
+                            index: f.index,
+                            ..egui::FontData::from_owned(bytes)
+                        }
+                        .tweak(tweak),
+                    ),
                 );
                 family.push("letra-escolhida".into());
             }
