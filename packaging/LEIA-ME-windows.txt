@@ -27,7 +27,7 @@ O QUE VEM NO PACOTE
 -------------------
 video-curator.exe   o app
 libmpv-2.dll        toca os vídeos (mpv)
-ffmpeg\             análise de cores e prévias da galeria (ffmpeg)
+ffmpeg\             análise dos vídeos, prévias da galeria e cópia leve (ffmpeg)
 LEIA-ME.txt         este arquivo
 LICENSE.txt         licença do app
 

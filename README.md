@@ -24,19 +24,22 @@ favorito, excluir, "precisa escurecer", "deixar mais devagar"...
   **escurecer**, **devagar**, **contador** e **letra-preta**.
 - Simula a letra: fonte, tamanho, sombra ou borda, letra preta nos vídeos de
   fundo claro, e texto em slides que passam sozinhos ou à mão (inclusive pelo
-  passador de slides sem fio).
+  passador de slides sem fio). Para escolher a fonte, dá para marcar as
+  preferidas e comparar com uma frase de teste.
 - Mostra a resolução, a proporção, a duração, o tamanho, a taxa de bits e o
   fps de cada vídeo. Avisa em laranja quando ele é menor que a tela ou tem
   outra proporção, e em vermelho quando o arquivo é mais pesado do que
   precisa.
 - Grava uma cópia mais leve de um vídeo pesado (Shift+C), para comparar com o
   original na projeção.
-- Mostra onde o vídeo está numa barra fina (P) e toca só a volta do loop (J),
-  para conferir se o fim emenda bem com o começo.
+- Aponta os vídeos que dão um pulo na volta do loop (selo roxo), mostra onde
+  o vídeo está numa barra fina (P) e toca só a volta do loop (J), para
+  conferir se o fim emenda bem com o começo.
 - Projeta em tela cheia no monitor ou projetor escolhido (F11), preenchendo a
   tela ou no tamanho original do vídeo (S).
 - Filtra os vídeos pela avaliação (favoritos, excluídos, não avaliados), pelo
-  tipo (fundos ou contadores) e pela cor dominante (Azul, Roxo, Vermelho...).
+  tipo (fundos ou contadores), pela emenda do loop (com ou sem corte) e pela
+  cor dominante (Azul, Roxo, Vermelho...).
 - Apaga de uma vez os vídeos marcados para excluir.
 
 As marcações ficam num arquivo `curadoria.json` **dentro da pasta dos vídeos**.
@@ -57,8 +60,8 @@ O que mudou em cada versão está no [CHANGELOG](CHANGELOG.md).
 3. Dê dois cliques no `video-curator.exe`.
 
 O zip já traz tudo o que o app precisa: o mpv (`libmpv-2.dll`, que toca os
-vídeos) e o ffmpeg (pasta `ffmpeg`, para as cores e a galeria). Mantenha os
-arquivos juntos.
+vídeos) e o ffmpeg (pasta `ffmpeg`, para a análise dos vídeos, a galeria e a
+cópia leve). Mantenha os arquivos juntos.
 
 **Para atualizar**, não precisa baixar o zip de novo: baixe só o
 `video-curator.exe` da versão nova e substitua o antigo na pasta. O mpv e o
@@ -141,8 +144,8 @@ funciona sem Shift.
 | Ctrl+M | Diagnóstico das telas (veja Dados do vídeo e da tela). Ctrl+M de novo ou Esc sai |
 | Esc | Volta um passo: sai do diagnóstico das telas ou do menu de texto; fecha a janela aberta; sai do modo emenda (J); sai da galeria (ou volta para ela, se o vídeo foi aberto por lá); para a projeção. Não fecha o app: para sair, feche a janela |
 
-Só uma janela (fonte, texto, filtros, monitores, apagar) fica aberta por vez:
-abrir uma fecha a outra.
+Só uma janela (fonte, texto, filtros, monitores, apagar, configurações) fica
+aberta por vez: abrir uma fecha a outra.
 
 As janelas de fonte, texto, filtros, monitores e apagar também aparecem na
 projeção em tela cheia, em todos os projetores.
@@ -383,8 +386,9 @@ marcações e o efeito de escurecer e devagar em cada quadrinho. Ela segue os
 filtros (f) e aparece também em todos os projetores. As marcações dos
 quadrinhos seguem o modo do H (e o Shift), e o L esconde a letra, como na tela
 normal. Enquanto a galeria está aberta, o vídeo grande fica pausado. Os
-vídeos pesados aparecem com a taxa de bits num selo vermelho (veja Vídeos
-pesados).
+vídeos pesados aparecem com a taxa de bits num selo vermelho, embaixo à
+esquerda (veja Vídeos pesados), e os que dão um pulo na volta do loop com o
+selo roxo "corte no loop", embaixo à direita (veja Emenda do loop).
 
 ![Galeria em grade 4×3: o quadrinho escolhido tem borda branca, os marcados para excluir têm borda vermelha, e cada um mostra as suas marcações (estrela de favorito, lua de escurecer)](docs/screenshots/galeria.jpg)
 
@@ -463,7 +467,8 @@ atual: uma faixa com as cores principais, cada uma com a largura proporcional
 
 ![Modo "só indicadores" do H com o Shift segurado: no canto esquerdo, o contador, a paleta (azul-escuro, lilás e rosa, as cores do céu do vídeo), o nome e os dados do vídeo; no direito, os indicadores de favorito e escurecer](docs/screenshots/paleta.jpg)
 
-A análise de cores e as prévias da galeria precisam do **ffmpeg**:
+A análise dos vídeos, as prévias da galeria e a cópia leve (Shift+C)
+precisam do **ffmpeg**:
 
 - **Windows:** o zip da página de Releases já traz o ffmpeg. Se você montou o
   app por conta própria, copie o `ffmpeg.exe` e o `ffprobe.exe` para a mesma
@@ -505,7 +510,7 @@ permite baixar em massa de forma automática, então baixe um por um.
 Tudo também funciona pelo terminal, o que é útil para automatizar:
 
 ```
-video-curator [PASTA] --analisar     analisa as cores dos vídeos
+video-curator [PASTA] --analisar     analisa as cores e a emenda do loop
 video-curator [PASTA] --purge [-y]   apaga os vídeos marcados com X
 video-curator --help                 mostra a ajuda
 ```
@@ -519,9 +524,9 @@ vez**, sem passar pela lixeira. Ele mostra a lista e pede confirmação antes; c
 | Arquivo | Onde | O que guarda |
 |---|---|---|
 | `curadoria.json` | na pasta dos vídeos | marcações (selecionado, excluir, tags) |
-| `analise.json` | na pasta dos vídeos | cores de cada vídeo |
+| `analise.json` | na pasta dos vídeos | cores e emenda do loop de cada vídeo; pode apagar, a análise refaz |
 | `.previas/` | na pasta dos vídeos (escondida) | prévias da galeria; pode apagar, elas são geradas de novo |
-| `estilo.json` | `~/.config/video-curator/` (Windows: `%APPDATA%\video-curator\`) | texto, fonte, tamanho e estilo da letra, e o intervalo dos slides |
+| `estilo.json` | `~/.config/video-curator/` (Windows: `%APPDATA%\video-curator\`) | texto, fonte, tamanho e estilo da letra, fontes preferidas e o intervalo dos slides |
 | `pasta.txt` | mesma pasta do `estilo.json` | última pasta de vídeos aberta |
 | `configuracoes.json` | mesma pasta do `estilo.json` | o que se escolhe nas configurações (Ctrl+,) e se a barra de progresso (P) está ligada |
 
@@ -592,8 +597,8 @@ Os dois deixam o pacote em `target/`. O GitHub Actions
 de versão, ele cria a release com os dois pacotes.
 
 ```bash
-git tag v0.2.0
-git push origin v0.2.0
+git tag v0.3.0
+git push origin v0.3.0
 ```
 
 Pela aba Actions do GitHub ("Run workflow"), ele só gera os pacotes, sem

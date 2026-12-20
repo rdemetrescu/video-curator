@@ -3,45 +3,61 @@
 O que entrou em cada versão do Curador de Vídeos. Os pacotes ficam na página
 de [Releases](https://github.com/rdemetrescu/video-curator/releases).
 
-## Próxima versão
+## 0.3.0 (20/12/2026)
 
 ### Novidades
+
+**Loop**
+
+- **Corte no loop:** a análise dos vídeos também mede a emenda (o último
+  quadro comparado com o primeiro e com o movimento normal do vídeo). Os que
+  dão um pulo na volta ganham o selo roxo "corte no loop", na barra e na
+  galeria. Os contadores ficam de fora.
+- **Filtro de emenda (l):** na janela de filtros, todos, loop com corte ou
+  loop sem corte.
+- **Emenda do loop (J):** toca os 2 últimos segundos e os 2 primeiros do
+  vídeo e para, para conferir se a volta dá um pulo. Barras embaixo e no alto
+  da tela, em ciano (o fim) e amarelo (o começo), marcam a emenda. J repete,
+  ← → passam para a emenda do próximo vídeo, Esc volta ao loop normal.
+  Enquanto isso, o temporizador dos slides fica parado.
+- **Barra de progresso (P):** uma faixa fina embaixo do vídeo mostra onde ele
+  está, também na projeção. Liga e desliga com P, e a escolha fica gravada.
+
+**Vídeos pesados**
 
 - **Taxa de bits na barra:** entre o tamanho e o fps (`6,7 Mbps`). Fica num
   selo vermelho quando passa da taxa que o YouTube recomenda para a resolução
   e o fps do vídeo (tabela no README, em Vídeos pesados). Na galeria, os
   vídeos pesados mostram o selo vermelho no quadrinho.
-- **Shift+C:** grava uma cópia mais leve do vídeo atual
+- **Cópia mais leve (Shift+C):** grava uma cópia recomprimida do vídeo atual
   (`fogo_compressed.mp4`), com a mesma resolução e fps, sem som. A cópia herda
   as marcações e vira o vídeo atual, para comparar com o original.
-- **Configurações (Ctrl+,):** janela com abas na lateral. A primeira, *Alerta
-  de bitrate*, explica o alerta, mostra a tabela do YouTube e escolhe o nível:
-  normal, folgado (o dobro da tabela) ou desligado. Fica gravado em
-  `configuracoes.json`.
-- **Barra de progresso (P):** uma faixa fina embaixo do vídeo mostra onde ele
-  está, também na projeção. Liga e desliga com P, e a escolha fica gravada.
-- **Emenda do loop (J):** toca os 2 últimos segundos e os 2 primeiros do
-  vídeo e para, para conferir se a volta do loop dá um pulo. J repete, ← →
-  passam para a emenda do próximo vídeo, Esc volta ao loop normal. Enquanto
-  isso, o temporizador dos slides fica parado.
+
+**Análise dos vídeos**
+
 - **Análise automática:** ao abrir a pasta e quando aparecem vídeos novos, o
-  app pergunta se analisa os vídeos (as cores), que rodam em segundo plano e
-  com metade dos núcleos. Nas configurações (Ctrl+,), a aba *Análise de
-  vídeos* escolhe entre perguntar antes (o padrão), sempre sem perguntar ou só
-  pelo botão **Analisar agora**. O botão saiu da janela de filtros.
+  app pergunta se analisa os vídeos (cores e emenda do loop). A análise roda
+  em segundo plano, com metade dos núcleos. O botão de analisar saiu da
+  janela de filtros e foi para as configurações.
 - **Pasta vigiada:** vídeos copiados para a pasta com o app aberto entram na
   lista (depois que a cópia termina), e os apagados por fora saem.
-- **Corte no loop:** a análise dos vídeos também mede a emenda (o último
-  quadro comparado com o primeiro e com o movimento normal do vídeo). Os que
-  dão um pulo na volta ganham o selo roxo "corte no loop", na barra e na
-  galeria, e a janela de filtros ganhou o filtro de emenda (**l**: todos, com
-  corte, sem corte). Os contadores ficam de fora. Num `analise.json` antigo,
-  só a emenda é medida.
+
+**Configurações (Ctrl+,)**
+
+- Janela nova, com abas na lateral:
+  - *Alerta de bitrate:* explica o alerta, mostra a tabela do YouTube e
+    escolhe o nível: normal, folgado (o dobro da tabela) ou desligado.
+  - *Análise de vídeos:* perguntar antes de analisar (o padrão), analisar
+    sempre sem perguntar ou só pelo botão **Analisar agora**.
+- As escolhas ficam gravadas em `configuracoes.json`.
+
+**Fontes**
+
 - **Fontes variáveis:** fontes que trazem todos os pesos num arquivo só
   (como a Montserrat do Google Fonts) mostram todos os pesos na janela de
   fonte, e a letra sai no peso escolhido. Antes aparecia só o peso padrão do
   arquivo (na Montserrat, o mais fino).
-- **Frase de teste na janela de fonte:** um botão troca a letra por
+- **Frase de teste:** um botão na janela de fonte troca a letra por
   "THE QUICK BROWN FOX…" em maiúsculas e minúsculas, mais as letras
   acentuadas e o Ç (ÁÀÂÃÉÊÍÓÔÕÚÇ e áàâãéêíóôõúç), para comparar as fontes.
   Ao fechar a janela, volta a letra.
@@ -49,8 +65,34 @@ de [Releases](https://github.com/rdemetrescu/video-curator/releases).
   (ficam gravadas). O botão **★ Só as preferidas** mostra só elas na lista
   (↑ ↓ passam de uma para outra) e deixa todas no mesmo tamanho, para
   comparar quanto espaço cada uma ocupa na tela.
-- **Barra da galeria:** mostra também a resolução, a duração, a taxa e o fps
-  do vídeo escolhido (antes, só o tamanho).
+
+**Galeria**
+
+- A barra da galeria mostra também a resolução, a duração, a taxa e o fps do
+  vídeo escolhido (antes, só o tamanho).
+
+### Teclas novas
+
+| Tecla | O que faz |
+|---|---|
+| **Shift+C** | Cópia mais leve do vídeo atual |
+| **P** | Barra de progresso |
+| **J** | Toca a emenda do loop |
+| **l** (com a janela de filtros aberta) | Filtro de emenda do loop |
+| **Ctrl+,** | Configurações |
+
+### Correções
+
+- Se não der para gravar o `analise.json` (um pendrive protegido, por
+  exemplo), a análise vale enquanto o app estiver aberto e o erro aparece na
+  aba *Análise de vídeos*. Antes, o resultado se perdia.
+
+### Outras mudanças
+
+- Texto das janelas com mais contraste: as notas em cinza ficaram mais
+  claras e legíveis.
+- O `analise.json` ganhou o campo `emenda`. Num arquivo de uma versão
+  anterior, só a emenda é medida, sem refazer as cores.
 
 ## 0.2.0 (18/12/2026)
 

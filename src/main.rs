@@ -51,25 +51,31 @@ Teclas:
   Shift   (segurado) espia indicadores e informações nos modos mais limpos do H
   Ctrl+M  Diagnóstico das telas: cada uma mostra o monitor, a resolução e a
           proporção dela, e as do vídeo para comparar (Ctrl+M ou Esc sai)
-  f       Filtros (avaliação, tipo e cor). Com a janela aberta: a avaliação
-          (todos → favoritos → excluídos → não avaliados), t tipo (todos →
-          fundos → contadores), ↑ ↓ cor; o botão \"Analisar as cores\"
-          prepara o filtro de cor
+  f       Filtros (avaliação, tipo, emenda do loop e cor). Com a janela
+          aberta: a avaliação (todos → favoritos → excluídos → não
+          avaliados), t tipo (todos → fundos → contadores), l emenda (todos
+          → com corte → sem corte), ↑ ↓ cor
   Shift+F Desliga todos os filtros
+  Shift+C Grava uma cópia mais leve do vídeo atual (mesma resolução e fps)
+  P       Barra de progresso embaixo do vídeo (liga/desliga)
+  J       Toca a emenda do loop (2 s do fim e 2 s do começo); Esc sai
+  Ctrl+,  Configurações: alerta de taxa de bits e análise dos vídeos
   Shift+X Apagar os excluídos (vão para a lixeira)
   G       Galeria: grade com vários vídeos (setas escolhem, Enter abre,
           PageUp/PageDown página, Home/End primeiro/último, + − tamanho
           da grade, Esc ou G volta)
   Esc  Sai do diagnóstico das telas; fecha a janela aberta
-       (fonte/texto/filtros/monitores/apagar); senão sai
-       da galeria (ou volta a ela); senão para a projeção
+       (fonte/texto/filtros/monitores/apagar/configurações); sai do
+       modo emenda (J); senão sai da galeria (ou volta a ela); senão
+       para a projeção
 
 Opções:
   --purge     Apaga DE VEZ os vídeos marcados com \"excluir\" e remove do
               {f} as entradas de vídeos que não existem mais
   -y, --yes   Não pede confirmação (usar com --purge)
-  --analisar  Analisa as cores dos vídeos (precisa do ffmpeg) e grava em
-              {a}; só analisa de novo os vídeos novos ou alterados
+  --analisar  Analisa as cores e a emenda do loop dos vídeos (precisa do
+              ffmpeg) e grava em {a}; só analisa de novo os vídeos
+              novos ou alterados
   -h, --help  Mostra esta ajuda",
         f = curation::CURATION_FILE,
         a = colors::ANALYSIS_FILE
