@@ -119,7 +119,7 @@ funciona sem Shift.
 | f | Filtros: avaliação, tipo, emenda do loop e cor (veja abaixo). Com a janela aberta, **a** troca a avaliação, **t** o tipo, **l** a emenda e ↑ ↓ a cor |
 | Shift+F | Desliga todos os filtros |
 | Ctrl+O | Trocar a pasta dos vídeos |
-| Ctrl+, | Configurações: alerta de taxa de bits e análise dos vídeos |
+| Ctrl+, | Configurações: alerta de taxa de bits, análise dos vídeos e decodificação do vídeo |
 
 **Letra e slides**
 
@@ -529,12 +529,24 @@ vez**, sem passar pela lixeira. Ele mostra a lista e pede confirmação antes; c
 | `estilo.json` | `~/.config/video-curator/` (Windows: `%APPDATA%\video-curator\`) | texto, fonte, tamanho e estilo da letra, fontes preferidas e o intervalo dos slides |
 | `pasta.txt` | mesma pasta do `estilo.json` | última pasta de vídeos aberta |
 | `configuracoes.json` | mesma pasta do `estilo.json` | o que se escolhe nas configurações (Ctrl+,) e se a barra de progresso (P) está ligada |
+| `mpv.log` | mesma pasta do `estilo.json` | registro do tocador de vídeo (placa de vídeo, erros), refeito a cada abertura; serve para diagnosticar quando o vídeo não aparece |
 
-A lista de fontes mostra as fontes instaladas no sistema. No Windows, isso
-inclui as de `C:\Windows\Fonts` e as instaladas só para o seu usuário. Ficam de
-fora as fontes sem as letras do português (á, ã, ç...) e as de símbolos.
-Variantes que desenham as letras do mesmo jeito (por exemplo, as Nerd Fonts
-Mono/Propo) aparecem uma vez só.
+### Computador modesto: o vídeo não aparece
+
+Se o vídeo grande fica preto, rosa/roxo ou travando, mas as prévias da galeria
+aparecem, teste as opções das configurações (Ctrl+,), aba *Vídeo*, com um desses
+vídeos aberto. Elas valem na hora e ficam gravadas naquele computador:
+
+1. **Decodificação → Placa de vídeo, com cópia** (o automático no Windows). Em
+   placas antigas, passar o quadro direto da placa para o desenho falha e o
+   vídeo fica rosa ou roxo; com cópia, esse passo é pulado.
+2. Se não aparecer, **Decodificação → Processador (ffmpeg)**: funciona em
+   qualquer máquina, mas um vídeo 4K ou muito pesado pode não dar conta
+   (Shift+C grava uma cópia mais leve).
+3. Se aparecer mas travar, desligue a **Suavização do movimento**.
+
+Se nada disso resolver, o `mpv.log` (o caminho está na mesma aba) mostra a
+placa de vídeo, a versão do OpenGL, as trocas feitas e o erro.
 
 ---
 
@@ -554,8 +566,8 @@ No Linux, o app usa X11. Em sessões Wayland, ele roda via XWayland.
 
 Sem NVIDIA, os vídeos são decodificados pela VA-API no modo `vaapi-copy`. No modo
 direto (`vaapi`), placas Intel Lunar Lake às vezes mostravam blocos pretos depois de
-trocar de vídeo. A variável `VIDEO_CURATOR_HWDEC` troca o modo, por exemplo `no`
-(só processador) ou `auto-safe`.
+trocar de vídeo. No Windows, o padrão é `auto-copy-safe` (direto, placas Intel
+antigas mostravam o vídeo rosa). A aba *Vídeo* das configurações troca o modo.
 
 Para tirar capturas de tela, `VIDEO_CURATOR_PEEK=1` faz os modos "só
 indicadores" e "só vídeo" do H mostrarem sempre o que o Shift segurado mostra

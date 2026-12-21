@@ -77,7 +77,41 @@ impl AutoAnalysis {
     }
 }
 
-#[derive(Serialize, Deserialize, Clone, Default, PartialEq, Debug)]
+/// Quem decodifica o vídeo grande (configurações, aba Vídeo). Ver
+/// `player::hwdec_for` para o que cada um vira no mpv.
+#[derive(Serialize, Deserialize, Clone, Copy, Default, PartialEq, Eq, Debug)]
+#[serde(rename_all = "lowercase")]
+pub enum Decoding {
+    /// O app escolhe pelo sistema.
+    #[default]
+    Automatico,
+    /// Placa de vídeo, passando o quadro direto para o OpenGL.
+    Direto,
+    /// Placa de vídeo, copiando cada quadro para a memória antes.
+    Copia,
+    /// Só o processador (ffmpeg).
+    Processador,
+}
+
+impl Decoding {
+    pub const ALL: [Decoding; 4] = [
+        Decoding::Automatico,
+        Decoding::Direto,
+        Decoding::Copia,
+        Decoding::Processador,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Decoding::Automatico => "Automático (recomendado)",
+            Decoding::Direto => "Placa de vídeo, direto (o mais rápido)",
+            Decoding::Copia => "Placa de vídeo, com cópia",
+            Decoding::Processador => "Processador (ffmpeg): o mais compatível e o mais pesado",
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 #[serde(default)]
 pub struct Settings {
     pub alerta_bitrate: BitrateAlert,
@@ -85,6 +119,22 @@ pub struct Settings {
     pub analise_automatica: AutoAnalysis,
     /// Barra de progresso fina embaixo do vídeo (tecla p).
     pub progresso: bool,
+    /// Quem decodifica o vídeo grande.
+    pub decodificacao: Decoding,
+    /// Suavização do movimento (ver `player::smooth_options`).
+    pub suavizacao: bool,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            alerta_bitrate: BitrateAlert::default(),
+            analise_automatica: AutoAnalysis::default(),
+            progresso: false,
+            decodificacao: Decoding::default(),
+            suavizacao: true,
+        }
+    }
 }
 
 /// Carrega as configurações gravadas; sem arquivo (ou inválido), o padrão.
@@ -121,16 +171,20 @@ mod tests {
             alerta_bitrate: BitrateAlert::Folgado,
             analise_automatica: AutoAnalysis::Perguntar,
             progresso: true,
+            decodificacao: Decoding::Copia,
+            suavizacao: false,
         };
         let json = serde_json::to_string(&s).unwrap();
         assert_eq!(
             json,
-            r#"{"alerta_bitrate":"folgado","analise_automatica":"perguntar","progresso":true}"#
+            r#"{"alerta_bitrate":"folgado","analise_automatica":"perguntar","progresso":true,"decodificacao":"copia","suavizacao":false}"#
         );
         assert_eq!(serde_json::from_str::<Settings>(&json).unwrap(), s);
         // Arquivo vazio ou de versão antiga: o padrão (perguntar antes)
         let old: Settings = serde_json::from_str(r#"{"alerta_bitrate":"normal"}"#).unwrap();
         assert_eq!(old, Settings::default());
         assert_eq!(old.analise_automatica, AutoAnalysis::Perguntar);
+        assert_eq!(old.decodificacao, Decoding::Automatico);
+        assert!(old.suavizacao);
     }
 }

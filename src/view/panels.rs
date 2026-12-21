@@ -550,15 +550,21 @@ pub enum SettingsTab {
     #[default]
     Bitrate,
     Analysis,
+    Video,
 }
 
 impl SettingsTab {
-    const ALL: [SettingsTab; 2] = [SettingsTab::Bitrate, SettingsTab::Analysis];
+    const ALL: [SettingsTab; 3] = [
+        SettingsTab::Bitrate,
+        SettingsTab::Analysis,
+        SettingsTab::Video,
+    ];
 
     fn label(self) -> &'static str {
         match self {
             SettingsTab::Bitrate => "Alerta de bitrate",
             SettingsTab::Analysis => "Análise de vídeos",
+            SettingsTab::Video => "Vídeo",
         }
     }
 }
@@ -621,6 +627,7 @@ pub fn draw_settings_panel(
                     match tab {
                         SettingsTab::Bitrate => bitrate_tab(ui, &mut new),
                         SettingsTab::Analysis => analyze = analysis_tab(ui, &mut new, analysis),
+                        SettingsTab::Video => video_tab(ui, &mut new),
                     }
                 });
             });
@@ -629,6 +636,56 @@ pub fn draw_settings_panel(
         Some(SettingsEvent::AnalyzeNow)
     } else {
         (new != *settings).then_some(SettingsEvent::Changed(new))
+    }
+}
+
+/// Aba Vídeo: quem decodifica e a suavização, para computadores modestos.
+fn video_tab(ui: &mut egui::Ui, settings: &mut crate::settings::Settings) {
+    use crate::settings::Decoding;
+    let note = |ui: &mut egui::Ui, text: &str| {
+        ui.label(RichText::new(text).color(NOTE_COLOR));
+    };
+    ui.label(
+        "Se o vídeo grande fica preto, rosa ou travando, mas as prévias da \
+         galeria aparecem, teste as opções abaixo com o vídeo aberto: \
+         valem na hora e ficam gravadas neste computador.",
+    );
+    ui.add_space(8.0);
+    ui.strong("Decodificação do vídeo:");
+    for mode in Decoding::ALL {
+        ui.radio_value(&mut settings.decodificacao, mode, mode.label());
+    }
+    note(
+        ui,
+        "No automático, o Windows usa a placa de vídeo com cópia. Direto, \
+         algumas placas antigas mostram o vídeo rosa ou roxo; o processador \
+         funciona em qualquer máquina, mas um vídeo 4K pode não dar conta.",
+    );
+    ui.add_space(8.0);
+    ui.checkbox(&mut settings.suavizacao, "Suavização do movimento");
+    note(
+        ui,
+        "Deixa o movimento mais suave em telas de 60 Hz (vídeos de 24 ou 25 \
+         fps e a tag devagar), mas pesa mais na placa de vídeo. Desligue se o \
+         vídeo aparece, mas trava.",
+    );
+    ui.add_space(8.0);
+    ui.strong("Registro do vídeo (para diagnóstico):");
+    match crate::player::log_path() {
+        Some(path) => {
+            note(
+                ui,
+                "Se o vídeo não aparecer, mande este arquivo para quem cuida \
+                 do app (ele é refeito a cada abertura):",
+            );
+            // Numa linha própria, para quebrar se o caminho for comprido
+            // (no Windows, C:\Users\<nome>\AppData\Roaming\...)
+            ui.label(RichText::new(path.display().to_string()).monospace());
+            if ui.small_button("Copiar o caminho").clicked() {
+                ui.ctx().copy_text(path.display().to_string());
+            }
+        }
+        None => note(ui, "Pasta de configuração desconhecida."),
     }
 }
 
@@ -807,6 +864,9 @@ pub const NOTE_COLOR: Color32 = Color32::from_gray(190);
 /// Cores de texto com mais contraste em todas as janelas (o padrão do egui
 /// deixa o texto cinza e as notas quase sumindo).
 pub fn setup_visuals(ctx: &egui::Context) {
+    // Sempre escuro: no Windows com tema claro o egui seguia o sistema e o
+    // texto claro abaixo sumia no fundo branco dos popups.
+    ctx.set_theme(egui::ThemePreference::Dark);
     ctx.all_styles_mut(|s| {
         s.visuals.override_text_color = None;
         s.visuals.widgets.noninteractive.fg_stroke.color = TEXT_COLOR;

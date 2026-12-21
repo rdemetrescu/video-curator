@@ -59,7 +59,7 @@ Teclas:
   Shift+C Grava uma cópia mais leve do vídeo atual (mesma resolução e fps)
   P       Barra de progresso embaixo do vídeo (liga/desliga)
   J       Toca a emenda do loop (2 s do fim e 2 s do começo); Esc sai
-  Ctrl+,  Configurações: alerta de taxa de bits e análise dos vídeos
+  Ctrl+,  Configurações: alerta de taxa de bits, análise dos vídeos e decodificação
   Shift+X Apagar os excluídos (vão para a lixeira)
   G       Galeria: grade com vários vídeos (setas escolhem, Enter abre,
           PageUp/PageDown página, Home/End primeiro/último, + − tamanho

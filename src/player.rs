@@ -7,6 +7,7 @@
 //! passar `MPV_RENDER_PARAM_BLOCK_FOR_TARGET_TIME = 0` (sem ele o render bloqueia
 //! até o horário de exibição do quadro) nem fazer comandos assíncronos.
 
+use crate::settings::Decoding;
 use eframe::egui;
 use eframe::glow::{self, HasContext};
 use libmpv2::Mpv;
@@ -36,6 +37,50 @@ unsafe extern "C" fn on_update(ctx: *mut c_void) {
     // SAFETY: `ctx` aponta para o UpdateCallback mantido vivo pelo RenderCtx.
     let cb = unsafe { &*(ctx as *const UpdateCallback) };
     cb();
+}
+
+/// Arquivo de registro do mpv, na pasta de configuração do app.
+pub fn log_path() -> Option<std::path::PathBuf> {
+    crate::style::config_dir().map(|d| d.join("mpv.log"))
+}
+
+/// Tamanho máximo do registro: o resto da sessão não é gravado.
+const LOG_LIMIT: usize = 5 << 20;
+
+/// Valor do `hwdec` do mpv para a decodificação escolhida.
+///
+/// - Linux sem NVIDIA (Intel/AMD): VA-API. No automático, com cópia de cada
+///   quadro para a memória antes de desenhar (`vaapi-copy`): passando o
+///   quadro direto da GPU para o OpenGL (`vaapi`), Intel Lunar Lake às vezes
+///   mostrava blocos pretos com o desenho do vídeo anterior.
+/// - Windows: no automático, também com cópia (`auto-copy-safe`). Direto, a
+///   ponte do DirectX para o OpenGL falha em placas Intel antigas: o quadro
+///   chega rosa ou roxo.
+fn hwdec_for(decoding: Decoding, no_nvidia: bool) -> &'static str {
+    match decoding {
+        Decoding::Automatico if no_nvidia => "vaapi-copy",
+        Decoding::Automatico if cfg!(windows) => "auto-copy-safe",
+        Decoding::Automatico => "auto-safe",
+        Decoding::Direto if no_nvidia => "vaapi",
+        Decoding::Direto => "auto-safe",
+        Decoding::Copia if no_nvidia => "vaapi-copy",
+        Decoding::Copia => "auto-copy-safe",
+        Decoding::Processador => "no",
+    }
+}
+
+/// Sincronia e mistura de quadros do mpv, com ou sem a suavização.
+///
+/// A suavização ajusta o ritmo do vídeo à frequência da tela e mistura
+/// quadros vizinhos (reduz o "judder" de 24/25 fps numa tela de 60 Hz e deixa
+/// a tag "devagar" menos picada), mas desenha cada quadro mais de uma vez na
+/// placa de vídeo. Precisa saber a frequência da tela (`set_display_fps`).
+fn smooth_options(smooth: bool) -> (&'static CStr, bool) {
+    if smooth {
+        (c"display-resample", true)
+    } else {
+        (c"audio", false)
+    }
 }
 
 /// Wrapper mínimo de `mpv_render_context` (OpenGL).
@@ -209,6 +254,10 @@ pub struct Player {
     speed: f64,
     display_fps: f64,
     paused: bool,
+    /// Linux sem driver NVIDIA (ver [`hwdec_for`]).
+    no_nvidia: bool,
+    decoding: Decoding,
+    smooth: bool,
 }
 
 impl Player {
@@ -219,20 +268,16 @@ impl Player {
         get_proc: GetProcAddress,
         egui_ctx: egui::Context,
         driver: Arc<Mutex<egui::ViewportId>>,
+        decoding: Decoding,
+        smooth: bool,
     ) -> Result<Self, String> {
+        let no_nvidia =
+            cfg!(target_os = "linux") && !std::path::Path::new("/proc/driver/nvidia").exists();
+        let hwdec = hwdec_for(decoding, no_nvidia);
+        let (sync, interpolation) = smooth_options(smooth);
         let mpv = Mpv::with_initializer(|init| {
             init.set_option("vo", "libmpv")?;
-            let no_nvidia =
-                cfg!(target_os = "linux") && !std::path::Path::new("/proc/driver/nvidia").exists();
-            // Linux sem NVIDIA (Intel/AMD): decodifica na GPU pela VA-API, mas
-            // copia cada quadro para a memória antes de desenhar (vaapi-copy).
-            // Passando o quadro direto da GPU para o OpenGL (vaapi), Intel
-            // Lunar Lake às vezes mostrava blocos pretos com o desenho do vídeo
-            // anterior, que só sumiam ao trocar de vídeo ou de tela.
-            // VIDEO_CURATOR_HWDEC troca o modo (ex.: "no", "vaapi", "auto-safe").
-            let hwdec = std::env::var("VIDEO_CURATOR_HWDEC")
-                .unwrap_or_else(|_| if no_nvidia { "vaapi-copy" } else { "auto-safe" }.to_string());
-            init.set_option("hwdec", hwdec.as_str())?;
+            init.set_option("hwdec", hwdec)?;
             // Sem driver NVIDIA, o mpv ainda tentaria a interop CUDA e imprimiria
             // "Cannot load libcuda.so.1"
             if no_nvidia {
@@ -244,17 +289,27 @@ impl Player {
             init.set_option("osc", "no")?;
             init.set_option("input-default-bindings", "no")?;
             init.set_option("terminal", "no")?;
-            // Suavização: ajusta o ritmo do vídeo à frequência da tela e mistura
-            // quadros vizinhos (reduz o "judder" de 24/25 fps numa tela de 60 Hz
-            // e deixa a tag "devagar" menos picada). Precisa saber a frequência da
-            // tela, informada em `set_display_fps`.
-            init.set_option("video-sync", "display-resample")?;
-            init.set_option("interpolation", "yes")?;
+            init.set_option("video-sync", sync.to_str().unwrap_or("audio"))?;
+            init.set_option("interpolation", interpolation)?;
             init.set_option("tscale", "oversample")?;
             Ok(())
         })
         .map_err(|e| format!("Falha ao iniciar o libmpv: {}", e))?;
         let mpv = Arc::new(mpv);
+
+        // Registro do mpv (placa de vídeo, versão do OpenGL, erros) num
+        // arquivo, para diagnosticar máquinas onde o vídeo não aparece. Pedido
+        // antes do contexto de render, que é quando o mpv conta qual é a placa.
+        // O `log-file` do mpv grava também o nível de depuração, com linhas a
+        // cada quadro; aqui só até o "v" (verboso).
+        let log = log_path().and_then(|path| {
+            let _ = std::fs::create_dir_all(path.parent()?);
+            std::fs::File::create(&path).ok()
+        });
+        if log.is_some() {
+            // SAFETY: handle válido; nível é C string estática.
+            unsafe { sys::mpv_request_log_messages(mpv.ctx.as_ptr(), c"v".as_ptr()) };
+        }
 
         let mut render = RenderCtx::new(&mpv, get_proc)
             .map_err(|e| format!("Falha ao criar o contexto de render do mpv: {}", e))?;
@@ -308,7 +363,7 @@ impl Player {
             let shared = shared.clone();
             std::thread::Builder::new()
                 .name("mpv-eventos".into())
-                .spawn(move || event_loop(&mpv, &shared, &egui_ctx, &driver))
+                .spawn(move || event_loop(&mpv, &shared, &egui_ctx, &driver, log))
                 .map_err(|e| format!("Falha ao criar a thread de eventos: {}", e))?
         };
 
@@ -323,6 +378,9 @@ impl Player {
             speed: 1.0,
             display_fps: 0.0,
             paused: false,
+            no_nvidia,
+            decoding,
+            smooth,
         })
     }
 
@@ -398,6 +456,32 @@ impl Player {
         }
     }
 
+    /// Troca a decodificação (configurações, aba Vídeo). Vale na hora: o mpv
+    /// reabre o decodificador sem reabrir o vídeo.
+    pub fn set_decoding(&mut self, decoding: Decoding) {
+        if self.decoding == decoding {
+            return;
+        }
+        let hwdec = hwdec_for(decoding, self.no_nvidia);
+        let Ok(hwdec) = CString::new(hwdec) else {
+            return;
+        };
+        if self.set_string(c"hwdec", &hwdec) {
+            self.decoding = decoding;
+        }
+    }
+
+    /// Liga ou desliga a suavização do movimento (ver [`smooth_options`]).
+    pub fn set_smooth(&mut self, smooth: bool) {
+        if self.smooth == smooth {
+            return;
+        }
+        let (sync, interpolation) = smooth_options(smooth);
+        if self.set_string(c"video-sync", sync) && self.set_flag(c"interpolation", interpolation) {
+            self.smooth = smooth;
+        }
+    }
+
     /// Frequência da tela onde o vídeo é exibido (necessária para a suavização).
     pub fn set_display_fps(&mut self, hz: f64) {
         if hz > 0.0
@@ -439,6 +523,38 @@ impl Player {
     pub fn fps(&self) -> Option<f64> {
         let fps = f64::from_bits(self.shared.fps_bits.load(Ordering::Relaxed));
         (fps > 0.0).then_some(fps)
+    }
+
+    /// `set_property` assíncrono de texto.
+    fn set_string(&self, name: &CStr, value: &CStr) -> bool {
+        let mut ptr = value.as_ptr();
+        // SAFETY: o mpv copia o texto antes de retornar.
+        let err = unsafe {
+            sys::mpv_set_property_async(
+                self.handle(),
+                0,
+                name.as_ptr(),
+                sys::mpv_format_MPV_FORMAT_STRING,
+                &mut ptr as *mut *const c_char as *mut c_void,
+            )
+        };
+        err >= 0
+    }
+
+    /// `set_property` assíncrono de sim/não.
+    fn set_flag(&self, name: &CStr, value: bool) -> bool {
+        let mut value: c_int = value.into();
+        // SAFETY: o mpv copia o valor antes de retornar.
+        let err = unsafe {
+            sys::mpv_set_property_async(
+                self.handle(),
+                0,
+                name.as_ptr(),
+                sys::mpv_format_MPV_FORMAT_FLAG,
+                &mut value as *mut c_int as *mut c_void,
+            )
+        };
+        err >= 0
     }
 
     /// `set_property` assíncrono (nunca bloqueia a thread de render).
@@ -607,6 +723,16 @@ impl Player {
                     });
                 }
             }
+            // Começa preta: o conteúdo de uma textura nova é indefinido, e se o
+            // mpv não conseguir desenhar aparecia lixo (roxo em algumas placas).
+            if let Some(t) = &self.target {
+                gl.bind_framebuffer(glow::FRAMEBUFFER, Some(t.fbo));
+                gl.viewport(0, 0, w, h);
+                gl.disable(glow::SCISSOR_TEST);
+                gl.clear_color(0.0, 0.0, 0.0, 1.0);
+                gl.clear(glow::COLOR_BUFFER_BIT);
+                gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+            }
         }
         true
     }
@@ -618,8 +744,11 @@ fn event_loop(
     shared: &Shared,
     egui_ctx: &egui::Context,
     driver: &Mutex<egui::ViewportId>,
+    mut log: Option<std::fs::File>,
 ) {
     let h = mpv.ctx.as_ptr();
+    let start = std::time::Instant::now();
+    let mut logged = 0usize;
     // Mudanças de propriedade/erros: acorda a janela condutora e a principal (HUD)
     let wake = || {
         egui_ctx.request_repaint_of(*driver.lock().unwrap());
@@ -669,6 +798,30 @@ fn event_loop(
                 }
                 wake();
             }
+            sys::mpv_event_id_MPV_EVENT_LOG_MESSAGE => {
+                if let Some(file) = log.as_mut() {
+                    // SAFETY: para LOG_MESSAGE, `data` é um mpv_event_log_message
+                    // com C strings válidas até o próximo mpv_wait_event.
+                    let msg = unsafe { &*(ev.data as *const sys::mpv_event_log_message) };
+                    let text = |p: *const c_char| unsafe { CStr::from_ptr(p) }.to_string_lossy();
+                    let line = format!(
+                        "[{:9.3}][{}][{}] {}",
+                        start.elapsed().as_secs_f64(),
+                        text(msg.level),
+                        text(msg.prefix),
+                        text(msg.text)
+                    );
+                    logged += line.len();
+                    if logged > LOG_LIMIT
+                        || std::io::Write::write_all(file, line.as_bytes()).is_err()
+                    {
+                        // Parou de gravar: o mpv não precisa mais mandar
+                        log = None;
+                        // SAFETY: handle válido; nível é C string estática.
+                        unsafe { sys::mpv_request_log_messages(h, c"no".as_ptr()) };
+                    }
+                }
+            }
             sys::mpv_event_id_MPV_EVENT_COMMAND_REPLY
                 if ev.reply_userdata == REPLY_LOADFILE && ev.error < 0 =>
             {
@@ -709,5 +862,28 @@ impl Drop for Player {
         if let Some(t) = self.target.take() {
             unsafe { self.gl.delete_framebuffer(t.fbo) };
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn decodificacao_escolhida() {
+        // Linux com Intel/AMD: sempre VA-API (com cópia, a não ser no direto)
+        assert_eq!(hwdec_for(Decoding::Automatico, true), "vaapi-copy");
+        assert_eq!(hwdec_for(Decoding::Direto, true), "vaapi");
+        assert_eq!(hwdec_for(Decoding::Copia, true), "vaapi-copy");
+        assert_eq!(hwdec_for(Decoding::Processador, true), "no");
+        // NVIDIA ou Windows
+        assert_eq!(hwdec_for(Decoding::Direto, false), "auto-safe");
+        assert_eq!(hwdec_for(Decoding::Copia, false), "auto-copy-safe");
+        let auto = if cfg!(windows) {
+            "auto-copy-safe"
+        } else {
+            "auto-safe"
+        };
+        assert_eq!(hwdec_for(Decoding::Automatico, false), auto);
     }
 }

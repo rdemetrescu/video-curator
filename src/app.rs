@@ -1181,6 +1181,10 @@ impl Core {
                     if let Err(e) = crate::settings::save(&settings) {
                         self.toast(ctx, format!("Não deu para gravar as configurações: {e}"));
                     }
+                    if let Some(player) = self.player.as_mut() {
+                        player.set_decoding(settings.decodificacao);
+                        player.set_smooth(settings.suavizacao);
+                    }
                     self.settings = settings;
                     self.repaint_all(ctx);
                 }
@@ -1651,10 +1655,18 @@ impl CuratorApp {
             eprintln!("⚠️  {}", e);
         }
 
+        let settings = crate::settings::load();
         let driver = Arc::new(Mutex::new(egui::ViewportId::ROOT));
         let (player, player_error) = match (cc.gl.clone(), cc.get_proc_address.clone()) {
             (Some(gl), Some(get_proc)) => {
-                match Player::new(gl, get_proc, cc.egui_ctx.clone(), driver.clone()) {
+                match Player::new(
+                    gl,
+                    get_proc,
+                    cc.egui_ctx.clone(),
+                    driver.clone(),
+                    settings.decodificacao,
+                    settings.suavizacao,
+                ) {
                     Ok(p) => (Some(p), None),
                     Err(e) => (None, Some(e)),
                 }
@@ -1714,7 +1726,7 @@ impl CuratorApp {
             always_peek: std::env::var("VIDEO_CURATOR_PEEK").is_ok_and(|v| v == "1"),
             file_size: None,
             compress: None,
-            settings: crate::settings::load(),
+            settings,
             seam: None,
         };
         CuratorApp {

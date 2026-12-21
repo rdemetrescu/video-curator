@@ -3,6 +3,28 @@
 O que entrou em cada versão do Curador de Vídeos. Os pacotes ficam na página
 de [Releases](https://github.com/rdemetrescu/video-curator/releases).
 
+## Próxima versão
+
+### Novidades
+
+- Aba **Vídeo** nas configurações (Ctrl+,), para computadores modestos onde
+  o vídeo grande não aparece ou trava: escolhe quem decodifica (placa de
+  vídeo direto, com cópia, ou o processador) e liga ou desliga a suavização
+  do movimento. Vale na hora, sem reabrir o app.
+- **Registro do vídeo** (`mpv.log`, na pasta de configuração): placa de
+  vídeo, versão do OpenGL e erros do tocador, para diagnosticar quando o
+  vídeo não aparece. O caminho aparece na aba *Vídeo*, e o registro anota
+  cada troca feita nela.
+
+### Correções
+
+- Popups ilegíveis no Windows com tema claro (texto claro sobre fundo
+  branco): o app agora usa sempre o tema escuro.
+- Vídeo rosa ou roxo no Windows em placas de vídeo antigas: o padrão agora
+  copia cada quadro decodificado pela placa antes de desenhar.
+- Quando o vídeo não chega a ser desenhado, a área dele fica preta em vez
+  de mostrar lixo da placa de vídeo (um fundo roxo em algumas máquinas).
+
 ## 0.3.0 (20/12/2026)
 
 ### Novidades
