@@ -608,7 +608,14 @@ Os dois deixam o pacote em `target/`. O GitHub Actions
 (`.github/workflows/release.yml`) roda esses scripts sozinho: ao enviar uma tag
 de versão, ele cria a release com os dois pacotes.
 
+A tag vem depois do commit da versão (o número no `Cargo.toml` e o título
+`## X.Y.Z (data)` no `CHANGELOG.md`). Se a tag não bater com os dois, o
+Actions para com um erro e não publica nada.
+
 ```bash
+git add Cargo.toml Cargo.lock CHANGELOG.md
+git commit -m "Versão 0.3.1"
+git push
 git tag v0.3.1
 git push origin v0.3.1
 ```

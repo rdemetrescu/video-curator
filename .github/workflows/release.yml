@@ -21,7 +21,30 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # Numa tag, confere se ela aponta para o commit da versão: o Cargo.toml e o
+  # título do CHANGELOG precisam ter o mesmo número (a tag é criada depois do
+  # commit "Versão X.Y.Z"). Se não baterem, nada é montado nem publicado.
+  versao:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Tag, Cargo.toml e CHANGELOG
+        run: |
+          [[ "$GITHUB_REF" == refs/tags/v* ]] || exit 0
+          TAG="${GITHUB_REF_NAME#v}"
+          CARGO=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          if [[ "$TAG" != "$CARGO" ]]; then
+            echo "::error::A tag $GITHUB_REF_NAME não bate com o Cargo.toml ($CARGO). Crie a tag depois do commit da versão."
+            exit 1
+          fi
+          if ! grep -q "^## $TAG " CHANGELOG.md; then
+            echo "::error::O CHANGELOG.md não tem o título da versão $TAG (\"## $TAG (data)\")."
+            exit 1
+          fi
+          echo "Versão $TAG confere."
+
   linux:
+    needs: versao
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -44,6 +67,7 @@ jobs:
 
   windows:
     # Compilado no Linux com o mingw (o mesmo caminho do README)
+    needs: versao
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
