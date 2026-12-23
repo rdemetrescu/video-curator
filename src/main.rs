@@ -33,9 +33,9 @@ Sem opções, abre o curador numa janela nativa. Sem PASTA, usa a última pasta
 aberta ou pergunta qual é (Ctrl+O troca a pasta com o app aberto).
 
 Teclas:
-  ← →     Trocar vídeo           Espaço  Selecionar      X  Marcar para excluir
-  E D C B Tags escurecer/devagar/contador/letra-preta (letra preta neste vídeo)
-  ↑ ↓     Estilo da letra        L       Esconde/mostra a letra
+  ← →     Trocar vídeo           Espaço  Selecionar      x  Marcar para excluir
+  e d c b Tags escurecer/devagar/contador/letra-preta (letra preta neste vídeo)
+  ↑ ↓     Estilo da letra        l       Esconde/mostra a letra
   t       Menu de texto (aparece na tela; a próxima tecla escolhe):
             e  Editar o texto (Ctrl+S salva, Esc descarta)
             f  Fonte da letra (↑ ↓ percorrem as fontes, ← → tamanho da letra)
@@ -43,12 +43,12 @@ Teclas:
             t  Liga/desliga o temporizador dos slides
             i  Intervalo dos slides: digite os segundos e Enter (liga o temporizador)
   PgDn PgUp  Próximo / anterior slide (o passador de slides sem fio)
-  H       Modo de exibição       M       Monitores       F11  Projetar/parar
+  h       Modo de exibição       m       Monitores       F11  Projetar/parar
           (com a janela de monitores aberta, 1 2 3… ligam/desligam cada monitor)
   Ctrl+O  Trocar a pasta dos vídeos
-  S       Vídeo preenchendo a tela (corta o que sobra) ↔ no tamanho original
+  s       Vídeo preenchendo a tela (corta o que sobra) ↔ no tamanho original
           (na proporção dele, sem ampliar; reduzido se não couber; bordas pretas)
-  Shift   (segurado) espia indicadores e informações nos modos mais limpos do H
+  Shift   (segurado) espia indicadores e informações nos modos mais limpos do h
   Ctrl+M  Diagnóstico das telas: cada uma mostra o monitor, a resolução e a
           proporção dela, e as do vídeo para comparar (Ctrl+M ou Esc sai)
   f       Filtros (avaliação, tipo, emenda do loop e cor). Com a janela
@@ -57,16 +57,16 @@ Teclas:
           → com corte → sem corte), ↑ ↓ cor
   Shift+F Desliga todos os filtros
   Shift+C Grava uma cópia mais leve do vídeo atual (mesma resolução e fps)
-  P       Barra de progresso embaixo do vídeo (liga/desliga)
-  J       Toca a emenda do loop (2 s do fim e 2 s do começo); Esc sai
+  p       Barra de progresso embaixo do vídeo (liga/desliga)
+  j       Toca a emenda do loop (2 s do fim e 2 s do começo); Esc sai
   Ctrl+,  Configurações: alerta de taxa de bits, análise dos vídeos e decodificação
   Shift+X Apagar os excluídos (vão para a lixeira)
-  G       Galeria: grade com vários vídeos (setas escolhem, Enter abre,
+  g       Galeria: grade com vários vídeos (setas escolhem, Enter abre,
           PageUp/PageDown página, Home/End primeiro/último, + − tamanho
-          da grade, Esc ou G volta)
+          da grade, Esc ou g volta)
   Esc  Sai do diagnóstico das telas; fecha a janela aberta
        (fonte/texto/filtros/monitores/apagar/configurações); sai do
-       modo emenda (J); senão sai da galeria (ou volta a ela); senão
+       modo emenda (j); senão sai da galeria (ou volta a ela); senão
        para a projeção
 
 Opções:

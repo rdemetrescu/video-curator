@@ -159,10 +159,10 @@ pub struct GalleryPage {
 /// curadoria.json) não têm tecla: só o botão no rodapé.
 pub fn tag_key(tag: &str) -> Option<&'static str> {
     match tag {
-        TAG_ESCURECER => Some("E"),
-        TAG_DEVAGAR => Some("D"),
-        TAG_CONTADOR => Some("C"),
-        TAG_LETRA_PRETA => Some("B"),
+        TAG_ESCURECER => Some("e"),
+        TAG_DEVAGAR => Some("d"),
+        TAG_CONTADOR => Some("c"),
+        TAG_LETRA_PRETA => Some("b"),
         _ => None,
     }
 }

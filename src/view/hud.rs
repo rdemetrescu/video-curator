@@ -341,7 +341,7 @@ pub fn draw_hud(
                             let label = if excluir { "✕ Excluir" } else { "Excluir" };
                             if ui
                                 .add(key_button(
-                                    "X",
+                                    "x",
                                     label,
                                     excluir.then_some(RED),
                                     Color32::WHITE,

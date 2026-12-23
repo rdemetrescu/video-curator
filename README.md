@@ -19,7 +19,7 @@ favorito, excluir, "precisa escurecer", "deixar mais devagar"...
 ## O que ele faz
 
 - Toca os vídeos da pasta, um por vez (← →), com a letra de exemplo por cima.
-- Mostra vários vídeos ao mesmo tempo numa grade, a galeria (G).
+- Mostra vários vídeos ao mesmo tempo numa grade, a galeria (g).
 - Marca cada vídeo como **selecionado** ou **excluir**, e com as tags
   **escurecer**, **devagar**, **contador** e **letra-preta**.
 - Simula a letra: fonte, tamanho, sombra ou borda, letra preta nos vídeos de
@@ -33,10 +33,10 @@ favorito, excluir, "precisa escurecer", "deixar mais devagar"...
 - Grava uma cópia mais leve de um vídeo pesado (Shift+C), para comparar com o
   original na projeção.
 - Aponta os vídeos que dão um pulo na volta do loop (selo roxo), mostra onde
-  o vídeo está numa barra fina (P) e toca só a volta do loop (J), para
+  o vídeo está numa barra fina (p) e toca só a volta do loop (j), para
   conferir se o fim emenda bem com o começo.
 - Projeta em tela cheia no monitor ou projetor escolhido (F11), preenchendo a
-  tela ou no tamanho original do vídeo (S).
+  tela ou no tamanho original do vídeo (s).
 - Filtra os vídeos pela avaliação (favoritos, excluídos, não avaliados), pelo
   tipo (fundos ou contadores), pela emenda do loop (com ou sem corte) e pela
   cor dominante (Azul, Roxo, Vermelho...).
@@ -102,20 +102,20 @@ video-curator ~/Vídeos/fundos
 
 ## Teclas
 
-Tanto faz maiúscula ou minúscula (com ou sem Shift), menos em quatro letras:
-**Shift+X**, **Shift+F** e **Shift+C** são outros atalhos, e o **t** só
-funciona sem Shift.
+As teclas aparecem como se apertam: letra minúscula é a tecla sozinha.
+Segurar o Shift junto não muda nada, menos em quatro: **Shift+X**, **Shift+F**
+e **Shift+C** são outros atalhos, e o **t** só funciona sem Shift.
 
 **Vídeos e marcações**
 
 | Tecla | Ação |
 |---|---|
 | ← → | Trocar vídeo |
-| Espaço / X | Selecionar (favorito) / marcar para excluir |
-| E / D / C / B | Tags `escurecer` / `devagar` / `contador` / `letra-preta` (veja Marcações) |
-| Shift+X | Apagar os vídeos marcados com X: mostra a lista e, se você confirmar, manda para a lixeira |
+| Espaço / x | Selecionar (favorito) / marcar para excluir |
+| e / d / c / b | Tags `escurecer` / `devagar` / `contador` / `letra-preta` (veja Marcações) |
+| Shift+X | Apagar os vídeos marcados com x: mostra a lista e, se você confirmar, manda para a lixeira |
 | Shift+C | Grava uma cópia mais leve do vídeo atual, ao lado dele (veja Vídeos pesados) |
-| G | Galeria: vários vídeos ao mesmo tempo numa grade (veja abaixo) |
+| g | Galeria: vários vídeos ao mesmo tempo numa grade (veja abaixo) |
 | f | Filtros: avaliação, tipo, emenda do loop e cor (veja abaixo). Com a janela aberta, **a** troca a avaliação, **t** o tipo, **l** a emenda e ↑ ↓ a cor |
 | Shift+F | Desliga todos os filtros |
 | Ctrl+O | Trocar a pasta dos vídeos |
@@ -126,7 +126,7 @@ funciona sem Shift.
 | Tecla | Ação |
 |---|---|
 | ↑ ↓ | Estilo da letra: normal → sombra → borda |
-| L | Esconde / mostra a letra (na tela normal e na galeria) |
+| l | Esconde / mostra a letra (na tela normal e na galeria) |
 | t | Menu de texto (veja A letra): **e** editar o texto, **f** fonte, **n** / **p** próximo / anterior slide, **t** liga/desliga o temporizador, **i** intervalo dos slides |
 | PageDown / PageUp | Próximo / anterior slide (é o que o passador de slides sem fio manda) |
 
@@ -134,15 +134,15 @@ funciona sem Shift.
 
 | Tecla | Ação |
 |---|---|
-| H | Modo de exibição: tudo → só indicadores → só vídeo (vale também na projeção) |
+| h | Modo de exibição: tudo → só indicadores → só vídeo (vale também na projeção) |
 | Shift (segurado) | Nos modos "só indicadores" e "só vídeo", mostra os indicadores e a linha de informações enquanto estiver apertado |
-| S | Vídeo preenchendo a tela ↔ no tamanho original (veja Dados do vídeo e da tela) |
-| P | Barra de progresso fina embaixo do vídeo, liga/desliga (vale também na projeção) |
-| J | Toca a emenda do loop: os 2 últimos segundos e os 2 primeiros, e para. J de novo repete; ← → passam para a emenda do próximo; Esc volta ao loop normal (veja Emenda do loop) |
-| M | Escolher os monitores da projeção (padrão: os secundários). Com a janela aberta, as teclas 1, 2, 3… ligam e desligam cada monitor |
+| s | Vídeo preenchendo a tela ↔ no tamanho original (veja Dados do vídeo e da tela) |
+| p | Barra de progresso fina embaixo do vídeo, liga/desliga (vale também na projeção) |
+| j | Toca a emenda do loop: os 2 últimos segundos e os 2 primeiros, e para. Apertar j de novo repete; ← → passam para a emenda do próximo; Esc volta ao loop normal (veja Emenda do loop) |
+| m | Escolher os monitores da projeção (padrão: os secundários). Com a janela aberta, as teclas 1, 2, 3… ligam e desligam cada monitor |
 | F11 | Projetar / parar a projeção |
 | Ctrl+M | Diagnóstico das telas (veja Dados do vídeo e da tela). Ctrl+M de novo ou Esc sai |
-| Esc | Volta um passo: sai do diagnóstico das telas ou do menu de texto; fecha a janela aberta; sai do modo emenda (J); sai da galeria (ou volta para ela, se o vídeo foi aberto por lá); para a projeção. Não fecha o app: para sair, feche a janela |
+| Esc | Volta um passo: sai do diagnóstico das telas ou do menu de texto; fecha a janela aberta; sai do modo emenda (j); sai da galeria (ou volta para ela, se o vídeo foi aberto por lá); para a projeção. Não fecha o app: para sair, feche a janela |
 
 Só uma janela (fonte, texto, filtros, monitores, apagar, configurações) fica
 aberta por vez: abrir uma fecha a outra.
@@ -159,13 +159,13 @@ ajuste aplicado, para você ver se fica bom:
 | Tecla | Marcação | Para que serve | No app |
 |---|---|---|---|
 | Espaço | <img src="docs/screenshots/icone-favorito.png" height="22" alt="estrela"> **Favorito** | Vídeo que vale importar | Estrela nos indicadores |
-| X | **Excluir** | Vídeo que não serve; Shift+X apaga | Borda vermelha |
-| E | <img src="docs/screenshots/icone-escurecer.png" height="22" alt="lua"> **escurecer** | Fundo claro ou forte demais para a letra | O vídeo aparece escurecido |
-| D | <img src="docs/screenshots/icone-devagar.png" height="22" alt="tartaruga"> **devagar** | Movimento rápido demais | O vídeo toca na metade da velocidade |
-| C | **contador** | Contagem regressiva antes do culto | Sem letra por cima (veja Contadores) |
-| B | **letra-preta** | Fundo claro, que pede letra preta | A letra fica preta (veja A letra) |
+| x | **Excluir** | Vídeo que não serve; Shift+X apaga | Borda vermelha |
+| e | <img src="docs/screenshots/icone-escurecer.png" height="22" alt="lua"> **escurecer** | Fundo claro ou forte demais para a letra | O vídeo aparece escurecido |
+| d | <img src="docs/screenshots/icone-devagar.png" height="22" alt="tartaruga"> **devagar** | Movimento rápido demais | O vídeo toca na metade da velocidade |
+| c | **contador** | Contagem regressiva antes do culto | Sem letra por cima (veja Contadores) |
+| b | **letra-preta** | Fundo claro, que pede letra preta | A letra fica preta (veja A letra) |
 
-Nos modos mais discretos do H, as marcações aparecem como ícones no canto
+Nos modos mais discretos do h, as marcações aparecem como ícones no canto
 inferior direito, e também em cada quadrinho da galeria:
 
 <img src="docs/screenshots/indicadores.png" width="216" alt="Indicadores: estrela (favorito), lua (escurecer) e tartaruga (devagar)">
@@ -197,16 +197,16 @@ vídeos.
 <img src="docs/screenshots/texto.png" width="450" alt="Janela de texto (t e): três blocos separados por linhas em branco viram três slides, com o botão Salvar (Ctrl+S); Esc descarta as alterações">
 
 A cor da letra é a exceção: ela é branca em todos os vídeos, e só fica preta
-(com borda e sombra brancas) naqueles em que você aperta **B**, os de fundo
+(com borda e sombra brancas) naqueles em que você aperta **b**, os de fundo
 claro. A escolha fica gravada em cada vídeo (tag `letra-preta`) e vale também
 na galeria e na projeção.
 
-![Vídeo de fundo claro com a letra preta ligada (B): o botão "letra-preta" aparece aceso na barra](docs/screenshots/letra-preta.jpg)
+![Vídeo de fundo claro com a letra preta ligada (b): o botão "letra-preta" aparece aceso na barra](docs/screenshots/letra-preta.jpg)
 
 ## Contadores
 
 Alguns vídeos são **contadores**: a contagem regressiva que roda antes do culto
-começar. Marque esses com **C** (tag `contador`). Eles aparecem **sem a letra
+começar. Marque esses com **c** (tag `contador`). Eles aparecem **sem a letra
 por cima**, na tela normal, na galeria e na projeção, porque no culto eles não
 levam texto. O filtro de tipo (**t** na janela de filtros) separa os fundos dos contadores.
 
@@ -215,9 +215,9 @@ levam texto. O filtro de tipo (**t** na janela de filtros) separa os fundos dos 
 ## Projeção
 
 Para ver como o vídeo fica no telão ou na TV de verdade, escolha os monitores
-com **M** (um ou mais; o padrão são os secundários) e aperte **F11**. A
+com **m** (um ou mais; o padrão são os secundários) e aperte **F11**. A
 projeção em tela cheia mostra o mesmo que a janela principal: vídeo, letra e,
-conforme o modo do **H**, a barra e as marcações. As janelas (fonte, filtros
+conforme o modo do **h**, a barra e as marcações. As janelas (fonte, filtros
 etc.) também aparecem nos projetores. Se a janela principal estiver num
 monitor que recebe a projeção, ela é minimizada. **F11** ou **Esc** param a
 projeção.
@@ -226,7 +226,7 @@ Na janela de monitores, cada um aparece com a resolução e a proporção (16:9,
 21:9...), e as teclas **1**, **2**, **3**… ligam e desligam cada um. Monitores
 em pé (girados) aparecem com a proporção em pé (9:16, 10:16...).
 
-<img src="docs/screenshots/monitores.png" width="450" alt="Janela de monitores (M): lista dos monitores com resolução, proporção e posição, as teclas 1, 2, 3… para ligar e desligar cada um, e o botão Projetar (F11)">
+<img src="docs/screenshots/monitores.png" width="450" alt="Janela de monitores (m): lista dos monitores com resolução, proporção e posição, as teclas 1, 2, 3… para ligar e desligar cada um, e o botão Projetar (F11)">
 
 ## Dados do vídeo e da tela
 
@@ -249,7 +249,7 @@ As proporções aparecem com os nomes usados no mercado, mesmo quando a conta
 não é exata: 1366×768 é 16:9, e 2560×1080 e 3440×1440 são 21:9. Vídeos e telas
 com o mesmo nome não ganham o selo de proporção.
 
-**S** troca como o vídeo ocupa a tela:
+**s** troca como o vídeo ocupa a tela:
 
 - **Preenchendo** (o padrão): cobre a tela toda, sem faixas pretas, cortando o
   que sobra.
@@ -339,15 +339,15 @@ acaba, volta ao começo. Num vídeo bem feito, essa volta não aparece. Em
 outros, o último quadro é bem diferente do primeiro, e a imagem dá um pulo a
 cada volta, o que incomoda no telão.
 
-- **P** liga uma barra fina embaixo do vídeo, que mostra onde ele está. Ajuda
+- **p** liga uma barra fina embaixo do vídeo, que mostra onde ele está. Ajuda
   a prestar atenção na hora da volta. Fica ligada até você desligar.
-- **J** toca só a emenda: pula para 2 segundos antes do fim, passa pela volta
+- **j** toca só a emenda: pula para 2 segundos antes do fim, passa pela volta
   e para 2 segundos depois do começo. Aparece uma barra embaixo e outra no
   alto da tela (para quem está olhando a metade de cima), e as duas mostram só
   esses 4 segundos: o fim do vídeo em ciano e o começo em amarelo, com um
   traço no meio. A troca de cor marca a emenda, e dá para perceber de canto de
   olho, sem tirar os olhos do vídeo. Não repete sozinho (a repetição em si
-  viraria outra emenda): aperte **J** de novo para ver outra vez, e **Esc**
+  viraria outra emenda): aperte **j** de novo para ver outra vez, e **Esc**
   para voltar ao loop normal. Trocando de vídeo (← →), o modo continua e toca
   a emenda do próximo. Enquanto o modo emenda dura, o temporizador dos slides
   fica parado, para a letra não trocar no meio; ao sair com Esc, ele volta a
@@ -360,31 +360,31 @@ movimento normal, o vídeo ganha o selo roxo **corte no loop**, na barra e na
 galeria, e entra no filtro "Loop com corte" (**l** na janela de filtros). Os
 vídeos com a tag `contador` ficam de fora: neles, o corte na volta é
 esperado. A medida aponta os casos claros; nos que ficam perto do limite, o
-**J** tira a dúvida.
+**j** tira a dúvida.
 
 ## Fluxo sugerido
 
 1. Abra a pasta com os vídeos baixados.
 2. Passe por eles com ← →. Aperte Espaço nos que você quer e X nos que não
-   servem. Use E, D e C para lembrar de ajustes que vai fazer no Holyrics, e B nos
+   servem. Use e, d e c para lembrar de ajustes que vai fazer no Holyrics, e b nos
    de fundo claro, que pedem letra preta.
 3. Use os filtros (f): "não avaliados" mostra só o que falta, e a cor agrupa
-   os parecidos. A galeria (G) ajuda a comparar vários de uma vez, e os selos
+   os parecidos. A galeria (g) ajuda a comparar vários de uma vez, e os selos
    laranja apontam os vídeos pequenos ou de outra proporção.
 4. Os vídeos com o selo roxo "corte no loop" dão um pulo na volta. Na dúvida
    se um vídeo emenda bem, aperte J para ver a volta do loop.
 5. Nos vídeos com a taxa em vermelho, aperte Shift+C para gravar uma cópia
    mais leve, e compare os dois na projeção.
-6. Aperte Shift+X para mandar para a lixeira os vídeos marcados com X.
+6. Aperte Shift+X para mandar para a lixeira os vídeos marcados com x.
 7. Importe no Holyrics os vídeos que você selecionou.
 
 ## Galeria
 
-Aperte **G** para ver vários vídeos tocando ao mesmo tempo numa grade, já com a
+Aperte **g** para ver vários vídeos tocando ao mesmo tempo numa grade, já com a
 letra em miniatura (do jeito que vai ficar no telão, só que menor), as
 marcações e o efeito de escurecer e devagar em cada quadrinho. Ela segue os
 filtros (f) e aparece também em todos os projetores. As marcações dos
-quadrinhos seguem o modo do H (e o Shift), e o L esconde a letra, como na tela
+quadrinhos seguem o modo do h (e o Shift), e o l esconde a letra, como na tela
 normal. Enquanto a galeria está aberta, o vídeo grande fica pausado. Os
 vídeos pesados aparecem com a taxa de bits num selo vermelho, embaixo à
 esquerda (veja Vídeos pesados), e os que dão um pulo na volta do loop com o
@@ -398,7 +398,7 @@ selo roxo "corte no loop", embaixo à direita (veja Emenda do loop).
 | PageUp / PageDown, Home / End | Página anterior / seguinte, primeiro / último vídeo |
 | + / − | Quadrinhos maiores ou menores: 2x2, 3x2, 4x3 (padrão), 5x4, 6x4, 8x6 |
 | Enter (ou dois cliques) | Abre o vídeo em tamanho real; Esc volta para a grade |
-| Espaço, X, E, D, C, B | Marcam o vídeo selecionado, como na tela normal |
+| Espaço, x, e, d, c, b | Marcam o vídeo selecionado, como na tela normal |
 | G ou Esc | Volta para a tela normal |
 
 Tocar os vídeos originais em grade seria pesado demais (cada um é decodificado
@@ -465,7 +465,7 @@ cor (pretos, cinzas ou brancos). No app, o rodapé mostra a paleta do vídeo
 atual: uma faixa com as cores principais, cada uma com a largura proporcional
 à presença dela no vídeo (passando o mouse, aparece a família).
 
-![Modo "só indicadores" do H com o Shift segurado: no canto esquerdo, o contador, a paleta (azul-escuro, lilás e rosa, as cores do céu do vídeo), o nome e os dados do vídeo; no direito, os indicadores de favorito e escurecer](docs/screenshots/paleta.jpg)
+![Modo "só indicadores" do h com o Shift segurado: no canto esquerdo, o contador, a paleta (azul-escuro, lilás e rosa, as cores do céu do vídeo), o nome e os dados do vídeo; no direito, os indicadores de favorito e escurecer](docs/screenshots/paleta.jpg)
 
 A análise dos vídeos, as prévias da galeria e a cópia leve (Shift+C)
 precisam do **ffmpeg**:
@@ -478,13 +478,13 @@ precisam do **ffmpeg**:
 
 ## Apagar os excluídos
 
-**Shift+X** abre uma janela com a lista dos vídeos marcados com X e o espaço que
+**Shift+X** abre uma janela com a lista dos vídeos marcados com x e o espaço que
 eles ocupam. Se você confirmar, eles vão para a **lixeira** do sistema, de onde
 ainda dá para recuperar. A mesma limpeza apaga as prévias da galeria que
 ficaram sem vídeo e tira do `curadoria.json` as marcações de vídeos que não
 existem mais.
 
-Um vídeo marcado com X aparece com uma borda vermelha. Com o filtro
+Um vídeo marcado com x aparece com uma borda vermelha. Com o filtro
 "Excluídos" (**f**, depois **a**), dá para revisar todos eles antes de
 apagar.
 
@@ -511,7 +511,7 @@ Tudo também funciona pelo terminal, o que é útil para automatizar:
 
 ```
 video-curator [PASTA] --analisar     analisa as cores e a emenda do loop
-video-curator [PASTA] --purge [-y]   apaga os vídeos marcados com X
+video-curator [PASTA] --purge [-y]   apaga os vídeos marcados com x
 video-curator --help                 mostra a ajuda
 ```
 
@@ -528,7 +528,7 @@ vez**, sem passar pela lixeira. Ele mostra a lista e pede confirmação antes; c
 | `.previas/` | na pasta dos vídeos (escondida) | prévias da galeria; pode apagar, elas são geradas de novo |
 | `estilo.json` | `~/.config/video-curator/` (Windows: `%APPDATA%\video-curator\`) | texto, fonte, tamanho e estilo da letra, fontes preferidas e o intervalo dos slides |
 | `pasta.txt` | mesma pasta do `estilo.json` | última pasta de vídeos aberta |
-| `configuracoes.json` | mesma pasta do `estilo.json` | o que se escolhe nas configurações (Ctrl+,) e se a barra de progresso (P) está ligada |
+| `configuracoes.json` | mesma pasta do `estilo.json` | o que se escolhe nas configurações (Ctrl+,) e se a barra de progresso (p) está ligada |
 | `mpv.log` | mesma pasta do `estilo.json` | registro do tocador de vídeo (placa de vídeo, erros), refeito a cada abertura; serve para diagnosticar quando o vídeo não aparece |
 
 ### Computador modesto: o vídeo não aparece
@@ -570,7 +570,7 @@ trocar de vídeo. No Windows, o padrão é `auto-copy-safe` (direto, placas Inte
 antigas mostravam o vídeo rosa). A aba *Vídeo* das configurações troca o modo.
 
 Para tirar capturas de tela, `VIDEO_CURATOR_PEEK=1` faz os modos "só
-indicadores" e "só vídeo" do H mostrarem sempre o que o Shift segurado mostra
+indicadores" e "só vídeo" do h mostrarem sempre o que o Shift segurado mostra
 (contador, paleta, nome e dados do vídeo), sem precisar segurar a tecla.
 
 A janela de

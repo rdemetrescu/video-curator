@@ -429,7 +429,7 @@ impl Core {
                     self.projection.error = None;
                 } else {
                     self.projection.error =
-                        Some("Nenhum monitor selecionado para projeção (tecla M)".into());
+                        Some("Nenhum monitor selecionado para projeção (tecla m)".into());
                 }
             }
             Action::StopProjection => self.projection.active = false,
@@ -612,13 +612,13 @@ impl Core {
             let msg = if self.state.fill {
                 "Vídeo preenchendo a tela (cortando o que sobra)"
             } else {
-                "Vídeo no tamanho original (S preenche a tela)"
+                "Vídeo no tamanho original (s preenche a tela)"
             };
             self.toast(ctx, msg.to_string());
         }
         if action == Action::ToggleLyrics {
             let msg = if self.state.lyrics_hidden {
-                "Letra escondida (L mostra)"
+                "Letra escondida (l mostra)"
             } else {
                 "Letra visível"
             };

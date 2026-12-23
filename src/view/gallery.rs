@@ -301,7 +301,7 @@ pub(super) fn draw_gallery_bar(
                             ("Enter", "Abrir"),
                             ("PgUp PgDn", "Página"),
                             ("+ −", "Grade"),
-                            ("G", "Voltar"),
+                            ("g", "Voltar"),
                         ] {
                             text_job(&mut job, "  ", gray, 0.0);
                             kbd_job(&mut job, keys);

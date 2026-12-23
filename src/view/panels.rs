@@ -485,13 +485,13 @@ pub fn draw_purge_panel(
         .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
         .show(ctx, |ui| {
             if plan.is_empty() {
-                ui.label("Nenhum vídeo marcado para excluir (X).");
+                ui.label("Nenhum vídeo marcado para excluir (x).");
                 return;
             }
             let n = plan.to_delete.len();
             if n > 0 {
                 ui.label(format!(
-                    "{} vídeo(s) marcado(s) com X ({}) vão para a lixeira:",
+                    "{} vídeo(s) marcado(s) com x ({}) vão para a lixeira:",
                     n,
                     human_size(plan.total_bytes())
                 ));
