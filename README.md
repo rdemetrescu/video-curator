@@ -609,8 +609,8 @@ Os dois deixam o pacote em `target/`. O GitHub Actions
 de versão, ele cria a release com os dois pacotes.
 
 ```bash
-git tag v0.3.0
-git push origin v0.3.0
+git tag v0.3.1
+git push origin v0.3.1
 ```
 
 Pela aba Actions do GitHub ("Run workflow"), ele só gera os pacotes, sem

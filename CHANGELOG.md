@@ -3,7 +3,7 @@
 O que entrou em cada versão do Curador de Vídeos. Os pacotes ficam na página
 de [Releases](https://github.com/rdemetrescu/video-curator/releases).
 
-## Próxima versão
+## 0.3.1 (23/12/2026)
 
 ### Novidades
 
