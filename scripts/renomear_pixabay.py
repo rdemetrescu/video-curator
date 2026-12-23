@@ -6,7 +6,7 @@
 O prefixo "Pixabay__" mostra de onde o vídeo veio e marca os que já foram
 renomeados (o script não mexe neles de novo).
 
-Feito para pastas do video-curator: atualiza também o curadoria.json, o
+Feito para pastas do video-loop-curator: atualiza também o curadoria.json, o
 analise.json e as prévias da galeria (.previas/), para as marcações, as cores
 e as prévias continuarem valendo.
 
@@ -31,7 +31,7 @@ Como funciona:
 - Grava em PASTA/renomeados-pixabay.json o que foi renomeado; --desfazer usa
   esse arquivo para voltar os nomes antigos.
 
-Feche o video-curator antes: aberto, ele grava o curadoria.json com os nomes
+Feche o video-loop-curator antes: aberto, ele grava o curadoria.json com os nomes
 antigos por cima.
 
 Só usa a biblioteca padrão do Python (3.8 ou mais novo).
@@ -65,7 +65,7 @@ PROIBIDOS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 
 
 def previa(nome: str) -> str:
-    """Nome da prévia da galeria, como o video-curator gera."""
+    """Nome da prévia da galeria, como o video-loop-curator gera."""
     p = Path(nome)
     return f"{p.stem} ({p.suffix.lstrip('.')}) - previa.mp4"
 
@@ -189,7 +189,7 @@ def renomear(pasta: Path, nomes: dict) -> dict:
             try:
                 p_antiga.rename(pasta / PREVIAS / previa(novo))
             except OSError:
-                pass  # o video-curator gera a prévia de novo
+                pass  # o video-loop-curator gera a prévia de novo
     trocar_chaves(pasta, feitos)
     return feitos
 
@@ -302,7 +302,7 @@ def main() -> None:
     if not nomes:
         sys.exit("\nNada para renomear.")
 
-    print("\nFeche o video-curator antes de continuar.")
+    print("\nFeche o video-loop-curator antes de continuar.")
     if not confirmar(f"Renomear {len(nomes)} vídeo(s)?"):
         sys.exit("Nada foi alterado.")
     feitos = renomear(pasta, nomes)

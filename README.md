@@ -1,4 +1,4 @@
-# Curador de Vídeos - Louvor
+# Curador de Vídeos em Loop
 
 Ferramenta para **escolher os vídeos de fundo** que vão para o Holyrics (ou outro
 software de projeção do culto).
@@ -50,21 +50,21 @@ e ainda assim vão para a lixeira do sistema.
 ## Como abrir
 
 Os pacotes prontos ficam na página de
-[Releases](https://github.com/rdemetrescu/video-curator/releases).
+[Releases](https://github.com/rdemetrescu/video-loop-curator/releases).
 O que mudou em cada versão está no [CHANGELOG](CHANGELOG.md).
 
 ### Windows
 
-1. Baixe o `video-curator-<versão>-windows-x86_64.zip` (o pacote completo).
+1. Baixe o `video-loop-curator-<versão>-windows-x86_64.zip` (o pacote completo).
 2. Extraia o zip inteiro numa pasta (por exemplo, em Documentos).
-3. Dê dois cliques no `video-curator.exe`.
+3. Dê dois cliques no `video-loop-curator.exe`.
 
 O zip já traz tudo o que o app precisa: o mpv (`libmpv-2.dll`, que toca os
 vídeos) e o ffmpeg (pasta `ffmpeg`, para a análise dos vídeos, a galeria e a
 cópia leve). Mantenha os arquivos juntos.
 
 **Para atualizar**, não precisa baixar o zip de novo: baixe só o
-`video-curator.exe` da versão nova e substitua o antigo na pasta. O mpv e o
+`video-loop-curator.exe` da versão nova e substitua o antigo na pasta. O mpv e o
 ffmpeg continuam os mesmos.
 
 Como o app não é assinado digitalmente, o Windows pode avisar que "protegeu o
@@ -73,11 +73,11 @@ mesmo**.
 
 ### Linux
 
-1. Baixe o `video-curator-<versão>-linux-x86_64.tar.gz` e extraia.
+1. Baixe o `video-loop-curator-<versão>-linux-x86_64.tar.gz` e extraia.
 2. Instale o mpv e o ffmpeg, uma vez só. No Ubuntu 24.04 ou mais novo:
    `sudo apt install libmpv2 ffmpeg`.
-3. Rode o `video-curator` da pasta extraída (dois cliques ou
-   `./video-curator`).
+3. Rode o `video-loop-curator` da pasta extraída (dois cliques ou
+   `./video-loop-curator`).
 
 Funciona no Ubuntu (GNOME), no KDE e em outros ambientes.
 
@@ -96,8 +96,8 @@ os apagados por fora saem.
 Quem prefere o terminal também pode passar a pasta direto:
 
 ```
-video-curator "C:\Users\Fulano\Videos\Fundos"
-video-curator ~/Vídeos/fundos
+video-loop-curator "C:\Users\Fulano\Videos\Fundos"
+video-loop-curator ~/Vídeos/fundos
 ```
 
 ## Teclas
@@ -472,7 +472,7 @@ precisam do **ffmpeg**:
 
 - **Windows:** o zip da página de Releases já traz o ffmpeg. Se você montou o
   app por conta própria, copie o `ffmpeg.exe` e o `ffprobe.exe` para a mesma
-  pasta do `video-curator.exe` (ou para uma subpasta `ffmpeg` dela). Um ffmpeg
+  pasta do `video-loop-curator.exe` (ou para uma subpasta `ffmpeg` dela). Um ffmpeg
   instalado no sistema (`winget install ffmpeg`) também funciona.
 - **Ubuntu:** `sudo apt install ffmpeg`.
 
@@ -510,9 +510,9 @@ permite baixar em massa de forma automática, então baixe um por um.
 Tudo também funciona pelo terminal, o que é útil para automatizar:
 
 ```
-video-curator [PASTA] --analisar     analisa as cores e a emenda do loop
-video-curator [PASTA] --purge [-y]   apaga os vídeos marcados com x
-video-curator --help                 mostra a ajuda
+video-loop-curator [PASTA] --analisar     analisa as cores e a emenda do loop
+video-loop-curator [PASTA] --purge [-y]   apaga os vídeos marcados com x
+video-loop-curator --help                 mostra a ajuda
 ```
 
 Sem PASTA, as opções usam a última pasta aberta. Atenção: o `--purge` apaga **de
@@ -526,7 +526,7 @@ vez**, sem passar pela lixeira. Ele mostra a lista e pede confirmação antes; c
 | `curadoria.json` | na pasta dos vídeos | marcações (selecionado, excluir, tags) |
 | `analise.json` | na pasta dos vídeos | cores e emenda do loop de cada vídeo; pode apagar, a análise refaz |
 | `.previas/` | na pasta dos vídeos (escondida) | prévias da galeria; pode apagar, elas são geradas de novo |
-| `estilo.json` | `~/.config/video-curator/` (Windows: `%APPDATA%\video-curator\`) | texto, fonte, tamanho e estilo da letra, fontes preferidas e o intervalo dos slides |
+| `estilo.json` | `~/.config/video-loop-curator/` (Windows: `%APPDATA%\video-loop-curator\`) | texto, fonte, tamanho e estilo da letra, fontes preferidas e o intervalo dos slides |
 | `pasta.txt` | mesma pasta do `estilo.json` | última pasta de vídeos aberta |
 | `configuracoes.json` | mesma pasta do `estilo.json` | o que se escolhe nas configurações (Ctrl+,) e se a barra de progresso (p) está ligada |
 | `mpv.log` | mesma pasta do `estilo.json` | registro do tocador de vídeo (placa de vídeo, erros), refeito a cada abertura; serve para diagnosticar quando o vídeo não aparece |
@@ -591,7 +591,7 @@ arquivos `libmpv.dll.a` e `libmpv-2.dll`. Depois:
 MPV_LIB_DIR=/caminho/mpv-dev cargo build --release --target x86_64-pc-windows-gnu
 ```
 
-Para rodar, o `video-curator.exe` precisa do `libmpv-2.dll` na mesma pasta (e,
+Para rodar, o `video-loop-curator.exe` precisa do `libmpv-2.dll` na mesma pasta (e,
 para as cores e a galeria, do ffmpeg).
 
 ### Gerar os pacotes

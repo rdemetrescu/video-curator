@@ -204,18 +204,54 @@ pub fn split_slides(text: &str) -> Vec<String> {
     slides
 }
 
-/// `~/.config/video-curator` (ou `$XDG_CONFIG_HOME`); no Windows,
-/// `%APPDATA%\video-curator`.
-pub fn config_dir() -> Option<PathBuf> {
-    let base = if cfg!(windows) {
+/// Nome da pasta de configuração.
+const CONFIG_NAME: &str = "video-loop-curator";
+/// Nome da pasta até a 0.3.1, quando o app se chamava video-curator.
+const OLD_CONFIG_NAME: &str = "video-curator";
+
+/// Onde ficam as pastas de configuração: `~/.config` (ou
+/// `$XDG_CONFIG_HOME`); no Windows, `%APPDATA%`.
+fn config_base() -> Option<PathBuf> {
+    if cfg!(windows) {
         std::env::var_os("APPDATA").map(PathBuf::from)
     } else {
         std::env::var_os("XDG_CONFIG_HOME")
             .filter(|v| !v.is_empty())
             .map(PathBuf::from)
             .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
-    };
-    base.map(|b| b.join("video-curator"))
+    }
+}
+
+/// `~/.config/video-loop-curator` (ou `$XDG_CONFIG_HOME`); no Windows,
+/// `%APPDATA%\video-loop-curator`.
+pub fn config_dir() -> Option<PathBuf> {
+    config_base().map(|b| b.join(CONFIG_NAME))
+}
+
+/// Renomeia a pasta de configuração do nome antigo (video-curator) para o
+/// novo, se só a antiga existir: o estilo, as fontes preferidas e as
+/// configurações continuam. Chamado ao abrir, antes de ler qualquer coisa.
+pub fn migrate_config_dir() -> Result<(), String> {
+    match config_base() {
+        Some(base) => migrate_config_in(&base),
+        None => Ok(()),
+    }
+}
+
+fn migrate_config_in(base: &std::path::Path) -> Result<(), String> {
+    let new = base.join(CONFIG_NAME);
+    let old = base.join(OLD_CONFIG_NAME);
+    if new.exists() || !old.is_dir() {
+        return Ok(());
+    }
+    std::fs::rename(&old, &new).map_err(|e| {
+        format!(
+            "Não deu para renomear {} para {}: {}",
+            old.display(),
+            new.display(),
+            e
+        )
+    })
 }
 
 /// Carrega o estilo gravado; sem arquivo (ou inválido), o padrão.
@@ -355,5 +391,28 @@ mod tests {
         assert_eq!(s.text, SAMPLE_LYRICS);
         assert_eq!(s.slide_interval_secs, 5.0);
         assert_eq!(s.size_percent(), 100);
+    }
+
+    #[test]
+    fn pasta_antiga_vira_a_nova() {
+        let base = std::env::temp_dir().join(format!("vc-migra-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let old = base.join(OLD_CONFIG_NAME);
+        let new = base.join(CONFIG_NAME);
+        // Sem pasta nenhuma: nada a fazer
+        std::fs::create_dir_all(&base).unwrap();
+        migrate_config_in(&base).unwrap();
+        assert!(!new.exists());
+        // Só a antiga: vira a nova, com os arquivos dentro
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::write(old.join("estilo.json"), "{}").unwrap();
+        migrate_config_in(&base).unwrap();
+        assert!(!old.exists());
+        assert!(new.join("estilo.json").exists());
+        // As duas: a nova fica como está e a antiga não é tocada
+        std::fs::create_dir_all(&old).unwrap();
+        migrate_config_in(&base).unwrap();
+        assert!(old.exists() && new.join("estilo.json").exists());
+        std::fs::remove_dir_all(&base).unwrap();
     }
 }

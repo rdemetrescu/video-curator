@@ -1,7 +1,7 @@
 # Mudanças
 
-O que entrou em cada versão do Curador de Vídeos. Os pacotes ficam na página
-de [Releases](https://github.com/rdemetrescu/video-curator/releases).
+O que entrou em cada versão do Curador de Vídeos em Loop. Os pacotes ficam na
+página de [Releases](https://github.com/rdemetrescu/video-loop-curator/releases).
 
 ## 0.3.1 (23/12/2026)
 

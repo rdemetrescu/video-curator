@@ -27,7 +27,7 @@ use std::{env, path::PathBuf, process};
 
 fn print_help() {
     println!(
-        "Uso: video-curator [PASTA] [opções]
+        "Uso: video-loop-curator [PASTA] [opções]
 
 Sem opções, abre o curador numa janela nativa. Sem PASTA, usa a última pasta
 aberta ou pergunta qual é (Ctrl+O troca a pasta com o app aberto).
@@ -96,6 +96,10 @@ fn main() {
     #[cfg(windows)]
     if env::args().len() > 1 {
         attach_console();
+    }
+    // Antes de ler qualquer configuração (até a 0.3.1 a pasta era video-curator)
+    if let Err(e) = style::migrate_config_dir() {
+        eprintln!("⚠️  {}", e);
     }
     let mut dir_arg: Option<String> = None;
     let mut purge = false;
@@ -175,13 +179,13 @@ fn main() {
     let options = eframe::NativeOptions {
         renderer: eframe::Renderer::Glow,
         viewport: eframe::egui::ViewportBuilder::default()
-            .with_title("Curador de Vídeos - Louvor")
-            .with_app_id("video-curator")
+            .with_title("Curador de Vídeos em Loop")
+            .with_app_id("video-loop-curator")
             .with_inner_size([1280.0, 720.0]),
         ..Default::default()
     };
     let result = eframe::run_native(
-        "Curador de Vídeos - Louvor",
+        "Curador de Vídeos em Loop",
         options,
         Box::new(|cc| Ok(Box::new(app::CuratorApp::new(cc, state)))),
     );

@@ -10,15 +10,15 @@ cd "$(dirname "$0")/.."
 
 VERSION="${1:-$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)}"
 WORK=target/pacote-linux
-APP="$WORK/video-curator"
-OUT="target/video-curator-${VERSION}-linux-x86_64.tar.gz"
+APP="$WORK/video-loop-curator"
+OUT="target/video-loop-curator-${VERSION}-linux-x86_64.tar.gz"
 rm -rf "$WORK" "$OUT"
 mkdir -p "$APP"
 
 cargo build --release
-cp target/release/video-curator "$APP/"
+cp target/release/video-loop-curator "$APP/"
 sed "s/{VERSAO}/$VERSION/" packaging/LEIA-ME-linux.txt > "$APP/LEIA-ME.txt"
 cp LICENSE "$APP/LICENSE.txt"
 
-tar -C "$WORK" -czf "$OUT" video-curator
+tar -C "$WORK" -czf "$OUT" video-loop-curator
 echo "== pronto: $OUT ($(du -h "$OUT" | cut -f1))"

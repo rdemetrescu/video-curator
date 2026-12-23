@@ -10,7 +10,7 @@ Só renomeia os arquivos passados na linha de comando. Arquivos que já têm o
 prefixo ficam como estão, então dá para rodar de novo sem problema.
 
 Não atualiza o curadoria.json: use em vídeos recém-baixados, antes de
-abri-los no video-curator.
+abri-los no video-loop-curator.
 """
 
 import sys

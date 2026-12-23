@@ -1,4 +1,4 @@
-Curador de Vídeos - Louvor {VERSAO} (Linux)
+Curador de Vídeos em Loop {VERSAO} (Linux)
 ==============================================
 
 Ferramenta para escolher os vídeos de fundo que vão para o Holyrics.
@@ -11,11 +11,11 @@ COMO ABRIR
 
    Em outras distribuições, instale o pacote da libmpv (versão 2) e o ffmpeg.
 
-2. Rode o video-curator desta pasta (dois cliques ou ./video-curator no
+2. Rode o video-loop-curator desta pasta (dois cliques ou ./video-loop-curator no
    terminal). Na primeira vez, escolha a pasta onde estão os seus vídeos.
 
 O manual completo (teclas, galeria, filtros) está em:
-https://github.com/rdemetrescu/video-curator
+https://github.com/rdemetrescu/video-loop-curator
 
 LICENÇA
 -------

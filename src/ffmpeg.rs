@@ -103,7 +103,7 @@ pub fn available() -> bool {
 /// Como resolver a falta do ffmpeg, para completar uma mensagem de erro.
 pub fn missing_hint() -> &'static str {
     if cfg!(windows) {
-        "Coloque o ffmpeg.exe e o ffprobe.exe na pasta do video-curator.exe \
+        "Coloque o ffmpeg.exe e o ffprobe.exe na pasta do video-loop-curator.exe \
          (ou na subpasta ffmpeg dela), ou instale o ffmpeg."
     } else {
         "Instale o ffmpeg (no Ubuntu: sudo apt install ffmpeg)."

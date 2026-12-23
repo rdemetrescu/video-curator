@@ -844,7 +844,7 @@ mod tests {
 
     fn temp_dir(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!(
-            "video-curator-test-{}-{}",
+            "video-loop-curator-test-{}-{}",
             name,
             std::process::id()
         ));

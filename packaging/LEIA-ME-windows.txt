@@ -1,4 +1,4 @@
-Curador de Vídeos - Louvor {VERSAO} (Windows)
+Curador de Vídeos em Loop {VERSAO} (Windows)
 ================================================
 
 Ferramenta para escolher os vídeos de fundo que vão para o Holyrics.
@@ -6,13 +6,13 @@ Ferramenta para escolher os vídeos de fundo que vão para o Holyrics.
 COMO ABRIR
 ----------
 1. Extraia o zip inteiro numa pasta (por exemplo, em Documentos).
-2. Dê dois cliques em video-curator.exe.
+2. Dê dois cliques em video-loop-curator.exe.
 3. Na primeira vez, escolha a pasta onde estão os seus vídeos.
 
-Mantenha os arquivos juntos: o video-curator.exe precisa do libmpv-2.dll e da
+Mantenha os arquivos juntos: o video-loop-curator.exe precisa do libmpv-2.dll e da
 pasta ffmpeg ao lado dele.
 
-PARA ATUALIZAR: na página de Releases, baixe só o video-curator.exe e
+PARA ATUALIZAR: na página de Releases, baixe só o video-loop-curator.exe e
 substitua o antigo nesta pasta. O libmpv-2.dll e a pasta ffmpeg continuam os
 mesmos.
 
@@ -21,11 +21,11 @@ Como o app não é assinado digitalmente, o Windows pode mostrar o aviso
 "Executar assim mesmo".
 
 O manual completo (teclas, galeria, filtros) está em:
-https://github.com/rdemetrescu/video-curator
+https://github.com/rdemetrescu/video-loop-curator
 
 O QUE VEM NO PACOTE
 -------------------
-video-curator.exe   o app
+video-loop-curator.exe   o app
 libmpv-2.dll        toca os vídeos (mpv)
 ffmpeg\             análise dos vídeos, prévias da galeria e cópia leve (ffmpeg)
 LEIA-ME.txt         este arquivo
@@ -33,8 +33,8 @@ LICENSE.txt         licença do app
 
 LICENÇAS
 --------
-Curador de Vídeos: GPL versão 3 ou posterior (veja LICENSE.txt).
-  Código-fonte: https://github.com/rdemetrescu/video-curator
+Curador de Vídeos em Loop: GPL versão 3 ou posterior (veja LICENSE.txt).
+  Código-fonte: https://github.com/rdemetrescu/video-loop-curator
 
 mpv ({MPV}): GPL versão 2 ou posterior.
   Código-fonte: https://github.com/mpv-player/mpv
