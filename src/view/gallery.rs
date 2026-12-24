@@ -1,5 +1,5 @@
-//! Galeria (G): a grade de quadrinhos, cada um com a prévia tocando, a letra
-//! em miniatura e as marcações, e a barra com a página e as teclas.
+//! Galeria (g): a grade de miniaturas, cada uma com a prévia tocando, a
+//! letra e as marcações, e a barra com a página e as teclas.
 
 use super::*;
 
@@ -24,7 +24,7 @@ pub struct GalleryCell {
     pub heavy: Option<f64>,
     /// Corte na volta do loop.
     pub loop_cut: bool,
-    /// O vídeo tem som (pelo ffprobe).
+    /// O vídeo tem som (pela análise dos vídeos).
     pub audio: bool,
 }
 
@@ -139,20 +139,7 @@ pub(super) fn draw_gallery(
             );
         }
         if marks_visible {
-            // Embaixo à direita: as marcações no canto e, à esquerda delas,
-            // o "corte no loop"
-            let right = draw_cell_marks(&p, *cell, &mark);
-            if item.loop_cut {
-                draw_loop_cut_badge(&p, *cell, right);
-            }
-            // Embaixo à esquerda, lado a lado: a taxa de bits e o "com som"
-            let mut left = cell.left() + 10.0;
-            if let Some(mbps) = item.heavy {
-                left = draw_red_badge(&p, *cell, left, mbps_label(mbps)) + 6.0;
-            }
-            if item.audio {
-                draw_red_badge(&p, *cell, left, "com som".into());
-            }
+            draw_cell_badges(&p, *cell, &mark, item);
         }
         if full {
             // Nome do vídeo numa faixa no alto do quadrinho
@@ -206,64 +193,126 @@ pub(super) fn draw_gallery(
     actions
 }
 
-/// Marcações de uma miniatura, num canto embaixo à direita. Devolve até onde
-/// o selo seguinte pode ir, à esquerda delas (sem marcações, a margem do
-/// canto).
-pub(super) fn draw_cell_marks(
+/// Miniatura em que os selos e as marcações aparecem no tamanho normal; nas
+/// menores, eles diminuem junto.
+const BADGES_FULL_WIDTH: f32 = 450.0;
+/// Menor escala dos selos (abaixo disso, o texto não se lê).
+const BADGES_MIN_SCALE: f32 = 0.4;
+/// Margem dos selos até a borda da miniatura, e entre um e outro.
+const BADGE_MARGIN: f32 = 10.0;
+const BADGE_GAP: f32 = 6.0;
+/// Folga do texto dentro do selo (dos lados, em cima e embaixo).
+const BADGE_PAD: Vec2 = Vec2::new(8.0, 4.0);
+/// Entre os ícones das marcações.
+const ICON_GAP: f32 = 6.0;
+
+/// Selos e marcações embaixo da miniatura: à esquerda, os vermelhos (taxa de
+/// bits, "com som"); à direita, as marcações no canto e o "corte no loop" ao
+/// lado delas. Em miniaturas pequenas, ou quando não cabem lado a lado, tudo
+/// diminui na mesma proporção.
+fn draw_cell_badges(
     painter: &egui::Painter,
     cell: Rect,
     mark: &crate::curation::Mark,
-) -> f32 {
+    item: &GalleryCell,
+) {
+    let reds: Vec<String> = item
+        .heavy
+        .map(mbps_label)
+        .into_iter()
+        .chain(item.audio.then(|| "com som".to_string()))
+        .collect();
+    let loop_cut = item.loop_cut.then_some("corte no loop");
     let icons = indicator_icons(mark);
-    if icons.is_empty() {
-        return cell.right() - 10.0;
+    // A largura de tudo no tamanho normal (as marcações já contam a margem
+    // da direita)
+    let badges = reds.iter().map(String::as_str).chain(loop_cut);
+    let need = BADGE_MARGIN
+        + badges
+            .map(|t| badge_galley(painter, t).size().x + 2.0 * BADGE_PAD.x + BADGE_GAP)
+            .sum::<f32>()
+        + marks_width(&icons);
+    let scale = (cell.width() / BADGES_FULL_WIDTH)
+        .min(cell.width() / need)
+        .clamp(BADGES_MIN_SCALE, 1.0);
+
+    // Desenha no tamanho normal numa miniatura "aumentada" (do mesmo canto
+    // de baixo à esquerda) e depois reduz tudo para a de verdade
+    let anchor = cell.left_bottom();
+    let big = Rect::from_min_size(
+        anchor - Vec2::new(0.0, cell.height() / scale),
+        cell.size() / scale,
+    );
+    let mut p = painter.clone();
+    p.set_clip_rect(big);
+    let start = p.add(egui::Shape::Noop);
+
+    let mut left = big.left() + BADGE_MARGIN;
+    for text in &reds {
+        left = draw_badge(&p, big, left, text, RED) + BADGE_GAP;
     }
-    let gap = 6.0;
-    let width: f32 =
-        icons.iter().map(|i| indicator_width(*i)).sum::<f32>() + gap * (icons.len() - 1) as f32;
+    let right = draw_cell_marks(&p, big, &icons);
+    if let Some(text) = loop_cut {
+        let width = badge_galley(&p, text).size().x + 2.0 * BADGE_PAD.x;
+        draw_badge(&p, big, right - width, text, PURPLE);
+    }
+
+    let end = p.add(egui::Shape::Noop);
+    if scale < 1.0 {
+        let transform = egui::emath::TSTransform::new(anchor.to_vec2() * (1.0 - scale), scale);
+        p.ctx()
+            .graphics_mut(|g| g.entry(p.layer_id()).transform_range(start, end, transform));
+    }
+}
+
+/// Largura das marcações no canto, com a margem até a borda (sem marcações,
+/// só a margem).
+fn marks_width(icons: &[Indicator]) -> f32 {
+    if icons.is_empty() {
+        return BADGE_MARGIN;
+    }
+    // A pílula tem 6 de folga de cada lado e fica a 4 da borda
+    icons.iter().map(|i| indicator_width(*i)).sum::<f32>()
+        + ICON_GAP * (icons.len() - 1) as f32
+        + 16.0
+}
+
+/// Marcações de uma miniatura, num canto embaixo à direita. Devolve até onde
+/// o selo seguinte pode ir, à esquerda delas.
+fn draw_cell_marks(painter: &egui::Painter, cell: Rect, icons: &[Indicator]) -> f32 {
+    let width = marks_width(icons);
+    if icons.is_empty() {
+        return cell.right() - width;
+    }
     let pill = Rect::from_min_size(
-        cell.max - Vec2::new(width + 16.0, 30.0 + 12.0),
-        Vec2::new(width + 12.0, 36.0),
+        cell.max - Vec2::new(width, 30.0 + 12.0),
+        Vec2::new(width - 4.0, 36.0),
     );
     painter.rect_filled(pill, 10.0, Color32::from_rgba_unmultiplied(15, 15, 15, 170));
     let mut x = pill.left() + 6.0;
-    for icon in icons {
+    for &icon in icons {
         let w = indicator_width(icon);
         let r = Rect::from_min_size(Pos2::new(x, pill.top() + 3.0), Vec2::new(w, 30.0));
         paint_indicator(painter, r, icon);
-        x += w + gap;
+        x += w + ICON_GAP;
     }
-    pill.left() - 6.0
+    pill.left() - BADGE_GAP
 }
 
-/// Selo roxo "corte no loop", embaixo, terminando em `right` (ao lado das
-/// marcações).
-fn draw_loop_cut_badge(painter: &egui::Painter, cell: Rect, right: f32) {
-    let galley = painter.layout_no_wrap(
-        "corte no loop".into(),
-        FontId::proportional(14.0),
-        Color32::WHITE,
-    );
-    let size = galley.size() + Vec2::new(16.0, 8.0);
-    let pill = Rect::from_min_size(
-        Pos2::new(right - size.x, cell.bottom() - 10.0 - size.y),
-        size,
-    );
-    painter.rect_filled(pill, 6.0, PURPLE);
-    painter.galley(pill.min + Vec2::new(8.0, 4.0), galley, Color32::WHITE);
+/// O texto de um selo, já medido.
+fn badge_galley(painter: &egui::Painter, text: &str) -> std::sync::Arc<egui::Galley> {
+    painter.layout_no_wrap(text.into(), FontId::proportional(14.0), Color32::WHITE)
 }
 
-/// Selo vermelho embaixo do quadrinho, começando em `left`: a taxa de bits
-/// dos vídeos pesados (ver [`heavy_limit_mbps`]) ou o "com som". Devolve onde
-/// ele termina, para o próximo ficar ao lado.
-fn draw_red_badge(painter: &egui::Painter, cell: Rect, left: f32, text: String) -> f32 {
-    let galley = painter.layout_no_wrap(text, FontId::proportional(14.0), Color32::WHITE);
-    let pill = Rect::from_min_size(
-        Pos2::new(left, cell.bottom() - 10.0 - galley.size().y - 8.0),
-        galley.size() + Vec2::new(16.0, 8.0),
-    );
-    painter.rect_filled(pill, 6.0, RED);
-    painter.galley(pill.min + Vec2::new(8.0, 4.0), galley, Color32::WHITE);
+/// Selo colorido embaixo da miniatura, começando em `left`: a taxa de bits
+/// dos vídeos pesados (ver [`heavy_limit_mbps`]), o "com som" ou o "corte no
+/// loop". Devolve onde ele termina, para o próximo ficar ao lado.
+fn draw_badge(painter: &egui::Painter, cell: Rect, left: f32, text: &str, fill: Color32) -> f32 {
+    let galley = badge_galley(painter, text);
+    let size = galley.size() + 2.0 * BADGE_PAD;
+    let pill = Rect::from_min_size(Pos2::new(left, cell.bottom() - BADGE_MARGIN - size.y), size);
+    painter.rect_filled(pill, 6.0, fill);
+    painter.galley(pill.min + BADGE_PAD, galley, Color32::WHITE);
     pill.right()
 }
 

@@ -12,7 +12,9 @@ página de [Releases](https://github.com/rdemetrescu/video-loop-curator/releases
   com cópia (o automático no Linux, em placas Intel e AMD): piscavam na
   troca e, projetando em dois monitores, ficavam na tela.
 - Na galeria, o selo "corte no loop" cobria as marcações (favorito,
-  escurecer...) no canto da miniatura; agora ele fica ao lado delas.
+  escurecer...) no canto da miniatura; agora ele fica ao lado delas. Nas
+  grades com miniaturas pequenas, os selos e as marcações diminuem junto,
+  em vez de ficarem um por cima do outro.
 
 ## 0.4.0 (24/12/2026)
 

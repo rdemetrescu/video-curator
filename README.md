@@ -463,8 +463,10 @@ filtros (f) e aparece também em todos os projetores. As marcações das
 miniaturas seguem o modo do h (e o Shift), e o l esconde a letra, como na tela
 normal. Enquanto a galeria está aberta, o vídeo grande fica pausado. Os
 vídeos pesados aparecem com a taxa de bits num selo vermelho, embaixo à
-esquerda (veja Vídeos pesados), e os que dão um pulo na volta do loop com o
-selo roxo "corte no loop", embaixo à direita (veja Emenda do loop).
+esquerda (veja Vídeos pesados), ao lado do selo "com som" (veja Vídeos com
+som), e os que dão um pulo na volta do loop com o selo roxo "corte no loop",
+embaixo à direita, ao lado das marcações (veja Emenda do loop). Nas grades
+com miniaturas pequenas, os selos e as marcações diminuem junto.
 
 ![Galeria em grade 4×3: a miniatura escolhida tem borda branca, as marcadas para excluir têm borda vermelha, e cada uma mostra as suas marcações (estrela de favorito, lua de escurecer)](docs/screenshots/galeria.jpg)
 
