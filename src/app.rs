@@ -589,7 +589,8 @@ impl Core {
                     self.panels.text_draft = Some(self.state.style().text.clone());
                 }
             }
-            Action::Compress => self.start_compress(ctx),
+            Action::Compress => self.start_compress(ctx, crate::compress::Kind::Compress),
+            Action::Mute => self.start_compress(ctx, crate::compress::Kind::Mute),
             Action::RevealCurrent => {
                 if let Some(path) = self.state.current_path() {
                     crate::reveal::reveal(vec![path]);
@@ -857,8 +858,8 @@ impl Core {
             let mut status = Vec::new();
             if let Some(job) = &self.compress {
                 status.push(format!(
-                    "Comprimindo {} … {:.0}%",
-                    job.source,
+                    "{} … {:.0}%",
+                    job.kind.doing(&job.source),
                     job.progress() * 100.0
                 ));
             }
@@ -1003,27 +1004,37 @@ impl Core {
         self.repaint_all(ctx);
     }
 
-    /// Shift+C: começa a gravar a cópia mais leve do vídeo atual.
-    fn start_compress(&mut self, ctx: &egui::Context) {
+    /// Shift+C: começa a gravar a cópia mais leve do vídeo atual; Shift+S, a
+    /// cópia sem som.
+    fn start_compress(&mut self, ctx: &egui::Context, kind: crate::compress::Kind) {
+        use crate::compress::Kind;
         let Some(name) = self.state.current_name().map(str::to_string) else {
             return;
         };
         let dir = self.state.video_dir().to_path_buf();
-        let output = crate::compress::output_name(&name);
+        let output = crate::compress::output_name(kind, &name);
+        let audio = self.state.sound(&name);
         let msg = if let Some(job) = &self.compress {
-            format!("Espere terminar a compressão de {}", job.source)
-        } else if crate::compress::is_output(&name) {
-            "Este vídeo já é uma cópia comprimida".to_string()
+            format!("Espere terminar: {}", job.kind.doing(&job.source))
+        } else if crate::compress::is_output(kind, &name) {
+            match kind {
+                Kind::Compress => "Este vídeo já é uma cópia comprimida",
+                Kind::Mute => "Este vídeo já é uma cópia sem som",
+            }
+            .to_string()
+        } else if kind == Kind::Mute && audio == Some(false) {
+            "Este vídeo não tem som (ou só uma trilha muda)".to_string()
         } else if dir.join(&output).exists() {
             format!("Já existe {}", output)
         } else {
             let ctx = ctx.clone();
             self.compress = Some(crate::compress::CompressJob::start(
+                kind,
                 &dir,
                 &name,
                 move || ctx.request_repaint_of(egui::ViewportId::ROOT),
             ));
-            format!("Comprimindo {} → {}", name, output)
+            format!("{} → {}", kind.doing(&name), output)
         };
         self.toast(ctx, msg);
     }
@@ -1037,7 +1048,11 @@ impl Core {
         };
         let job = self.compress.take().unwrap();
         if let Err(e) = result {
-            self.toast(ctx, format!("Não deu para comprimir {}: {}", job.source, e));
+            let what = match job.kind {
+                crate::compress::Kind::Compress => "comprimir",
+                crate::compress::Kind::Mute => "tirar o som de",
+            };
+            self.toast(ctx, format!("Não deu para {what} {}: {}", job.source, e));
             return;
         }
         let size = |name: &str| {
@@ -1556,6 +1571,7 @@ impl Core {
             .state
             .current_name()
             .and_then(|n| self.state.loop_cut(n));
+        let audio = self.state.current_name().and_then(|n| self.state.sound(n));
         match self.player.as_ref().filter(|_| !in_gallery) {
             Some(p) => {
                 let info = view::VideoInfo {
@@ -1566,18 +1582,19 @@ impl Core {
                     screen: None,
                     bitrate_alert: self.settings.alerta_bitrate,
                     loop_cut,
+                    audio,
                 };
                 self.shown_info = Some(info);
                 info
             }
             // Na galeria, as medidas do ffprobe
             None => {
-                let probe = self
+                let measured = self
                     .state
                     .current_name()
                     .and_then(|n| self.gallery.probes.as_ref()?.get(n))
-                    .map(|(_, p)| p)
-                    .unwrap_or_default();
+                    .map(|(_, p)| p);
+                let probe = measured.unwrap_or_default();
                 view::VideoInfo {
                     size: probe.size,
                     bytes,
@@ -1586,6 +1603,7 @@ impl Core {
                     screen: None,
                     bitrate_alert: self.settings.alerta_bitrate,
                     loop_cut,
+                    audio,
                 }
             }
         }
@@ -1610,9 +1628,11 @@ impl Core {
                         screen: None,
                         bitrate_alert: self.settings.alerta_bitrate,
                         loop_cut: None,
+                        audio: None,
                     }
                     .heavy()
                 }),
+                audio: self.state.sound(&name) == Some(true),
                 loop_cut: self.state.loop_cut(&name).is_some(),
                 texture: g.texture(&name),
                 pending: !g.is_ready(&name) && generating.is_some(),

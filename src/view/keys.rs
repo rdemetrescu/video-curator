@@ -189,6 +189,7 @@ pub fn input_actions(ctx: &egui::Context, arrows: Arrows, menu: &Menu) -> Vec<Ac
                 Key::T if !modifiers.shift => Some(Action::OpenTextMenu),
                 Key::B => Some(Action::ToggleTagNamed(TAG_LETRA_PRETA)),
                 Key::H => Some(Action::CycleDisplayMode),
+                Key::S if modifiers.shift => Some(Action::Mute),
                 Key::S => Some(Action::ToggleFill),
                 Key::M => Some(Action::ToggleMonitorPanel),
                 Key::P => Some(Action::ToggleProgress),
@@ -267,6 +268,8 @@ mod tests {
     fn shift_c_comprime() {
         let main = |k, m| actions(vec![key(k, m)], Arrows::Style, &Menu::None);
         assert_eq!(main(Key::C, SHIFT), [Action::Compress]);
+        assert_eq!(main(Key::S, SHIFT), [Action::Mute]);
+        assert_eq!(main(Key::S, egui::Modifiers::NONE), [Action::ToggleFill]);
         // Lista de atalhos: ? (Shift+/ no teclado brasileiro) ou F1
         assert_eq!(main(Key::Questionmark, SHIFT), [Action::ToggleHelpPanel]);
         assert_eq!(main(Key::Slash, SHIFT), [Action::ToggleHelpPanel]);

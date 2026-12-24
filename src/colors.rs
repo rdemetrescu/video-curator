@@ -82,12 +82,17 @@ pub struct VideoColors {
     /// arquivos de antes dessa medida: só ela é medida de novo.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub emenda: Option<f32>,
+    /// Tem som que se ouve (uma trilha muda não conta; ver
+    /// `ffmpeg::audible`). Ausente nos arquivos de antes dessa medida: só ela
+    /// é medida de novo.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub som: Option<bool>,
 }
 
 impl VideoColors {
-    /// Tudo medido, inclusive a emenda.
+    /// Tudo medido, inclusive a emenda e o som.
     pub fn complete(&self) -> bool {
-        self.emenda.is_some()
+        self.emenda.is_some() && self.som.is_some()
     }
 }
 
@@ -186,6 +191,7 @@ fn analyze_pixels(pixels: &[[u8; 3]], bytes: u64) -> VideoColors {
         paleta: palette(pixels, &labs),
         bytes,
         emenda: None,
+        som: None,
     }
 }
 
@@ -366,8 +372,9 @@ fn analyze_colors(path: &Path, duration: f64, bytes: u64) -> Result<VideoColors,
     Ok(analyze_pixels(&pixels, bytes))
 }
 
-/// Cores (se `previous` não as tem já) e emenda de um vídeo. Se só a emenda
-/// falhar, as cores voltam junto com o erro, para não medir tudo de novo.
+/// Cores (se `previous` não as tem já), emenda e som de um vídeo, só o que
+/// falta. Se só a emenda ou o som falhar, o resto volta junto com o erro, para
+/// não medir tudo de novo.
 fn analyze_video(
     path: &Path,
     bytes: u64,
@@ -378,13 +385,19 @@ fn analyze_video(
         Some(v) => v.clone(),
         None => analyze_colors(path, duration, bytes).map_err(|e| (None, e))?,
     };
-    match crate::loopcut::measure(path, duration) {
-        Ok(ratio) => {
-            colors.emenda = Some(ratio);
-            Ok(colors)
+    if colors.emenda.is_none() {
+        match crate::loopcut::measure(path, duration) {
+            Ok(ratio) => colors.emenda = Some(ratio),
+            Err(e) => return Err((Some(colors), format!("emenda do loop: {e}"))),
         }
-        Err(e) => Err((Some(colors), format!("emenda do loop: {e}"))),
     }
+    if colors.som.is_none() {
+        match crate::ffmpeg::audible(path) {
+            Ok(som) => colors.som = Some(som),
+            Err(e) => return Err((Some(colors), format!("som: {e}"))),
+        }
+    }
+    Ok(colors)
 }
 
 /// Andamento da análise.
@@ -428,7 +441,8 @@ pub fn analyze_folder(
             .map(|m| m.len())
             .unwrap_or(0)
     };
-    // Novos ou alterados: tudo; já analisados mas sem a emenda: só ela
+    // Novos ou alterados: tudo; já analisados mas sem a emenda ou o som: só
+    // o que falta
     let todo: Vec<(String, u64, Option<VideoColors>)> = videos
         .iter()
         .filter_map(|n| {
@@ -522,7 +536,7 @@ pub fn run_analysis(video_dir: &Path, videos: &[String]) -> i32 {
             result,
         } => match result {
             Ok(v) => println!(
-                "  [{}/{}] {} → {}{}",
+                "  [{}/{}] {} → {}{}{}",
                 done,
                 todo,
                 name,
@@ -530,6 +544,11 @@ pub fn run_analysis(video_dir: &Path, videos: &[String]) -> i32 {
                 match v.emenda {
                     Some(r) if crate::loopcut::is_cut(r) => format!(" · corte no loop ({r})"),
                     _ => String::new(),
+                },
+                if v.som == Some(true) {
+                    " · com som"
+                } else {
+                    ""
                 }
             ),
             Err(e) => eprintln!("  [{}/{}] ⚠️  {}: {}", done, todo, name, e),

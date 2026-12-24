@@ -131,6 +131,8 @@ pub enum Action {
     /// Shift+C: grava uma cópia mais leve do vídeo atual
     /// (`fogo_compressed.mp4`).
     Compress,
+    /// Shift+S: grava uma cópia sem som do vídeo atual (`fogo_muted.mp4`).
+    Mute,
     /// G: abre/fecha a galeria (grade com vários vídeos).
     ToggleGallery,
     /// Setas na galeria: anda (colunas, linhas) na grade.
@@ -431,6 +433,12 @@ impl AppState {
         }
         let ratio = self.analysis.as_ref()?.videos.get(name)?.emenda?;
         crate::loopcut::is_cut(ratio).then_some(ratio)
+    }
+
+    /// Se o vídeo `name` tem som que se ouve, pela análise (`None`: ainda não
+    /// medido). Uma trilha de som muda não conta.
+    pub fn sound(&self, name: &str) -> Option<bool> {
+        self.analysis.as_ref()?.videos.get(name)?.som
     }
 
     /// O vídeo `i` tem corte no loop (`None`: emenda ainda não medida).
@@ -837,7 +845,8 @@ impl AppState {
             | Action::PlaySeam
             | Action::RevealCurrent
             | Action::RevealFiltered
-            | Action::Compress => return false,
+            | Action::Compress
+            | Action::Mute => return false,
             Action::ToggleGallery => {
                 self.gallery = !self.gallery;
                 self.from_gallery = false;
@@ -928,6 +937,7 @@ mod tests {
             paleta: Vec::new(),
             bytes: 0,
             emenda,
+            som: Some(false),
         };
         let mut analysis = Analysis::default();
         analysis.videos.insert("a.mp4".into(), measured(Some(2.0)));
@@ -966,6 +976,7 @@ mod tests {
             paleta: Vec::new(),
             bytes: 0,
             emenda: None,
+            som: None,
         };
         let mut analysis = Analysis::default();
         analysis.videos.insert("a.mp4".into(), color("Azul"));

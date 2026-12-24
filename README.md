@@ -31,7 +31,7 @@ favorito, excluir, "precisa escurecer", "deixar mais devagar"...
   outra proporção, e em vermelho quando o arquivo é mais pesado do que
   precisa.
 - Grava uma cópia mais leve de um vídeo pesado (Shift+C), para comparar com o
-  original na projeção.
+  original na projeção, e uma cópia sem som de um vídeo com música (Shift+S).
 - Aponta os vídeos que dão um pulo na volta do loop (selo roxo), mostra onde
   o vídeo está numa barra fina (p) e toca só a volta do loop (j), para
   conferir se o fim emenda bem com o começo.
@@ -43,8 +43,8 @@ favorito, excluir, "precisa escurecer", "deixar mais devagar"...
 - Apaga de uma vez os vídeos marcados para excluir.
 
 As marcações ficam num arquivo `curadoria.json` **dentro da pasta dos vídeos**.
-Os vídeos em si nunca são alterados (a cópia leve do Shift+C é um arquivo
-novo, ao lado do original). Eles só são apagados quando você pede (Shift+X),
+Os vídeos em si nunca são alterados (as cópias do Shift+C e do Shift+S são
+arquivos novos, ao lado do original). Eles só são apagados quando você pede (Shift+X),
 e ainda assim vão para a lixeira do sistema.
 
 ## Como abrir
@@ -107,8 +107,8 @@ A barra embaixo do vídeo mostra só os atalhos principais. **?** (no teclado
 brasileiro, Shift+/) ou **F1** abre a lista completa, com os cliques do mouse.
 
 As teclas aparecem como se apertam: letra minúscula é a tecla sozinha.
-Segurar o Shift junto não muda nada, menos em quatro: **Shift+X**, **Shift+F**
-e **Shift+C** são outros atalhos, e o **t** só funciona sem Shift.
+Segurar o Shift junto não muda nada, menos em cinco: **Shift+X**, **Shift+F**,
+**Shift+C** e **Shift+S** são outros atalhos, e o **t** só funciona sem Shift.
 
 **Vídeos e marcações**
 
@@ -117,8 +117,6 @@ e **Shift+C** são outros atalhos, e o **t** só funciona sem Shift.
 | ← → | Trocar vídeo |
 | Espaço / x | Selecionar (favorito) / marcar para excluir |
 | e / d / c / b | Tags `escurecer` / `devagar` / `contador` / `letra-preta` (veja Marcações) |
-| Shift+X | Apagar os vídeos marcados com x: mostra a lista e, se você confirmar, manda para a lixeira |
-| Shift+C | Grava uma cópia mais leve do vídeo atual, ao lado dele (veja Vídeos pesados) |
 | g | Galeria: vários vídeos ao mesmo tempo numa grade (veja abaixo) |
 | f | Filtros: avaliação, tipo, emenda do loop e cor (veja abaixo). Com a janela aberta, **a** troca a avaliação, **t** o tipo, **l** a emenda e ↑ ↓ a cor |
 | Shift+F | Desliga todos os filtros |
@@ -126,6 +124,15 @@ e **Shift+C** são outros atalhos, e o **t** só funciona sem Shift.
 | Ctrl+Clique | Abre a pasta no gerenciador de arquivos (Explorer, no Windows) com o vídeo selecionado. Na galeria, vale o quadrinho clicado |
 | Shift+Clique | O mesmo, com todos os vídeos que passam pelos filtros selecionados: por exemplo, filtre os favoritos e arraste-os de lá para o Holyrics (ou outro programa) |
 | Ctrl+, | Configurações: alerta de taxa de bits, análise dos vídeos e decodificação do vídeo |
+
+**Arquivos** (na janela de atalhos, as teclas que gravam arquivos novos
+aparecem em verde, e a que apaga, em vermelho)
+
+| Tecla | Ação |
+|---|---|
+| Shift+C | Grava uma cópia mais leve do vídeo atual, ao lado dele (veja Vídeos pesados) |
+| Shift+S | Grava uma cópia sem som do vídeo atual, ao lado dele (veja Vídeos com som) |
+| Shift+X | Apagar os vídeos marcados com x: mostra a lista e, se você confirmar, manda para a lixeira |
 
 **Letra e slides**
 
@@ -343,6 +350,25 @@ A cópia sempre sai em `.mp4`, mesmo de um `.mov` ou `.avi`. Precisa do ffmpeg
 (o mesmo das prévias). Uma cópia por vez; fechar o app no meio cancela e apaga
 o arquivo incompleto.
 
+## Vídeos com som
+
+Alguns vídeos de fundo vêm com música. No culto, ela tocaria junto com a banda
+(ou atrapalharia quem esquecer de tirar o som no Holyrics). O app não toca o
+som dos vídeos, mas avisa: os que têm som ganham um **selo vermelho "com som"**
+na barra e no quadrinho da galeria (embaixo à esquerda, ao lado da taxa de
+bits).
+
+Quem descobre é a **análise dos vídeos** (veja Cores dos vídeos): ela mede o
+volume do som de cada um. Muitos vídeos vêm com uma trilha de som muda, em
+silêncio total; essa não conta. Vídeos ainda não analisados ficam sem o selo.
+
+**Shift+S** grava uma cópia sem som, ao lado do original: `Raio2.mp4` vira
+`Raio2_muted.mp4`, no mesmo formato. A imagem é copiada como está, sem
+recomprimir: leva um instante, e a qualidade, a resolução e o fps ficam
+iguais. Como na cópia leve, a cópia ganha as marcações do original e vira o
+vídeo atual; o original não é alterado. Se o vídeo também for pesado, o
+Shift+C resolve os dois de uma vez (a cópia leve também sai sem som).
+
 ## Emenda do loop
 
 O Holyrics (ou outro programa) toca o vídeo de fundo em loop: quando ele
@@ -385,7 +411,8 @@ esperado. A medida aponta os casos claros; nos que ficam perto do limite, o
 4. Os vídeos com o selo roxo "corte no loop" dão um pulo na volta. Na dúvida
    se um vídeo emenda bem, aperte j para ver a volta do loop.
 5. Nos vídeos com a taxa em vermelho, aperte Shift+C para gravar uma cópia
-   mais leve, e compare os dois na projeção.
+   mais leve, e compare os dois na projeção. Nos com o selo "com som", aperte
+   Shift+S para gravar uma cópia sem som.
 6. Aperte Shift+X para mandar para a lixeira os vídeos marcados com x.
 7. Importe no Holyrics os vídeos que você selecionou.
 
@@ -448,14 +475,14 @@ direto para o vizinho.
 ## Cores dos vídeos
 
 A **análise** tira 8 quadros de cada vídeo e calcula o brilho, a paleta e a
-família de cor (e, na mesma passada, mede a emenda do loop; veja Emenda do
-loop): Azul, Roxo, Vermelho, Laranja, Amarelo, Verde, Ciano, Rosa ou
+família de cor (e, na mesma passada, mede a emenda do loop e se o vídeo tem
+som; veja Emenda do loop e Vídeos com som): Azul, Roxo, Vermelho, Laranja, Amarelo, Verde, Ciano, Rosa ou
 Sem cor. Leva de uma fração de segundo a alguns segundos por vídeo, roda em
 segundo plano (o canto de cima à direita mostra o andamento) e usa só metade
 dos núcleos do computador, para não atrapalhar o vídeo que está tocando. O
 resultado fica em `analise.json`, na pasta dos vídeos; cada vídeo só é
 analisado de novo se o arquivo mudar. Num `analise.json` de antes da medida
-da emenda, só ela é medida, sem refazer as cores.
+da emenda ou do som, só o que falta é medido, sem refazer as cores.
 
 Ao abrir a pasta, e quando aparecem vídeos novos nela com o app aberto, uma
 janela pergunta se analisa os vídeos que ainda não foram analisados. Nas
@@ -522,7 +549,7 @@ permite baixar em massa de forma automática, então baixe um por um.
 Tudo também funciona pelo terminal, o que é útil para automatizar:
 
 ```
-video-loop-curator [PASTA] --analisar     analisa as cores e a emenda do loop
+video-loop-curator [PASTA] --analisar     analisa as cores, a emenda do loop e o som
 video-loop-curator [PASTA] --purge [-y]   apaga os vídeos marcados com x
 video-loop-curator --esquecer-pasta       abre como na primeira vez, sem usar nem gravar a última pasta
 video-loop-curator --help                 mostra a ajuda
@@ -537,7 +564,7 @@ vez**, sem passar pela lixeira. Ele mostra a lista e pede confirmação antes; c
 | Arquivo | Onde | O que guarda |
 |---|---|---|
 | `curadoria.json` | na pasta dos vídeos | marcações (selecionado, excluir, tags) |
-| `analise.json` | na pasta dos vídeos | cores e emenda do loop de cada vídeo; pode apagar, a análise refaz |
+| `analise.json` | na pasta dos vídeos | cores, emenda do loop e som de cada vídeo; pode apagar, a análise refaz |
 | `.previas/` | na pasta dos vídeos (escondida) | prévias da galeria; pode apagar, elas são geradas de novo |
 | `estilo.json` | `~/.config/video-loop-curator/` (Windows: `%APPDATA%\video-loop-curator\`) | texto, fonte, tamanho e estilo da letra, fontes preferidas e o intervalo dos slides |
 | `pasta.txt` | mesma pasta do `estilo.json` | última pasta de vídeos aberta |

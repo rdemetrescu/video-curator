@@ -45,6 +45,8 @@ const PURPLE: Color32 = Color32::from_rgb(0x93, 0x33, 0xea);
 const TEAL: Color32 = Color32::from_rgb(0x0d, 0x94, 0x88);
 const ERROR_RED: Color32 = Color32::from_rgb(0xf8, 0x71, 0x71);
 const KBD_BG: Color32 = Color32::from_rgb(0x33, 0x33, 0x33);
+/// Fundo das teclas que gravam arquivos novos (Shift+C, Shift+S).
+const KBD_CREATES: Color32 = Color32::from_rgb(0x15, 0x80, 0x3d);
 const BORDER_GRAY: Color32 = Color32::from_rgb(0x55, 0x55, 0x55);
 
 /// O que as janelas de projeção precisam para desenhar o mesmo quadro.

@@ -24,6 +24,8 @@ pub struct GalleryCell {
     pub heavy: Option<f64>,
     /// Corte na volta do loop.
     pub loop_cut: bool,
+    /// O vídeo tem som (pelo ffprobe).
+    pub audio: bool,
 }
 
 /// Altura reservada para a barra da galeria no modo completo do H.
@@ -141,8 +143,13 @@ pub(super) fn draw_gallery(
             if item.loop_cut {
                 draw_loop_cut_badge(&p, *cell);
             }
+            // Embaixo à esquerda, lado a lado: a taxa de bits e o "com som"
+            let mut left = cell.left() + 10.0;
             if let Some(mbps) = item.heavy {
-                draw_heavy_badge(&p, *cell, mbps);
+                left = draw_red_badge(&p, *cell, left, mbps_label(mbps)) + 6.0;
+            }
+            if item.audio {
+                draw_red_badge(&p, *cell, left, "com som".into());
             }
         }
         if full {
@@ -236,20 +243,18 @@ fn draw_loop_cut_badge(painter: &egui::Painter, cell: Rect) {
     painter.galley(pill.min + Vec2::new(8.0, 4.0), galley, Color32::WHITE);
 }
 
-/// Selo vermelho com a taxa de bits, embaixo à esquerda do quadrinho, nos
-/// vídeos pesados (ver [`heavy_limit_mbps`]).
-fn draw_heavy_badge(painter: &egui::Painter, cell: Rect, mbps: f64) {
-    let galley =
-        painter.layout_no_wrap(mbps_label(mbps), FontId::proportional(14.0), Color32::WHITE);
+/// Selo vermelho embaixo do quadrinho, começando em `left`: a taxa de bits
+/// dos vídeos pesados (ver [`heavy_limit_mbps`]) ou o "com som". Devolve onde
+/// ele termina, para o próximo ficar ao lado.
+fn draw_red_badge(painter: &egui::Painter, cell: Rect, left: f32, text: String) -> f32 {
+    let galley = painter.layout_no_wrap(text, FontId::proportional(14.0), Color32::WHITE);
     let pill = Rect::from_min_size(
-        Pos2::new(
-            cell.left() + 10.0,
-            cell.bottom() - 10.0 - galley.size().y - 8.0,
-        ),
+        Pos2::new(left, cell.bottom() - 10.0 - galley.size().y - 8.0),
         galley.size() + Vec2::new(16.0, 8.0),
     );
     painter.rect_filled(pill, 6.0, RED);
     painter.galley(pill.min + Vec2::new(8.0, 4.0), galley, Color32::WHITE);
+    pill.right()
 }
 
 /// Barra embaixo da galeria: o vídeo selecionado, a página e as teclas.

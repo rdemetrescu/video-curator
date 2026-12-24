@@ -603,9 +603,9 @@ pub fn draw_help_panel(ctx: &egui::Context, open: &mut bool) {
     let sections = super::SHORTCUTS;
     // Seções de cada coluna, com alturas parecidas
     let columns: Vec<&[(&str, &[super::Shortcut])]> = if screen.width() >= 1500.0 {
-        vec![&sections[..1], &sections[1..3], &sections[3..]]
+        vec![&sections[..2], &sections[2..4], &sections[4..]]
     } else if screen.width() >= 1100.0 {
-        vec![&sections[..2], &sections[2..]]
+        vec![&sections[..3], &sections[3..]]
     } else {
         vec![sections]
     };
@@ -699,7 +699,9 @@ fn help_sections(ui: &mut egui::Ui, sections: &[(&str, &[super::Shortcut])]) {
         if i > 0 {
             ui.add_space(SECTION_GAP - 4.0);
         }
-        section_title(ui, title, None);
+        // Na seção dos arquivos, a legenda das cores das teclas
+        let legend = (*title == super::FILES_SECTION).then_some("verde cria · vermelho apaga");
+        section_title(ui, title, legend);
         egui::Grid::new(("atalhos", *title))
             .num_columns(2)
             // Mesma largura mínima para a coluna das teclas em todas as

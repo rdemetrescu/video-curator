@@ -4,6 +4,10 @@
 //! projeção). Alguns sites entregam vídeos com 15 Mbps ou mais, pesados para
 //! guardar e para tocar; a cópia costuma ficar com um terço do tamanho.
 //!
+//! Shift+S: grava uma cópia sem som (`fogo.mp4` → `fogo_muted.mp4`). A imagem
+//! é copiada como está, sem recomprimir: leva um instante e não perde nada.
+//! Para vídeos com música, que no culto tocariam junto com a banda.
+//!
 //! O original não é tocado: dá para comparar os dois na projeção e apagar o
 //! que não servir.
 
@@ -14,28 +18,72 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
 use std::sync::{Arc, Mutex};
 
-/// Final do nome da cópia, antes da extensão.
-pub const SUFFIX: &str = "_compressed";
-
-/// Nome da cópia: `fogo.mov` → `fogo_compressed.mp4` (sempre mp4).
-pub fn output_name(name: &str) -> String {
-    let stem = match name.rsplit_once('.') {
-        Some((base, _)) if !base.is_empty() => base,
-        _ => name,
-    };
-    format!("{stem}{SUFFIX}.mp4")
+/// O que a cópia muda no vídeo.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Kind {
+    /// Shift+C: recomprime, mais leve (e sem som).
+    Compress,
+    /// Shift+S: só tira o som, copiando a imagem como está.
+    Mute,
 }
 
-/// O vídeo já é uma cópia comprimida.
-pub fn is_output(name: &str) -> bool {
+impl Kind {
+    /// Final do nome da cópia, antes da extensão.
+    pub fn suffix(self) -> &'static str {
+        match self {
+            Kind::Compress => "_compressed",
+            Kind::Mute => "_muted",
+        }
+    }
+
+    /// "Comprimindo fogo.mp4", "Tirando o som de fogo.mp4".
+    pub fn doing(self, name: &str) -> String {
+        match self {
+            Kind::Compress => format!("Comprimindo {name}"),
+            Kind::Mute => format!("Tirando o som de {name}"),
+        }
+    }
+}
+
+/// Nome da cópia: `fogo.mov` → `fogo_compressed.mp4` (comprimida, sempre
+/// mp4) ou `fogo_muted.mov` (sem som, no formato do original).
+pub fn output_name(kind: Kind, name: &str) -> String {
+    let (stem, ext) = match name.rsplit_once('.') {
+        Some((base, ext)) if !base.is_empty() => (base, ext),
+        _ => (name, "mp4"),
+    };
+    let ext = if kind == Kind::Compress { "mp4" } else { ext };
+    format!("{stem}{}.{ext}", kind.suffix())
+}
+
+/// O vídeo já é uma cópia desse tipo.
+pub fn is_output(kind: Kind, name: &str) -> bool {
     Path::new(name)
         .file_stem()
-        .is_some_and(|s| s.to_string_lossy().ends_with(SUFFIX))
+        .is_some_and(|s| s.to_string_lossy().ends_with(kind.suffix()))
+}
+
+/// O formato do ffmpeg para a extensão (o arquivo temporário termina em
+/// `.tmp`, então o ffmpeg não adivinha).
+fn format_for(name: &str) -> &'static str {
+    match name
+        .rsplit('.')
+        .next()
+        .map(str::to_ascii_lowercase)
+        .as_deref()
+    {
+        Some("mov") => "mov",
+        Some("mkv") => "matroska",
+        Some("webm") => "webm",
+        Some("avi") => "avi",
+        _ => "mp4",
+    }
 }
 
 /// Uma compressão rodando em segundo plano. Descartá-la para o ffmpeg e apaga
 /// o arquivo pela metade.
 pub struct CompressJob {
+    pub kind: Kind,
     pub dir: PathBuf,
     /// O vídeo original e o nome da cópia.
     pub source: String,
@@ -54,10 +102,11 @@ struct State {
 }
 
 impl CompressJob {
-    /// Começa a comprimir `name` (na pasta `dir`). `repaint` é chamada a cada
-    /// avanço e no fim.
-    pub fn start(dir: &Path, name: &str, repaint: impl Fn() + Send + 'static) -> Self {
-        let output = output_name(name);
+    /// Começa a gravar a cópia de `name` (na pasta `dir`). `repaint` é
+    /// chamada a cada avanço e no fim.
+    pub fn start(kind: Kind, dir: &Path, name: &str, repaint: impl Fn() + Send + 'static) -> Self {
+        let output = output_name(kind, name);
+        let format = format_for(&output);
         let source_path = dir.join(name);
         let final_path = dir.join(&output);
         // Extensão que a lista de vídeos ignora, enquanto não termina
@@ -66,10 +115,17 @@ impl CompressJob {
         let thread_child = child.clone();
         let thread_tmp = tmp.clone();
         let job = Job::spawn(State::default(), move |worker| {
-            let result = run(&source_path, &thread_tmp, &thread_child, |p| {
-                worker.with(|st| st.progress = p);
-                repaint();
-            })
+            let result = run(
+                kind,
+                format,
+                &source_path,
+                &thread_tmp,
+                &thread_child,
+                |p| {
+                    worker.with(|st| st.progress = p);
+                    repaint();
+                },
+            )
             .and_then(|()| {
                 if final_path.exists() {
                     return Err(format!(
@@ -86,6 +142,7 @@ impl CompressJob {
             repaint();
         });
         CompressJob {
+            kind,
             dir: dir.to_path_buf(),
             source: name.to_string(),
             output,
@@ -121,6 +178,8 @@ impl Drop for CompressJob {
 
 /// Roda o ffmpeg de `source` para `tmp`, avisando o progresso (0 a 1).
 fn run(
+    kind: Kind,
+    format: &str,
     source: &Path,
     tmp: &Path,
     child_slot: &Mutex<Option<Child>>,
@@ -134,15 +193,28 @@ fn run(
     let threads = std::thread::available_parallelism()
         .map(|n| (n.get() / 2).max(1))
         .unwrap_or(2);
-    let mut child = tool("ffmpeg")
-        .args(["-nostdin", "-v", "error", "-y", "-i"])
-        .arg(source)
-        // Largura e altura pares (exigência do yuv420p); o resto como veio
-        .args(["-an", "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2"])
-        .args(["-c:v", "libx264", "-preset", "medium", "-crf", "20"])
-        .args(["-pix_fmt", "yuv420p", "-movflags", "+faststart"])
-        .args(["-threads", &threads.to_string()])
-        .args(["-progress", "pipe:1", "-nostats", "-f", "mp4"])
+    let mut cmd = tool("ffmpeg");
+    cmd.args(["-nostdin", "-v", "error", "-y", "-i"])
+        .arg(source);
+    match kind {
+        Kind::Compress => {
+            cmd
+                // Largura e altura pares (exigência do yuv420p); o resto como veio
+                .args(["-an", "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2"])
+                .args(["-c:v", "libx264", "-preset", "medium", "-crf", "20"])
+                .args(["-pix_fmt", "yuv420p", "-movflags", "+faststart"])
+                .args(["-threads", &threads.to_string()]);
+        }
+        Kind::Mute => {
+            // Só a imagem (a primeira trilha de vídeo), copiada como está
+            cmd.args(["-map", "0:v:0", "-c", "copy", "-an"]);
+            if matches!(format, "mp4" | "mov") {
+                cmd.args(["-movflags", "+faststart"]);
+            }
+        }
+    }
+    let mut child = cmd
+        .args(["-progress", "pipe:1", "-nostats", "-f", format])
         .arg(tmp)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -196,16 +268,25 @@ mod tests {
 
     #[test]
     fn nome_da_copia() {
+        let c = Kind::Compress;
         assert_eq!(
-            output_name("Radiant_Forest_HD.mp4"),
+            output_name(c, "Radiant_Forest_HD.mp4"),
             "Radiant_Forest_HD_compressed.mp4"
         );
-        assert_eq!(output_name("fogo.mov"), "fogo_compressed.mp4");
-        assert_eq!(output_name("a.b.webm"), "a.b_compressed.mp4");
-        assert_eq!(output_name("semextensao"), "semextensao_compressed.mp4");
-        assert!(is_output("fogo_compressed.mp4"));
-        assert!(!is_output("fogo.mp4"));
-        assert!(!is_output("compressed.mp4"));
+        assert_eq!(output_name(c, "fogo.mov"), "fogo_compressed.mp4");
+        assert_eq!(output_name(c, "a.b.webm"), "a.b_compressed.mp4");
+        assert_eq!(output_name(c, "semextensao"), "semextensao_compressed.mp4");
+        assert!(is_output(c, "fogo_compressed.mp4"));
+        assert!(!is_output(c, "fogo.mp4"));
+        assert!(!is_output(c, "compressed.mp4"));
+        // Sem som: mesma extensão do original
+        let m = Kind::Mute;
+        assert_eq!(output_name(m, "Raio2.mp4"), "Raio2_muted.mp4");
+        assert_eq!(output_name(m, "fogo.mov"), "fogo_muted.mov");
+        assert!(is_output(m, "Raio2_muted.mp4"));
+        assert!(!is_output(m, "Raio2_compressed.mp4"));
+        assert_eq!(format_for("a_muted.mkv"), "matroska");
+        assert_eq!(format_for("a_muted.MOV"), "mov");
     }
 
     /// Comprime um vídeo de teste de 2 s gerado pelo ffmpeg (pulado sem ffmpeg).
@@ -225,7 +306,7 @@ mod tests {
             .status()
             .unwrap();
         assert!(made.success());
-        let job = CompressJob::start(&dir, "teste.mp4", || {});
+        let job = CompressJob::start(Kind::Compress, &dir, "teste.mp4", || {});
         let result = loop {
             if let Some(r) = job.take_result() {
                 break r;
@@ -241,6 +322,40 @@ mod tests {
         drop(job);
         // Descartar depois de pronto não apaga nada
         assert!(out.is_file());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Tira o som de um vídeo de teste com som: a imagem fica igual.
+    #[test]
+    fn tira_o_som_de_verdade() {
+        if !crate::ffmpeg::available() {
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("vc-mudo-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let made = tool("ffmpeg")
+            .args(["-nostdin", "-v", "error", "-f", "lavfi"])
+            .args(["-i", "testsrc=duration=2:size=320x240:rate=30"])
+            .args(["-f", "lavfi", "-i", "sine=frequency=440:duration=2"])
+            .args(["-c:v", "libx264", "-c:a", "aac", "-shortest"])
+            .arg(dir.join("com som.mp4"))
+            .status()
+            .unwrap();
+        assert!(made.success());
+        assert!(crate::ffmpeg::probe(&dir.join("com som.mp4")).audio);
+        let job = CompressJob::start(Kind::Mute, &dir, "com som.mp4", || {});
+        let result = loop {
+            if let Some(r) = job.take_result() {
+                break r;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        };
+        assert_eq!(result, Ok(()));
+        let out = crate::ffmpeg::probe(&dir.join("com som_muted.mp4"));
+        assert!(!out.audio);
+        assert_eq!(out.size, Some((320, 240)));
+        assert!(out.duration.is_some_and(|d| (d - 2.0).abs() < 0.2));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -261,7 +376,7 @@ mod tests {
             .status()
             .unwrap();
         assert!(made.success());
-        let job = CompressJob::start(&dir, "longo.mp4", || {});
+        let job = CompressJob::start(Kind::Compress, &dir, "longo.mp4", || {});
         let tmp = dir.join("longo_compressed.mp4.tmp");
         for _ in 0..100 {
             if tmp.exists() {

@@ -60,6 +60,7 @@ Teclas:
           → com corte → sem corte), ↑ ↓ cor
   Shift+F Desliga todos os filtros
   Shift+C Grava uma cópia mais leve do vídeo atual (mesma resolução e fps)
+  Shift+S Grava uma cópia sem som do vídeo atual (a imagem como está)
   p       Barra de progresso embaixo do vídeo (liga/desliga)
   j       Toca a emenda do loop (2 s do fim e 2 s do começo); Esc sai
   Ctrl+,  Configurações: alerta de taxa de bits, análise dos vídeos e decodificação
@@ -77,7 +78,7 @@ Opções:
   --purge     Apaga DE VEZ os vídeos marcados com \"excluir\" e remove do
               {f} as entradas de vídeos que não existem mais
   -y, --yes   Não pede confirmação (usar com --purge)
-  --analisar  Analisa as cores e a emenda do loop dos vídeos (precisa do
+  --analisar  Analisa as cores, a emenda do loop e o som dos vídeos (precisa do
               ffmpeg) e grava em {a}; só analisa de novo os vídeos
               novos ou alterados
   --esquecer-pasta

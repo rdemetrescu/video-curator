@@ -5,13 +5,22 @@
 use super::*;
 
 pub(super) fn kbd_job(job: &mut LayoutJob, key: &str) {
+    // As teclas que mexem nos arquivos se destacam: verde as que gravam
+    // arquivos novos, vermelho a que apaga
+    let background = if FILES_CREATE.contains(&key) {
+        KBD_CREATES
+    } else if FILES_DELETE.contains(&key) {
+        RED
+    } else {
+        KBD_BG
+    };
     job.append(
         &format!(" {} ", key),
         0.0,
         TextFormat {
             font_id: FontId::monospace(12.0),
             color: Color32::WHITE,
-            background: KBD_BG,
+            background,
             ..Default::default()
         },
     );
@@ -53,6 +62,15 @@ pub(super) fn key_button(
     b
 }
 
+/// Teclas que gravam arquivos novos (as cópias), em verde.
+const FILES_CREATE: &[&str] = &["Shift+C", "Shift+S"];
+/// Teclas que apagam arquivos, em vermelho.
+const FILES_DELETE: &[&str] = &["Shift+X"];
+
+/// Título da seção dos atalhos que criam ou apagam arquivos (a janela de
+/// atalhos põe a legenda das cores ao lado).
+pub const FILES_SECTION: &str = "Arquivos";
+
 /// Uma linha da lista de atalhos: as teclas (ou cliques) e o que fazem.
 pub type Shortcut = (&'static [&'static str], &'static str);
 
@@ -69,12 +87,18 @@ pub const SHORTCUTS: &[(&str, &[Shortcut])] = &[
             (&["d"], "Tag devagar"),
             (&["c"], "Tag contador"),
             (&["b"], "Tag letra-preta (letra preta neste vídeo)"),
-            (&["Shift+X"], "Apagar os excluídos (vão para a lixeira)"),
-            (&["Shift+C"], "Gravar uma cópia mais leve do vídeo"),
             (&["f"], "Filtros"),
             (&["Shift+F"], "Desligar todos os filtros"),
             (&["Ctrl+O"], "Trocar a pasta dos vídeos"),
             (&["Ctrl+,"], "Configurações"),
+        ],
+    ),
+    (
+        FILES_SECTION,
+        &[
+            (&["Shift+C"], "Gravar uma cópia mais leve do vídeo"),
+            (&["Shift+S"], "Gravar uma cópia sem som do vídeo"),
+            (&["Shift+X"], "Apagar os excluídos (vão para a lixeira)"),
         ],
     ),
     (
@@ -322,6 +346,7 @@ pub(super) fn info_row(ui: &mut egui::Ui, state: &AppState, info: &VideoInfo, vi
                 let (fill, color) = match alert {
                     Alert::Heavy => (RED, Color32::WHITE),
                     Alert::Cut => (PURPLE, Color32::WHITE),
+                    Alert::Audio => (RED, Color32::WHITE),
                     _ => (ORANGE, Color32::BLACK),
                 };
                 chip(ui, &field.text, fill, color)
@@ -1294,6 +1319,8 @@ pub enum Alert {
     Heavy,
     /// Selo roxo: corte na volta do loop (ver `loopcut.rs`).
     Cut,
+    /// Selo vermelho: o vídeo tem som (no culto, tocaria junto com a banda).
+    Audio,
 }
 
 /// O que é cada parte da linha de dados do vídeo.
@@ -1306,6 +1333,7 @@ pub enum Field {
     Size,
     Bitrate,
     Cut,
+    Audio,
 }
 
 impl Field {
@@ -1320,6 +1348,7 @@ impl Field {
             Field::Size => "Tamanho do arquivo",
             Field::Bitrate => "Taxa de bits: quanto do arquivo se gasta por segundo de vídeo",
             Field::Cut => "A volta do loop tem um corte visível (j toca a emenda)",
+            Field::Audio => "O vídeo tem som: Shift+S grava uma cópia sem som",
         }
     }
 
@@ -1330,6 +1359,7 @@ impl Field {
             Field::Duration | Field::Fps => 1,
             Field::Size | Field::Bitrate => 2,
             Field::Cut => 3,
+            Field::Audio => 4,
         }
     }
 }
@@ -1360,6 +1390,8 @@ pub struct VideoInfo {
     pub bitrate_alert: crate::settings::BitrateAlert,
     /// Corte na volta do loop (a razão medida), se passou do limite.
     pub loop_cut: Option<f32>,
+    /// O arquivo tem som (None: ainda não se sabe).
+    pub audio: Option<bool>,
 }
 
 impl VideoInfo {
@@ -1417,6 +1449,9 @@ impl VideoInfo {
         }
         if self.loop_cut.is_some() {
             push(Field::Cut, "corte no loop".to_string(), Alert::Cut);
+        }
+        if self.audio == Some(true) {
+            push(Field::Audio, "com som".to_string(), Alert::Audio);
         }
         fields
     }

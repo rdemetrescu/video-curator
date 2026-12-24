@@ -12,6 +12,11 @@ página de [Releases](https://github.com/rdemetrescu/video-loop-curator/releases
   **Shift+Clique** seleciona todos os vídeos que passam pelos filtros: dá
   para filtrar os favoritos e arrastá-los de lá para o Holyrics (ou outro
   programa).
+- Os vídeos com som (música, por exemplo) ganham um selo vermelho "com som",
+  na barra e na galeria, e **Shift+S** grava uma cópia sem som
+  (`Raio2_muted.mp4`), com a imagem igual à do original. A análise dos
+  vídeos mede o volume: uma trilha de som muda não conta. Numa pasta já
+  analisada, o app pede para analisar de novo, só para medir o som.
 - Na primeira vez, o app abre com uma tela de boas-vindas e um botão para
   escolher a pasta dos vídeos, em vez de abrir direto a janela do sistema.
 - A barra embaixo do vídeo mostra só os atalhos principais, numa linha
