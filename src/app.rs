@@ -32,6 +32,11 @@ struct Core {
     player_error: Option<String>,
     /// Índice do vídeo carregado no mpv.
     loaded: Option<usize>,
+    /// Quando o vídeo atual começou a abrir (veja `held_index`).
+    load_started: Instant,
+    /// O vídeo que a tela mostra (contador, nome, dados, marcações): na
+    /// troca, o anterior, até o novo abrir (veja `held_index`).
+    shown_idx: Option<usize>,
     /// Janela condutora (também lida pela thread do mpv).
     driver: Arc<Mutex<egui::ViewportId>>,
     projection: Projection,
@@ -73,6 +78,10 @@ struct Core {
     always_peek: bool,
     /// Tamanho do arquivo do vídeo atual (lido uma vez por vídeo).
     file_size: Option<(PathBuf, Option<u64>)>,
+    /// Os últimos dados mostrados do vídeo tocando: na troca, continuam até
+    /// o mpv ter os do novo, e aí mudam todos juntos (sem piscar nem misturar
+    /// os dois vídeos).
+    shown_info: Option<view::VideoInfo>,
     /// Configurações do app (Ctrl+,), gravadas na pasta de configuração.
     settings: crate::settings::Settings,
     /// Cópia mais leve sendo gravada (Shift+C).
@@ -622,6 +631,12 @@ impl Core {
                 self.toast(ctx, format!("Barra de progresso {on}"));
             }
             Action::PlaySeam => self.play_seam(ctx),
+            Action::TogglePurgePanel if !self.state.has_folder() => {
+                self.toast(
+                    ctx,
+                    "Abra uma pasta de vídeos primeiro (Ctrl+O)".to_string(),
+                );
+            }
             Action::TogglePurgePanel => {
                 self.panels.toggle(|p| &mut p.purge);
                 self.panels.purge_plan = None;
@@ -630,10 +645,13 @@ impl Core {
                 // A janela do sistema bloqueia até ser fechada: roda em outra
                 // thread para o vídeo continuar
                 let (tx, rx) = mpsc::channel();
-                let start = self.state.video_dir().to_path_buf();
+                let start = self
+                    .state
+                    .has_folder()
+                    .then(|| self.state.video_dir().to_path_buf());
                 let ctx = ctx.clone();
                 std::thread::spawn(move || {
-                    let _ = tx.send(crate::folder::pick(Some(&start)));
+                    let _ = tx.send(crate::folder::pick(start.as_deref()));
                     ctx.request_repaint_of(egui::ViewportId::ROOT);
                 });
                 self.folder_pick = Some(rx);
@@ -783,13 +801,17 @@ impl Core {
     /// projeção e da fonte (só na principal).
     fn draw_screen(&mut self, ui: &mut egui::Ui, scene: &view::Scene, show_errors: bool) {
         let ctx = ui.ctx().clone();
+        // Na troca de vídeo, a tela toda continua no anterior até o novo abrir
+        let held = self.held_index(&ctx).map(|i| self.state.showing(i));
         if self.identify {
             // Cada janela identifica a própria tela (também a principal
             // durante a projeção) e compara o vídeo com ela
             let mut info = self.video_info(false);
             let (title, screen) = self.projection.identify(&ctx);
             info.screen = screen;
-            view::draw_identify(ui, &title, &info);
+            let file = view::identify_file(held.as_ref().unwrap_or(&self.state));
+            let file = file.as_ref().map(|(c, n)| (c.as_str(), n.as_str()));
+            view::draw_identify(ui, &title, &info, file);
             return;
         }
         let gallery = self.gallery_view();
@@ -808,7 +830,7 @@ impl Core {
         let peek = self.always_peek || self.peek.is_some();
         let mut clicked = view::draw_main(
             ui,
-            &self.state,
+            held.as_ref().unwrap_or(&self.state),
             scene,
             gallery.as_ref(),
             peek,
@@ -857,7 +879,8 @@ impl Core {
     }
 
     fn start_analysis(&mut self, ctx: &egui::Context) {
-        if self.analysis_job.is_some() {
+        // Sem pasta, o caminho vazio seria a pasta de onde o app foi aberto
+        if self.analysis_job.is_some() || !self.state.has_folder() {
             return;
         }
         self.analysis_prompt = false;
@@ -889,6 +912,9 @@ impl Core {
     /// Vídeos copiados ou apagados na pasta com o app aberto: atualiza a
     /// lista (e a galeria) e vê se há o que analisar.
     fn poll_watch(&mut self, ctx: &egui::Context) {
+        if !self.state.has_folder() {
+            return;
+        }
         let dir = self.state.video_dir().to_path_buf();
         if self.watch.as_ref().is_none_or(|w| w.dir != dir) {
             let ctx = ctx.clone();
@@ -1412,6 +1438,9 @@ impl Core {
     /// Abre/fecha os quadrinhos da galeria, gera as prévias que faltam e
     /// mantém tocando os da página atual.
     fn sync_gallery(&mut self, ctx: &egui::Context) {
+        if !self.state.has_folder() {
+            return;
+        }
         let dir = self.state.video_dir().to_path_buf();
         if let Some(job) = &self.gallery.job {
             let ready = job.take_ready();
@@ -1482,10 +1511,39 @@ impl Core {
         }
     }
 
+    /// Na troca de vídeo, o vídeo anterior, que a tela continua mostrando até
+    /// o mpv abrir o novo: aí contador, nome, dados e imagem mudam juntos (e
+    /// não cada um quando o seu dado chega). Até 1 s, para um vídeo lento ou
+    /// com erro não deixar a barra parada. None: mostrar o atual.
+    fn held_index(&mut self, ctx: &egui::Context) -> Option<usize> {
+        const MAX_HOLD: Duration = Duration::from_secs(1);
+        let opening = !self.state.gallery
+            && self.state.current_name().is_some()
+            && self.player.as_ref().is_some_and(|p| !p.measures_fresh())
+            && self.load_started.elapsed() < MAX_HOLD;
+        match self.shown_idx {
+            Some(i) if opening && i != self.state.index() && i < self.state.video_names().len() => {
+                ctx.request_repaint_after(MAX_HOLD.saturating_sub(self.load_started.elapsed()));
+                Some(i)
+            }
+            _ => {
+                self.shown_idx = Some(self.state.index());
+                None
+            }
+        }
+    }
+
     /// A página atual da galeria, para desenhar (se ela estiver aberta).
     /// Dados do vídeo atual para a barra. Na galeria o mpv não está tocando
     /// o selecionado: só o tamanho do arquivo.
     fn video_info(&mut self, in_gallery: bool) -> view::VideoInfo {
+        if let Some(p) = self.player.as_ref().filter(|_| !in_gallery) {
+            if !p.measures_fresh() {
+                if let Some(info) = self.shown_info {
+                    return info;
+                }
+            }
+        }
         let path = self.state.current_path();
         if self.file_size.as_ref().map(|(p, _)| p) != path.as_ref() {
             self.file_size = path.map(|p| {
@@ -1499,15 +1557,19 @@ impl Core {
             .current_name()
             .and_then(|n| self.state.loop_cut(n));
         match self.player.as_ref().filter(|_| !in_gallery) {
-            Some(p) => view::VideoInfo {
-                size: p.video_size(),
-                bytes,
-                fps: p.fps(),
-                duration: p.duration(),
-                screen: None,
-                bitrate_alert: self.settings.alerta_bitrate,
-                loop_cut,
-            },
+            Some(p) => {
+                let info = view::VideoInfo {
+                    size: p.video_size(),
+                    bytes,
+                    fps: p.fps(),
+                    duration: p.duration(),
+                    screen: None,
+                    bitrate_alert: self.settings.alerta_bitrate,
+                    loop_cut,
+                };
+                self.shown_info = Some(info);
+                info
+            }
             // Na galeria, as medidas do ffprobe
             None => {
                 let probe = self
@@ -1581,14 +1643,18 @@ impl Core {
         if self.state.gallery {
             return;
         }
-        if self.loaded != Some(self.state.index()) {
-            self.loaded = Some(self.state.index());
+        // None: nenhum vídeo atual (nenhum passa pelos filtros)
+        let current = self.state.current_name().map(|_| self.state.index());
+        if self.loaded != current {
+            self.loaded = current;
+            self.load_started = Instant::now();
             // O modo emenda continua no vídeo novo
             if self.seam.is_some() {
                 self.seam = Some((crate::seam::Seam::waiting(), Instant::now()));
             }
-            if let Some(path) = self.state.current_path() {
-                player.load(&path);
+            match self.state.current_path() {
+                Some(path) => player.load(&path),
+                None => player.stop(),
             }
         }
         player.set_speed(self.state.playback_speed());
@@ -1787,6 +1853,8 @@ impl CuratorApp {
             player,
             player_error,
             loaded: None,
+            load_started: Instant::now(),
+            shown_idx: None,
             driver,
             projection: Projection {
                 monitors,
@@ -1819,6 +1887,7 @@ impl CuratorApp {
             menu: view::Menu::None,
             always_peek: std::env::var("VIDEO_CURATOR_PEEK").is_ok_and(|v| v == "1"),
             file_size: None,
+            shown_info: None,
             compress: None,
             settings,
             seam: None,

@@ -80,6 +80,10 @@ Opções:
   --analisar  Analisa as cores e a emenda do loop dos vídeos (precisa do
               ffmpeg) e grava em {a}; só analisa de novo os vídeos
               novos ou alterados
+  --esquecer-pasta
+              Abre como na primeira vez, sem pasta: ignora a última
+              pasta aberta e não grava a escolhida (a de sempre continua
+              gravada)
   -h, --help  Mostra esta ajuda",
         f = curation::CURATION_FILE,
         a = colors::ANALYSIS_FILE
@@ -113,6 +117,7 @@ fn main() {
         match arg.as_str() {
             "--purge" => purge = true,
             "--analisar" => analyze = true,
+            "--esquecer-pasta" => folder::forget(),
             "-y" | "--yes" => yes = true,
             "-h" | "--help" => {
                 print_help();
@@ -132,10 +137,16 @@ fn main() {
         }
     }
 
-    // Pasta: a do argumento; senão a última usada; senão pergunta
-    let chosen = match &dir_arg {
-        Some(d) => PathBuf::from(d),
-        None => match folder::remembered().or_else(|| folder::pick(None)) {
+    // Pasta: a do argumento; senão a última usada. Na primeira vez, o app
+    // abre sem pasta e mostra as boas-vindas (a janela de escolher só abre
+    // pelo botão ou pelo Ctrl+O); --purge e --analisar perguntam na hora.
+    let chosen = match dir_arg.map(PathBuf::from).or_else(folder::remembered) {
+        Some(d) => d,
+        None if !(purge || analyze) => {
+            run_app(state::AppState::without_folder().with_style(style::load()));
+            return;
+        }
+        None => match folder::pick(None) {
             Some(d) => d,
             None => {
                 eprintln!("Nenhuma pasta de vídeos escolhida.");
@@ -180,6 +191,10 @@ fn main() {
     let state = state::AppState::new(video_dir, curation)
         .with_style(style::load())
         .with_analysis(analysis);
+    run_app(state);
+}
+
+fn run_app(state: state::AppState) {
     let options = eframe::NativeOptions {
         renderer: eframe::Renderer::Glow,
         viewport: eframe::egui::ViewportBuilder::default()

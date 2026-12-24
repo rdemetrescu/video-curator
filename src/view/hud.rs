@@ -140,7 +140,15 @@ pub const SHORTCUTS: &[(&str, &[Shortcut])] = &[
 const FOOTER_SHORTCUTS: &[Shortcut] = &[
     (&["←", "→"], "Trocar"),
     (&["m"], "Monitores"),
-    (&["F11"], "Projetar"),
+    (&["Ctrl+,"], "Configurações"),
+    (&["?"], "Atalhos"),
+];
+
+/// O rodapé sem vídeos (nenhuma pasta aberta, ou uma pasta vazia): no lugar
+/// de trocar de vídeo, abrir uma pasta.
+const FOOTER_SHORTCUTS_EMPTY: &[Shortcut] = &[
+    (&["Ctrl+O"], "Abrir uma pasta"),
+    (&["m"], "Monitores"),
     (&["Ctrl+,"], "Configurações"),
     (&["?"], "Atalhos"),
 ];
@@ -157,9 +165,13 @@ pub(super) fn keys_job(job: &mut LayoutJob, keys: &[&str], color: Color32) {
 
 /// Dicas de atalho, um item por label para que a quebra de linha (em janelas
 /// estreitas) nunca separe a tecla do nome.
-pub(super) fn shortcuts(ui: &mut egui::Ui) {
+pub(super) fn shortcuts(ui: &mut egui::Ui, has_videos: bool) {
     let gray = Color32::from_gray(230);
-    let items = FOOTER_SHORTCUTS;
+    let items = if has_videos {
+        FOOTER_SHORTCUTS
+    } else {
+        FOOTER_SHORTCUTS_EMPTY
+    };
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = Vec2::new(0.0, 4.0);
         for (i, (keys, label)) in items.iter().enumerate() {
@@ -224,23 +236,20 @@ pub(super) fn draw_palette(ui: &mut egui::Ui, colors: &crate::colors::VideoColor
 
 /// Contador, filtro de cor, paleta, nome do vídeo e os dados dele (a primeira linha da
 /// barra; também aparece sozinha segurando Shift nos modos mais limpos).
-pub(super) fn info_row(ui: &mut egui::Ui, state: &AppState, info: &VideoInfo) {
+/// `video`: se há um vídeo na tela. Na galeria sem nenhum quadrinho (nenhum
+/// vídeo passa pelos filtros), o vídeo atual não aparece, e os dados dele
+/// também não.
+pub(super) fn info_row(ui: &mut egui::Ui, state: &AppState, info: &VideoInfo, video: bool) {
     egui::Frame::new()
         .fill(BLUE)
         .corner_radius(CornerRadius::same(6))
         .inner_margin(Margin::symmetric(10, 4))
         .show(ui, |ui| {
-            // Com filtro de cor, a posição dentro do grupo
-            let (pos, total) = state.position();
-            let counter = if total == 0 {
-                "0 / 0".to_string()
-            } else if !state.current_visible() {
-                // O vídeo atual saiu do filtro (ex.: acabou de ser marcado)
-                format!("– / {}", total)
-            } else {
-                format!("{} / {}", pos + 1, total)
-            };
-            ui.label(RichText::new(counter).strong().color(Color32::WHITE));
+            ui.label(
+                RichText::new(counter_label(state))
+                    .strong()
+                    .color(Color32::WHITE),
+            );
         });
     let mut chips = Vec::new();
     if state.rating_filter() != RatingFilter::All {
@@ -264,12 +273,27 @@ pub(super) fn info_row(ui: &mut egui::Ui, state: &AppState, info: &VideoInfo) {
                 ui.label(RichText::new(chip).strong().color(Color32::WHITE));
             });
     }
+    let current = state.current_name().filter(|_| video);
+    if current.is_none() {
+        let text = if !state.has_folder() {
+            "Nenhuma pasta aberta."
+        } else if state.video_names().is_empty() {
+            "Nenhum vídeo encontrado nesta pasta."
+        } else {
+            "Nenhum vídeo passa pelos filtros (Shift+F desliga todos)."
+        };
+        ui.label(
+            RichText::new(text)
+                .strong()
+                .size(14.0)
+                .color(Color32::WHITE),
+        );
+        return;
+    }
     if let Some(colors) = state.current_colors() {
         draw_palette(ui, colors);
     }
-    let name = state
-        .current_name()
-        .unwrap_or("Nenhum vídeo encontrado nesta pasta.");
+    let name = current.unwrap_or_default();
     ui.label(
         RichText::new(name)
             .strong()
@@ -356,7 +380,7 @@ pub(super) fn draw_info_overlay(ctx: &egui::Context, state: &AppState, info: &Vi
                 .corner_radius(CornerRadius::same(12))
                 .inner_margin(Margin::symmetric(14, 8))
                 .show(ui, |ui| {
-                    ui.horizontal(|ui| info_row(ui, state, info));
+                    ui.horizontal(|ui| info_row(ui, state, info, true));
                 });
         });
     note_bottom_bar(ctx, shown.response.rect);
@@ -387,16 +411,35 @@ pub fn draw_hud(
                     ui.set_width(width - 40.0);
                     ui.spacing_mut().item_spacing = Vec2::new(8.0, 10.0);
 
-                    // Linha 1: contador, nome do arquivo, erro | resumo
-                    egui::Sides::new().show(
+                    // Linha 1: contador, nome do arquivo, erro | resumo. Em
+                    // janelas estreitas, os dados quebram em mais linhas (sem
+                    // isso o fim da linha, e o resumo, eram cortados)
+                    egui::Sides::new().shrink_left().wrap().show(
                         ui,
                         |ui| {
-                            info_row(ui, state, info);
-                            for err in [state.error.as_deref(), extra_error].into_iter().flatten() {
-                                ui.label(RichText::new(err).color(ERROR_RED));
-                            }
+                            ui.horizontal_wrapped(|ui| {
+                                // Cada linha com a altura dos selos (texto +
+                                // margem de 4 em cima e embaixo): sem isso, o
+                                // texto solto ficava mais alto que o dos selos
+                                let body = ui.text_style_height(&egui::TextStyle::Body);
+                                ui.set_row_height(body.max(14.0) + 8.0);
+                                // Cada texto inteiro, sem quebrar por dentro: a
+                                // linha quebra entre os itens, e cada um fica
+                                // centralizado na altura (quebrando por dentro,
+                                // o egui encosta o texto no topo da linha)
+                                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+                                info_row(ui, state, info, true);
+                                for err in
+                                    [state.error.as_deref(), extra_error].into_iter().flatten()
+                                {
+                                    ui.label(RichText::new(err).color(ERROR_RED));
+                                }
+                            });
                         },
                         |ui| {
+                            if !state.has_folder() {
+                                return;
+                            }
                             let (sel, del) = state.counts();
                             ui.label(
                                 RichText::new(format!(
@@ -414,9 +457,13 @@ pub fn draw_hud(
                     egui::Sides::new().shrink_left().wrap().show(
                         ui,
                         |ui| {
-                            shortcuts(ui);
+                            shortcuts(ui, !state.video_names().is_empty());
                         },
                         |ui| {
+                            // Sem vídeo na tela, não há o que marcar
+                            if state.current_name().is_none() {
+                                return;
+                            }
                             // Sides desenha o lado direito da direita para a esquerda
                             let mark = state.current_mark();
                             for (i, tag) in state.tags().iter().enumerate().rev() {
@@ -680,7 +727,26 @@ pub(super) fn paint_crescent(painter: &egui::Painter, c: Pos2, r1: f32, color: C
 /// tela (monitor, resolução e proporção) e, para comparar, os dados do vídeo
 /// atual em relação a ela (com os mesmos selos laranja da barra). Desenhado
 /// direto no painter, centralizado, sem quebrar linhas.
-pub fn draw_identify(ui: &mut egui::Ui, title: &str, info: &VideoInfo) {
+/// O contador da barra: "5 / 102" (com filtro, a posição dentro dele).
+fn counter_label(state: &AppState) -> String {
+    let (pos, total) = state.position();
+    if total == 0 {
+        "0 / 0".to_string()
+    } else if !state.current_visible() {
+        // O vídeo atual saiu do filtro (ex.: acabou de ser marcado)
+        format!("– / {}", total)
+    } else {
+        format!("{} / {}", pos + 1, total)
+    }
+}
+
+/// O vídeo atual no diagnóstico das telas: o contador ("5 / 102") e o nome.
+pub fn identify_file(state: &AppState) -> Option<(String, String)> {
+    let name = state.current_name()?;
+    Some((counter_label(state), name.to_string()))
+}
+
+pub fn draw_identify(ui: &mut egui::Ui, title: &str, info: &VideoInfo, file: Option<(&str, &str)>) {
     let rect = ui.max_rect();
     let painter = ui.painter();
     painter.rect_filled(rect, 0.0, Color32::BLACK);
@@ -712,6 +778,33 @@ pub fn draw_identify(ui: &mut egui::Ui, title: &str, info: &VideoInfo) {
     y += draw_line(painter, cx, y, &screen_line, big);
     if has_video {
         draw_line(painter, cx, y + spacing, &video_line, small);
+    }
+    // No canto de baixo à esquerda, como na barra: qual vídeo é (o contador
+    // no selo azul e o nome do arquivo), fora do bloco do centro
+    if let Some((counter, name)) = file {
+        let size = (rect.height() / 50.0).clamp(14.0, 28.0);
+        let pad = Vec2::new(size * 0.6, size * 0.25);
+        let counter = painter.layout_no_wrap(
+            counter.to_string(),
+            FontId::proportional(size),
+            Color32::WHITE,
+        );
+        let name = painter.layout_no_wrap(name.to_string(), FontId::proportional(size), gray);
+        let margin = size * 1.2;
+        let chip = Rect::from_min_size(
+            Pos2::new(
+                rect.left() + margin,
+                rect.bottom() - margin - counter.size().y - pad.y * 2.0,
+            ),
+            counter.size() + pad * 2.0,
+        );
+        painter.rect_filled(chip, size * 0.35, BLUE);
+        painter.galley(chip.min + pad, counter, Color32::WHITE);
+        let name_pos = Pos2::new(
+            chip.right() + size * 0.6,
+            chip.center().y - name.size().y / 2.0,
+        );
+        painter.galley(name_pos, name, gray);
     }
 }
 
@@ -946,6 +1039,24 @@ fn draw_seam_track(painter: &egui::Painter, track: Rect, fraction: f32) {
         [Pos2::new(x, track.top()), Pos2::new(x, track.bottom())],
         Stroke::new(2.0, Color32::WHITE),
     );
+}
+
+/// A área da janela acima do que está desenhado embaixo (a barra, os
+/// indicadores...): é nela que as janelas ficam centralizadas, para não
+/// ficarem por cima da barra.
+pub(super) fn free_rect(ctx: &egui::Context) -> Rect {
+    let mut screen = ctx.content_rect();
+    let id = bottom_bar_id(ctx);
+    if let Some(top) = ctx.data(|d| d.get_temp::<f32>(id)) {
+        screen.max.y = top.clamp(screen.top() + 200.0, screen.bottom());
+    }
+    screen
+}
+
+/// Deslocamento, a partir do centro da janela, que leva ao centro da área
+/// livre (para `Window::anchor(CENTER_CENTER, ..)`).
+pub(super) fn free_center_offset(ctx: &egui::Context) -> Vec2 {
+    free_rect(ctx).center() - ctx.content_rect().center()
 }
 
 /// Quadro do menu de teclas (estilo which-key.nvim): centralizado, logo

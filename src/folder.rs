@@ -5,8 +5,23 @@ use std::path::{Path, PathBuf};
 
 const LAST_FOLDER_FILE: &str = "pasta.txt";
 
+/// `--esquecer-pasta`: nesta execução, a última pasta não é lida nem gravada
+/// (para testar a primeira abertura sem perder a pasta de uso normal).
+static FORGET: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn forget() {
+    FORGET.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+fn forgetting() -> bool {
+    FORGET.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// Última pasta usada, se ainda existir.
 pub fn remembered() -> Option<PathBuf> {
+    if forgetting() {
+        return None;
+    }
     let path = crate::style::config_dir()?.join(LAST_FOLDER_FILE);
     let text = std::fs::read_to_string(path).ok()?;
     let dir = PathBuf::from(text.trim());
@@ -15,6 +30,9 @@ pub fn remembered() -> Option<PathBuf> {
 
 /// Grava a pasta para a próxima vez (erros só são avisados no terminal).
 pub fn remember(dir: &Path) {
+    if forgetting() {
+        return;
+    }
     let Some(config) = crate::style::config_dir() else {
         return;
     };

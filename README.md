@@ -26,8 +26,8 @@ favorito, excluir, "precisa escurecer", "deixar mais devagar"...
   fundo claro, e texto em slides que passam sozinhos ou à mão (inclusive pelo
   passador de slides sem fio). Para escolher a fonte, dá para marcar as
   preferidas e comparar com uma frase de teste.
-- Mostra a resolução, a proporção, a duração, o tamanho, a taxa de bits e o
-  fps de cada vídeo. Avisa em laranja quando ele é menor que a tela ou tem
+- Mostra a resolução, a proporção, a duração, o fps, o tamanho e a taxa de
+  bits de cada vídeo. Avisa em laranja quando ele é menor que a tela ou tem
   outra proporção, e em vermelho quando o arquivo é mais pesado do que
   precisa.
 - Grava uma cópia mais leve de um vídeo pesado (Shift+C), para comparar com o
@@ -83,8 +83,9 @@ Funciona no Ubuntu (GNOME), no KDE e em outros ambientes.
 
 ### Escolhendo a pasta dos vídeos
 
-Na primeira vez, o app abre a janela do sistema para você escolher a pasta onde
-estão os vídeos. Nas vezes seguintes, ele abre direto na última pasta usada.
+Na primeira vez, o app abre sem pasta, com um botão para escolher a pasta onde
+estão os vídeos (ou **Ctrl+O**), que abre a janela do sistema. Nas vezes
+seguintes, ele abre direto na última pasta usada.
 
 Para trocar de pasta com o app aberto, aperte **Ctrl+O**.
 
@@ -155,8 +156,9 @@ aberta por vez: abrir uma fecha a outra. A lista de atalhos (?) é a exceção:
 ela abre por cima da janela aberta, e o Esc a fecha primeiro, voltando para a
 de baixo.
 
-As janelas de fonte, texto, filtros, monitores e apagar também aparecem na
-projeção em tela cheia, em todos os projetores.
+As janelas também aparecem na projeção em tela cheia, em todos os
+projetores: assim dá para usá-las mesmo quando a janela principal fica
+minimizada (veja Projeção).
 
 ## Marcações
 
@@ -193,7 +195,7 @@ com as opções; a próxima tecla escolhe (Esc ou qualquer outra tecla cancela).
 | f | Escolher a fonte (entre as instaladas no computador), o peso e o tamanho. ↑ ↓ percorrem as fontes e ← → mudam o tamanho; cada fonte guarda o seu tamanho. Fontes variáveis (um arquivo só com todos os pesos, comum no Google Fonts) mostram todos os pesos. O botão **Frase de teste** troca a letra por todas as letras, maiúsculas e minúsculas, e os acentos, até fechar a janela. A ☆ ao lado de cada fonte marca as preferidas, e **★ Só as preferidas** mostra só elas, todas no mesmo tamanho, para comparar quanto espaço cada uma ocupa |
 | n / p | Próximo / anterior slide. Passar à mão desliga o temporizador |
 | t | Liga / desliga a troca automática dos slides (começa ligada) |
-| i | Intervalo entre os slides: digite os segundos (aceita fração, como 2,5) e Enter, que já liga o temporizador |
+| i | Intervalo entre os slides: o valor atual já vem selecionado; digite os segundos (aceita fração, como 2,5) e Enter, que já liga o temporizador |
 
 Para passar os slides com um passador sem fio, use **PageDown** e **PageUp**
 (o que o passador manda): fazem o mesmo que **t n** e **t p**. Tudo isso
@@ -239,9 +241,10 @@ em pé (girados) aparecem com a proporção em pé (9:16, 10:16...).
 ## Dados do vídeo e da tela
 
 Ao lado do nome do vídeo, a barra mostra a resolução, a proporção, a duração,
-o tamanho do arquivo, a taxa de bits e o fps, por exemplo `1920×1080 · 16:9 ·
-15 s · 12 MB · 6,7 Mbps · 30 fps`. A taxa de bits fica vermelha quando o
-arquivo é pesado demais (veja Vídeos pesados).
+o fps, o tamanho do arquivo e a taxa de bits, por exemplo `1920×1080 · 16:9 ·
+15 s · 30 fps · 12 MB · 6,7 Mbps`. Passando o mouse, aparece o que é cada
+número. A taxa de bits fica vermelha quando o arquivo é pesado demais (veja
+Vídeos pesados).
 
 Duas dessas informações viram um **selo laranja** quando não casam com a
 tela onde o vídeo aparece (o projetor, quando está projetando; senão, o
@@ -373,14 +376,14 @@ esperado. A medida aponta os casos claros; nos que ficam perto do limite, o
 ## Fluxo sugerido
 
 1. Abra a pasta com os vídeos baixados.
-2. Passe por eles com ← →. Aperte Espaço nos que você quer e X nos que não
+2. Passe por eles com ← →. Aperte Espaço nos que você quer e x nos que não
    servem. Use e, d e c para lembrar de ajustes que vai fazer no Holyrics, e b nos
    de fundo claro, que pedem letra preta.
 3. Use os filtros (f): "não avaliados" mostra só o que falta, e a cor agrupa
    os parecidos. A galeria (g) ajuda a comparar vários de uma vez, e os selos
    laranja apontam os vídeos pequenos ou de outra proporção.
 4. Os vídeos com o selo roxo "corte no loop" dão um pulo na volta. Na dúvida
-   se um vídeo emenda bem, aperte J para ver a volta do loop.
+   se um vídeo emenda bem, aperte j para ver a volta do loop.
 5. Nos vídeos com a taxa em vermelho, aperte Shift+C para gravar uma cópia
    mais leve, e compare os dois na projeção.
 6. Aperte Shift+X para mandar para a lixeira os vídeos marcados com x.
@@ -521,6 +524,7 @@ Tudo também funciona pelo terminal, o que é útil para automatizar:
 ```
 video-loop-curator [PASTA] --analisar     analisa as cores e a emenda do loop
 video-loop-curator [PASTA] --purge [-y]   apaga os vídeos marcados com x
+video-loop-curator --esquecer-pasta       abre como na primeira vez, sem usar nem gravar a última pasta
 video-loop-curator --help                 mostra a ajuda
 ```
 

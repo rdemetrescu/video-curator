@@ -225,6 +225,10 @@ struct Shared {
     duration_bits: AtomicU64,
     /// Posição no vídeo em segundos (bits de f64; NaN = desconhecida).
     time_pos_bits: AtomicU64,
+    /// As medidas (tamanho, fps, duração) já são as do vídeo atual. Falso da
+    /// troca (`load`) até o vídeo novo abrir: nesse meio-tempo, o mpv ainda
+    /// manda as do anterior misturadas com as do novo.
+    fresh: AtomicBool,
     error: Mutex<Option<String>>,
     stop: AtomicBool,
 }
@@ -396,8 +400,11 @@ impl Player {
     /// Troca o vídeo (assíncrono: não bloqueia a interface).
     pub fn load(&mut self, path: &Path) {
         *self.shared.error.lock().unwrap() = None;
-        // A duração e a posição do vídeo anterior não valem para o novo (o mpv
-        // manda as do novo quando ele abrir)
+        // As medidas do vídeo anterior não valem para o novo: até ele abrir,
+        // `fresh` falso (a barra continua com os dados do anterior e troca
+        // tudo de uma vez). A duração zera, para o modo emenda e a barra de
+        // progresso esperarem a do novo.
+        self.shared.fresh.store(false, Ordering::Relaxed);
         self.shared.duration_bits.store(0, Ordering::Relaxed);
         self.shared
             .time_pos_bits
@@ -574,6 +581,12 @@ impl Player {
     }
 
     /// Tamanho do vídeo atual (após rotação/aspecto), se já conhecido.
+    /// Se as medidas (tamanho, fps, duração) já são as do vídeo atual (veja
+    /// `Shared::fresh`).
+    pub fn measures_fresh(&self) -> bool {
+        self.shared.fresh.load(Ordering::Relaxed)
+    }
+
     pub fn video_size(&self) -> Option<(i32, i32)> {
         let w = self.shared.width.load(Ordering::Relaxed);
         let h = self.shared.height.load(Ordering::Relaxed);
@@ -738,6 +751,15 @@ impl Player {
     }
 }
 
+/// O vídeo não abriu: sem medidas (as do anterior não valem para ele).
+fn forget_measures(shared: &Shared) {
+    shared.width.store(0, Ordering::Relaxed);
+    shared.height.store(0, Ordering::Relaxed);
+    shared.fps_bits.store(0, Ordering::Relaxed);
+    shared.duration_bits.store(0, Ordering::Relaxed);
+    shared.fresh.store(true, Ordering::Relaxed);
+}
+
 /// Thread que lê os eventos do mpv (a única que chama `mpv_wait_event`).
 fn event_loop(
     mpv: &Mpv,
@@ -776,6 +798,15 @@ fn event_loop(
                         0.0
                     }
                 };
+                // Até o vídeo novo abrir, as mudanças podem ser do anterior (o
+                // FILE_LOADED lê as do novo)
+                let measure = matches!(
+                    ev.reply_userdata,
+                    OBSERVE_DWIDTH | OBSERVE_DHEIGHT | OBSERVE_FPS | OBSERVE_DURATION
+                );
+                if measure && !shared.fresh.load(Ordering::Relaxed) {
+                    continue;
+                }
                 match ev.reply_userdata {
                     OBSERVE_DWIDTH => shared.width.store(int(), Ordering::Relaxed),
                     OBSERVE_DHEIGHT => shared.height.store(int(), Ordering::Relaxed),
@@ -827,6 +858,79 @@ fn event_loop(
             {
                 *shared.error.lock().unwrap() =
                     Some(format!("Falha ao abrir o vídeo: {}", mpv_error(ev.error)));
+                forget_measures(shared);
+                wake();
+            }
+            // O vídeo novo abriu (ou mudou de tamanho): lê as medidas na hora.
+            // O mpv só avisa (PROPERTY_CHANGE) quando o valor muda: dois
+            // vídeos seguidos com a mesma resolução não teriam aviso.
+            sys::mpv_event_id_MPV_EVENT_FILE_LOADED
+            | sys::mpv_event_id_MPV_EVENT_VIDEO_RECONFIG => {
+                let get_int = |name: &CStr| {
+                    let mut v: i64 = 0;
+                    // SAFETY: handle válido; `v` vive durante a chamada.
+                    let err = unsafe {
+                        sys::mpv_get_property(
+                            h,
+                            name.as_ptr(),
+                            sys::mpv_format_MPV_FORMAT_INT64,
+                            &mut v as *mut i64 as *mut std::ffi::c_void,
+                        )
+                    };
+                    if err >= 0 {
+                        v
+                    } else {
+                        0
+                    }
+                };
+                // Na troca, o mpv manda uma reconfiguração antes de abrir o novo
+                // e o FILE_LOADED, os dois ainda com o dwidth do vídeo anterior;
+                // o `width` (o do arquivo) só existe quando o novo abriu. Então:
+                // sem `width`, nada (as medidas ainda são do anterior); no
+                // FILE_LOADED, o `width`; nas reconfigurações seguintes, o
+                // dwidth (o tamanho exibido).
+                let file = (get_int(c"width"), get_int(c"height"));
+                if file.0 <= 0 || file.1 <= 0 {
+                    continue;
+                }
+                let (w, hh) = if ev.event_id == sys::mpv_event_id_MPV_EVENT_FILE_LOADED {
+                    file
+                } else {
+                    (get_int(c"dwidth"), get_int(c"dheight"))
+                };
+                if w > 0 && hh > 0 {
+                    shared.width.store(w, Ordering::Relaxed);
+                    shared.height.store(hh, Ordering::Relaxed);
+                }
+                let mut fps: f64 = 0.0;
+                // SAFETY: handle válido; `fps` vive durante a chamada.
+                let err = unsafe {
+                    sys::mpv_get_property(
+                        h,
+                        c"container-fps".as_ptr(),
+                        sys::mpv_format_MPV_FORMAT_DOUBLE,
+                        &mut fps as *mut f64 as *mut std::ffi::c_void,
+                    )
+                };
+                if err >= 0 && fps > 0.0 {
+                    shared.fps_bits.store(fps.to_bits(), Ordering::Relaxed);
+                }
+                let mut duration: f64 = 0.0;
+                // SAFETY: idem.
+                let err = unsafe {
+                    sys::mpv_get_property(
+                        h,
+                        c"duration".as_ptr(),
+                        sys::mpv_format_MPV_FORMAT_DOUBLE,
+                        &mut duration as *mut f64 as *mut std::ffi::c_void,
+                    )
+                };
+                if err >= 0 && duration > 0.0 {
+                    shared
+                        .duration_bits
+                        .store(duration.to_bits(), Ordering::Relaxed);
+                }
+                shared.fresh.store(true, Ordering::Relaxed);
                 wake();
             }
             sys::mpv_event_id_MPV_EVENT_END_FILE => {
@@ -837,6 +941,7 @@ fn event_loop(
                         "Falha ao reproduzir o vídeo: {}",
                         mpv_error(end.error)
                     ));
+                    forget_measures(shared);
                     wake();
                 }
             }

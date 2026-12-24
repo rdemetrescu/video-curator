@@ -270,7 +270,7 @@ pub(super) fn draw_gallery_bar(
                 .inner_margin(Margin::symmetric(12, 6))
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
-                        info_row(ui, state, info);
+                        info_row(ui, state, info, !gallery.cells.is_empty());
                         let gray = NOTE_COLOR;
                         let (cols, rows) = state.grid();
                         ui.label(

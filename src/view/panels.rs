@@ -19,6 +19,8 @@ pub fn draw_monitor_panel(
         .resizable(false)
         .anchor(Align2::RIGHT_TOP, Vec2::new(-20.0, 20.0))
         .show(ctx, |ui| {
+            // Cada monitor numa linha só: a janela cresce até caber o texto
+            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
             if let Some(e) = monitor_error {
                 ui.colored_label(ERROR_RED, e);
             }
@@ -385,7 +387,7 @@ pub fn draw_filter_panel(
         .default_pos(Pos2::new(20.0, 20.0))
         .show(ctx, |ui| {
             ui.set_max_width(300.0);
-            ui.strong("Avaliação (a)");
+            section_title(ui, "Avaliação", Some("a"));
             ui.horizontal_wrapped(|ui| {
                 for f in RatingFilter::ALL {
                     let label = format!("{} ({})", f.label(), state.count_with_rating(f));
@@ -395,8 +397,8 @@ pub fn draw_filter_panel(
                     }
                 }
             });
-            ui.add_space(4.0);
-            ui.strong("Tipo (t)");
+            ui.add_space(SECTION_GAP);
+            section_title(ui, "Tipo", Some("t"));
             ui.horizontal_wrapped(|ui| {
                 for f in KindFilter::ALL {
                     let label = format!("{} ({})", f.label(), state.count_with_kind(f));
@@ -406,8 +408,8 @@ pub fn draw_filter_panel(
                     }
                 }
             });
-            ui.add_space(4.0);
-            ui.strong("Emenda do loop (l)");
+            ui.add_space(SECTION_GAP);
+            section_title(ui, "Emenda do loop", Some("l"));
             ui.horizontal_wrapped(|ui| {
                 for f in LoopFilter::ALL {
                     let label = format!("{} ({})", f.label(), state.count_with_loop(f));
@@ -417,8 +419,8 @@ pub fn draw_filter_panel(
                     }
                 }
             });
-            ui.add_space(4.0);
-            ui.strong("Cor (↑ ↓)");
+            ui.add_space(SECTION_GAP);
+            section_title(ui, "Cor", Some("↑ ↓"));
             if state.has_analysis() {
                 let current = state.color_filter();
                 for (option, count) in state.color_options() {
@@ -482,7 +484,7 @@ pub fn draw_purge_panel(
         .collapsible(false)
         .resizable(false)
         .default_width(380.0)
-        .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
+        .anchor(Align2::CENTER_CENTER, free_center_offset(ctx))
         .show(ctx, |ui| {
             if plan.is_empty() {
                 ui.label("Nenhum vídeo marcado para excluir (x).");
@@ -596,7 +598,8 @@ pub const YOUTUBE_BITRATES_URL: &str =
 /// telas largas, em duas ou três colunas, para caber sem rolar; se ainda
 /// assim faltar altura (telas pequenas), rola.
 pub fn draw_help_panel(ctx: &egui::Context, open: &mut bool) {
-    let screen = ctx.content_rect();
+    // Só a área acima da barra: a janela não cobre a barra
+    let screen = free_rect(ctx);
     let sections = super::SHORTCUTS;
     // Seções de cada coluna, com alturas parecidas
     let columns: Vec<&[(&str, &[super::Shortcut])]> = if screen.width() >= 1500.0 {
@@ -614,9 +617,7 @@ pub fn draw_help_panel(ctx: &egui::Context, open: &mut bool) {
         .collapsible(false)
         .resizable(false)
         // Sempre no centro da tela (não fica onde foi arrastada da outra vez)
-        .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
-        // Mais respiro que o padrão (8), principalmente nas laterais
-        .frame(egui::Frame::window(&ctx.global_style()).inner_margin(Margin::symmetric(24, 14)))
+        .anchor(Align2::CENTER_CENTER, free_center_offset(ctx))
         .show(ctx, |ui| {
             egui::ScrollArea::vertical()
                 .max_height(max_height)
@@ -640,6 +641,55 @@ pub fn draw_help_panel(ctx: &egui::Context, open: &mut bool) {
         });
 }
 
+/// Boas-vindas, sem pasta aberta (a primeira vez): o app aparece antes da
+/// janela de escolher a pasta, que só abre pelo botão ou pelo Ctrl+O.
+pub fn draw_welcome(ctx: &egui::Context) -> Option<Action> {
+    let mut action = None;
+    egui::Window::new("Curador de Vídeos em Loop")
+        .id(egui::Id::unique("boas-vindas"))
+        .collapsible(false)
+        .resizable(false)
+        .anchor(Align2::CENTER_CENTER, free_center_offset(ctx))
+        .show(ctx, |ui| {
+            ui.set_max_width(420.0);
+            ui.label(
+                "Escolha a pasta onde estão os vídeos de fundo. O app mostra um \
+                 de cada vez, com a letra por cima, para você marcar os que \
+                 valem a pena.",
+            );
+            ui.add_space(12.0);
+            ui.vertical_centered(|ui| {
+                let button = egui::Button::new(
+                    RichText::new("Escolher a pasta dos vídeos (Ctrl+O)").size(16.0),
+                );
+                if ui.add(button).clicked() {
+                    action = Some(Action::ChangeFolder);
+                }
+            });
+            ui.add_space(8.0);
+            ui.label(
+                RichText::new("Nas próximas vezes, o app já abre na última pasta usada.")
+                    .color(NOTE_COLOR),
+            );
+        });
+    action
+}
+
+/// Espaço entre as seções de uma janela (filtros, atalhos).
+const SECTION_GAP: f32 = 12.0;
+
+/// Título de seção das janelas, no amarelo do app, com a tecla que a
+/// controla em cinza ao lado (os filtros: "Tipo  t").
+fn section_title(ui: &mut egui::Ui, title: &str, key: Option<&str>) {
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(title).strong().size(15.0).color(YELLOW));
+        if let Some(key) = key {
+            ui.label(RichText::new(format!("({key})")).color(NOTE_COLOR));
+        }
+    });
+    ui.add_space(2.0);
+}
+
 fn help_window_id() -> egui::Id {
     egui::Id::unique("janela-atalhos")
 }
@@ -647,11 +697,9 @@ fn help_window_id() -> egui::Id {
 fn help_sections(ui: &mut egui::Ui, sections: &[(&str, &[super::Shortcut])]) {
     for (i, (title, items)) in sections.iter().enumerate() {
         if i > 0 {
-            ui.add_space(8.0);
+            ui.add_space(SECTION_GAP - 4.0);
         }
-        // Título da seção no amarelo do app, para separar os assuntos
-        ui.label(RichText::new(*title).strong().size(15.0).color(YELLOW));
-        ui.add_space(2.0);
+        section_title(ui, title, None);
         egui::Grid::new(("atalhos", *title))
             .num_columns(2)
             // Mesma largura mínima para a coluna das teclas em todas as
@@ -688,7 +736,7 @@ pub fn draw_settings_panel(
         // Abre no centro, mas dá para arrastar (para ver a galeria ao mudar
         // o nível do alerta)
         .pivot(Align2::CENTER_CENTER)
-        .default_pos(ctx.content_rect().center())
+        .default_pos(free_rect(ctx).center())
         .show(ctx, |ui| {
             ui.horizontal_top(|ui| {
                 ui.vertical(|ui| {
@@ -912,7 +960,7 @@ pub fn draw_analysis_prompt(ctx: &egui::Context, pending: usize) -> Option<bool>
     egui::Window::new("Analisar os vídeos?")
         .collapsible(false)
         .resizable(false)
-        .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
+        .anchor(Align2::CENTER_CENTER, free_center_offset(ctx))
         .show(ctx, |ui| {
             ui.label(format!(
                 "{} vídeo(s) desta pasta ainda não foram analisados.",
@@ -950,6 +998,9 @@ pub fn setup_visuals(ctx: &egui::Context) {
         s.visuals.widgets.noninteractive.fg_stroke.color = TEXT_COLOR;
         s.visuals.widgets.inactive.fg_stroke.color = TEXT_COLOR;
         s.visuals.weak_text_color = Some(NOTE_COLOR);
+        // Janelas com mais respiro que o padrão (8), principalmente nas
+        // laterais: o texto não fica encostado na borda
+        s.spacing.window_margin = egui::Margin::symmetric(24, 14);
     });
 }
 

@@ -184,6 +184,7 @@ struct Filters<'a> {
     color: Option<&'a str>,
 }
 
+#[derive(Clone)]
 pub struct AppState {
     video_dir: PathBuf,
     curation: Curation,
@@ -211,9 +212,33 @@ pub struct AppState {
     grid: usize,
     /// Letra escondida (L).
     pub lyrics_hidden: bool,
+    /// Nenhum vídeo atual: um filtro trocado não deixou passar nenhum (a tela
+    /// fica preta, sem os dados do vídeo de antes). Escolher um vídeo desfaz.
+    no_current: bool,
 }
 
 impl AppState {
+    /// Sem pasta aberta (a primeira vez, antes de escolher uma): nada é
+    /// lido nem gravado em disco até abrir uma pasta (Ctrl+O).
+    pub fn without_folder() -> Self {
+        Self::with_videos(PathBuf::new(), Curation::default(), Vec::new())
+    }
+
+    /// Cópia para desenhar com outro vídeo como o atual: na troca de vídeo,
+    /// a tela continua mostrando o anterior até o novo abrir (veja
+    /// `CuratorApp::held_index`).
+    pub fn showing(&self, idx: usize) -> AppState {
+        let mut copy = self.clone();
+        copy.idx = idx;
+        copy.no_current = false;
+        copy
+    }
+
+    /// Se há uma pasta aberta (veja `without_folder`).
+    pub fn has_folder(&self) -> bool {
+        !self.video_dir.as_os_str().is_empty()
+    }
+
     pub fn new(video_dir: PathBuf, curation: Curation) -> Self {
         let videos = curation::list_video_names(&video_dir);
         Self::with_videos(video_dir, curation, videos)
@@ -238,6 +263,7 @@ impl AppState {
             from_gallery: false,
             grid: DEFAULT_GRID,
             lyrics_hidden: false,
+            no_current: false,
         }
     }
 
@@ -302,6 +328,7 @@ impl AppState {
         }
         let p = pos.clamp(0, visible.len() as isize - 1) as usize;
         self.idx = visible[p];
+        self.no_current = false;
     }
 
     fn grid_move(&mut self, dx: isize, dy: isize) {
@@ -350,6 +377,10 @@ impl AppState {
             .and_then(|name| self.videos.iter().position(|v| *v == name))
             .unwrap_or(old_idx.min(self.videos.len().saturating_sub(1)));
         self.snap_to_visible();
+        // Sem vídeo atual, um vídeo novo que passa pelos filtros vira o atual
+        if self.no_current {
+            self.after_filter_change();
+        }
     }
 
     /// Vai para o vídeo `name`, se existir (e o filtro deixar).
@@ -357,6 +388,7 @@ impl AppState {
         if let Some(i) = self.videos.iter().position(|v| v == name) {
             if self.visible(i) {
                 self.idx = i;
+                self.no_current = false;
             }
         }
     }
@@ -479,7 +511,10 @@ impl AppState {
 
     /// Depois de mudar um filtro: vai para o primeiro vídeo que passa (1/N).
     /// Sem nenhum, fica onde está.
+    /// Filtro trocado: vai para o primeiro vídeo que passa. Se nenhum passa,
+    /// fica sem vídeo atual (o de antes não continua tocando).
     fn after_filter_change(&mut self) {
+        self.no_current = self.visible_list().is_empty();
         self.select_position(0);
     }
 
@@ -569,6 +604,7 @@ impl AppState {
             let i = (self.idx as isize + dir * k).rem_euclid(n) as usize;
             if self.visible(i) {
                 self.idx = i;
+                self.no_current = false;
                 return;
             }
         }
@@ -588,6 +624,9 @@ impl AppState {
     }
 
     pub fn current_name(&self) -> Option<&str> {
+        if self.no_current {
+            return None;
+        }
         self.videos.get(self.idx).map(|s| s.as_str())
     }
 
@@ -728,6 +767,9 @@ impl AppState {
         let Some(name) = self.current_name().map(str::to_string) else {
             return;
         };
+        if !self.has_folder() {
+            return;
+        }
         let mut updated = self.curation.clone();
         let result = updated.set_mark(&name, mark).and_then(|()| {
             curation::save_curation(&self.video_dir, &updated).map_err(|e| e.to_string())
@@ -1092,6 +1134,14 @@ mod tests {
         assert_eq!(s.current_name(), Some("c.webm"));
         assert!(!s.current_visible());
         assert_eq!(s.position().1, 0);
+        // Mas trocar para um filtro sem nenhum vídeo deixa a tela sem vídeo
+        s.apply(Action::SetRatingFilter(RatingFilter::Selected));
+        s.apply(Action::SetRatingFilter(RatingFilter::Unrated));
+        assert_eq!(s.current_name(), None);
+        s.next(); // sem vídeos no filtro, continua sem
+        assert_eq!(s.current_name(), None);
+        s.apply(Action::SetRatingFilter(RatingFilter::All));
+        assert_eq!(s.current_name(), Some("a.mp4"));
 
         s.apply(Action::ClearFilters);
         s.apply(Action::CycleKindFilter); // fundos

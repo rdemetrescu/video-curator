@@ -12,6 +12,8 @@ página de [Releases](https://github.com/rdemetrescu/video-loop-curator/releases
   **Shift+Clique** seleciona todos os vídeos que passam pelos filtros: dá
   para filtrar os favoritos e arrastá-los de lá para o Holyrics (ou outro
   programa).
+- Na primeira vez, o app abre com uma tela de boas-vindas e um botão para
+  escolher a pasta dos vídeos, em vez de abrir direto a janela do sistema.
 - A barra embaixo do vídeo mostra só os atalhos principais, numa linha
   (antes eram até cinco linhas em telas de notebook); **?** ou **F1** abre a
   lista completa, com os cliques do mouse.
@@ -23,6 +25,14 @@ página de [Releases](https://github.com/rdemetrescu/video-loop-curator/releases
   mouse; e a barra mais opaca, legível sobre vídeos claros.
 - O campo do intervalo dos slides (t i) já vem com o valor atual
   selecionado e mostra um cursor piscando.
+- Um filtro sem nenhum vídeo deixa a tela vazia, em vez de continuar
+  tocando o vídeo de antes.
+- Na troca de vídeo, a barra muda de uma vez quando o vídeo novo abre: a
+  taxa de bits não pisca mais em vermelho, e os dados não tremem.
+- Em janelas estreitas, a linha de dados do vídeo quebra em vez de ser
+  cortada.
+- O diagnóstico das telas (Ctrl+M) mostra qual vídeo está aberto, no canto
+  de baixo.
 
 ## 0.3.1 (23/12/2026)
 

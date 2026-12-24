@@ -128,7 +128,14 @@ pub fn draw_main(
     }
     let rect = ui.max_rect();
     let painter = ui.painter();
-    draw_scene(painter, rect, scene, info.screen);
+    if state.current_name().is_some() {
+        draw_scene(painter, rect, scene, info.screen);
+    } else {
+        // Sem vídeo (nenhuma pasta aberta, pasta vazia ou nenhum vídeo nos
+        // filtros), só o fundo preto: nem o último quadro do vídeo de antes,
+        // nem a letra passando à toa
+        painter.rect_filled(rect, 0.0, egui::Color32::BLACK);
+    }
     if state.current_mark().status == Some(Status::Excluir) {
         draw_exclusion_border(painter, rect);
     }
@@ -149,6 +156,9 @@ pub fn draw_main(
     }
     if let Some(progress) = scene.progress {
         draw_progress(ui.ctx(), rect, progress);
+    }
+    if !state.has_folder() {
+        actions.extend(draw_welcome(ui.ctx()));
     }
     actions
 }

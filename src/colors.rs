@@ -91,7 +91,7 @@ impl VideoColors {
     }
 }
 
-#[derive(Serialize, Deserialize, Default, Debug)]
+#[derive(Serialize, Deserialize, Default, Debug, Clone)]
 pub struct Analysis {
     pub videos: BTreeMap<String, VideoColors>,
 }
