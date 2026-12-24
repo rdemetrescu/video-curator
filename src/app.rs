@@ -45,6 +45,9 @@ struct Core {
     font_error: Option<String>,
     /// Aviso rápido na janela principal e quando apareceu.
     toast: Option<(String, Instant)>,
+    /// O aviso atual fica até a próxima tecla, clique ou rolagem (ver
+    /// [`Core::toast_until_interaction`]), em vez de sumir sozinho.
+    toast_sticky: bool,
     /// Análise dos vídeos rodando e o último erro dela.
     analysis_job: Option<crate::colors::AnalysisJob>,
     analysis_error: Option<String>,
@@ -550,6 +553,28 @@ impl Core {
                 }
             }
             Action::Compress => self.start_compress(ctx),
+            Action::RevealCurrent => {
+                if let Some(path) = self.state.current_path() {
+                    crate::reveal::reveal(vec![path]);
+                }
+            }
+            Action::RevealFiltered => {
+                let paths = self.state.visible_paths();
+                let msg = match paths.len() {
+                    0 => "Nenhum vídeo passa pelos filtros".to_string(),
+                    1 => "Abrindo a pasta com 1 vídeo selecionado".to_string(),
+                    n if crate::reveal::selects_many() => {
+                        format!("Abrindo a pasta com {n} vídeos selecionados")
+                    }
+                    n => format!(
+                        "Abrindo a pasta ({n} vídeos passam pelos filtros; o \
+                         gerenciador de arquivos não seleciona vários de uma vez)"
+                    ),
+                };
+                // O gerenciador de arquivos abre por cima: o aviso espera a volta
+                self.toast_until_interaction(ctx, msg);
+                crate::reveal::reveal(paths);
+            }
             Action::ToggleSettingsPanel => {
                 self.panels.toggle(|p| &mut p.settings);
             }
@@ -771,7 +796,7 @@ impl Core {
             );
         }
         if let Some((text, since)) = &self.toast {
-            if since.elapsed() < TOAST_DURATION {
+            if self.toast_sticky || since.elapsed() < TOAST_DURATION {
                 view::draw_toast(&ctx, text);
             }
         }
@@ -1291,7 +1316,40 @@ impl Core {
     /// Mostra um aviso rápido na janela principal.
     fn toast(&mut self, ctx: &egui::Context, text: String) {
         self.toast = Some((text, Instant::now()));
+        self.toast_sticky = false;
         ctx.request_repaint_of(egui::ViewportId::ROOT);
+    }
+
+    /// Aviso que fica até a próxima interação com o app (tecla, clique ou
+    /// rolagem), para quando outra janela abre por cima (o gerenciador de
+    /// arquivos) e o aviso sumiria antes de a pessoa voltar.
+    fn toast_until_interaction(&mut self, ctx: &egui::Context, text: String) {
+        self.toast(ctx, text);
+        self.toast_sticky = true;
+    }
+
+    /// Tira o aviso que espera a próxima interação, se ela chegou neste
+    /// quadro. Chamado antes de tratar as teclas e os cliques, para que um
+    /// aviso novo, criado por essa mesma interação, continue na tela.
+    fn dismiss_sticky_toast(&mut self, ctx: &egui::Context) {
+        if !self.toast_sticky {
+            return;
+        }
+        let interacted = ctx.input(|i| {
+            i.events.iter().any(|e| {
+                matches!(
+                    e,
+                    egui::Event::Key { pressed: true, .. }
+                        | egui::Event::PointerButton { pressed: true, .. }
+                        | egui::Event::MouseWheel { .. }
+                        | egui::Event::Text(_)
+                )
+            })
+        });
+        if interacted {
+            self.toast = None;
+            self.toast_sticky = false;
+        }
     }
 
     /// Lê o Shift da janela que tem o foco. Só ela recebe o teclado; as outras
@@ -1714,6 +1772,7 @@ impl CuratorApp {
             applied_font,
             font_error,
             toast: None,
+            toast_sticky: false,
             analysis_job: None,
             analysis_error: None,
             analysis_check: true,
@@ -1825,13 +1884,14 @@ impl eframe::App for CuratorApp {
         let cell = self.core.clone();
         let mut core = cell.lock();
 
+        core.dismiss_sticky_toast(&ctx);
         let actions = view::input_actions(&ctx, core.arrows(), &core.menu);
         let scene = core.tick(&ctx, actions, Some(frame));
 
         let core = &mut *core;
         core.draw_screen(ui, &scene, true);
         // O temporizador dos avisos rápidos corre aqui, na janela principal
-        if let Some((_, since)) = &core.toast {
+        if let Some((_, since)) = core.toast.as_ref().filter(|_| !core.toast_sticky) {
             match TOAST_DURATION.checked_sub(since.elapsed()) {
                 Some(left) => ctx.request_repaint_after(left),
                 None => core.toast = None,

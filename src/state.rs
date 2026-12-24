@@ -120,6 +120,12 @@ pub enum Action {
     ToggleProgress,
     /// j: toca a emenda do loop (o fim e o começo do vídeo) e para.
     PlaySeam,
+    /// Ctrl+Click: abre o gerenciador de arquivos com o vídeo atual
+    /// selecionado.
+    RevealCurrent,
+    /// Shift+Click: abre o gerenciador de arquivos com os vídeos que passam
+    /// pelos filtros selecionados.
+    RevealFiltered,
     /// Shift+C: grava uma cópia mais leve do vídeo atual
     /// (`fogo_compressed.mp4`).
     Compress,
@@ -583,6 +589,14 @@ impl AppState {
         self.videos.get(self.idx).map(|s| s.as_str())
     }
 
+    /// Caminho dos vídeos que passam pelos filtros, na ordem da lista.
+    pub fn visible_paths(&self) -> Vec<PathBuf> {
+        self.visible_list()
+            .into_iter()
+            .map(|i| self.video_dir.join(&self.videos[i]))
+            .collect()
+    }
+
     pub fn current_path(&self) -> Option<PathBuf> {
         self.current_name().map(|n| self.video_dir.join(n))
     }
@@ -776,6 +790,8 @@ impl AppState {
             | Action::ToggleSettingsPanel
             | Action::ToggleProgress
             | Action::PlaySeam
+            | Action::RevealCurrent
+            | Action::RevealFiltered
             | Action::Compress => return false,
             Action::ToggleGallery => {
                 self.gallery = !self.gallery;

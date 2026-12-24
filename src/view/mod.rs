@@ -98,6 +98,21 @@ impl Scene {
 ///
 /// `peek`: Shift segurado (em qualquer janela) espia as informações nos modos
 /// mais limpos do H.
+/// Ctrl+Click: o vídeo no gerenciador de arquivos; Shift+Click: os vídeos
+/// que passam pelos filtros. Chamado num clique; sem modificador, nada.
+pub(super) fn reveal_click(ui: &egui::Ui) -> Option<Action> {
+    let m = ui.input(|i| i.modifiers);
+    if m.alt {
+        None
+    } else if m.command {
+        Some(Action::RevealCurrent)
+    } else if m.shift {
+        Some(Action::RevealFiltered)
+    } else {
+        None
+    }
+}
+
 pub fn draw_main(
     ui: &mut egui::Ui,
     state: &AppState,
@@ -118,8 +133,13 @@ pub fn draw_main(
         draw_exclusion_border(painter, rect);
     }
     let mut actions = Vec::new();
+    // Clique no vídeo (fora da barra e das janelas, que ficam por cima)
+    let resp = ui.interact(rect, egui::Id::unique("cena-clique"), egui::Sense::click());
+    if resp.clicked() {
+        actions.extend(reveal_click(ui));
+    }
     match state.display_mode {
-        DisplayMode::Full => actions = draw_hud(ui.ctx(), rect, state, info, extra_error),
+        DisplayMode::Full => actions.extend(draw_hud(ui.ctx(), rect, state, info, extra_error)),
         DisplayMode::Indicators => draw_indicators(ui.ctx(), state),
         DisplayMode::VideoOnly if peek => draw_indicators(ui.ctx(), state),
         DisplayMode::VideoOnly => {}
@@ -131,4 +151,68 @@ pub fn draw_main(
         draw_progress(ui.ctx(), rect, progress);
     }
     actions
+}
+
+#[cfg(test)]
+mod reveal_click_tests {
+    use super::*;
+
+    /// Roda dois quadros: aperta e solta o botão com `modifiers`, e devolve a
+    /// ação do clique no fundo.
+    fn click_with(modifiers: egui::Modifiers) -> Option<Action> {
+        let ctx = egui::Context::default();
+        let pos = egui::pos2(100.0, 100.0);
+        let mut result = None;
+        let events = [
+            vec![
+                egui::Event::PointerMoved(pos),
+                egui::Event::ModifiersChanged(modifiers),
+            ],
+            vec![egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers,
+            }],
+            vec![egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers,
+            }],
+            vec![],
+        ];
+        for ev in events {
+            let input = egui::RawInput {
+                events: ev,
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(400.0, 300.0),
+                )),
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(input, |ui| {
+                let rect = ui.max_rect();
+                let resp = ui.interact(rect, egui::Id::unique("cena-clique"), egui::Sense::click());
+                if resp.clicked() {
+                    result = reveal_click(ui);
+                }
+            });
+            out.textures_delta.clear();
+        }
+        result
+    }
+
+    #[test]
+    fn clique_com_ctrl_e_shift() {
+        assert_eq!(
+            click_with(egui::Modifiers::COMMAND),
+            Some(Action::RevealCurrent)
+        );
+        assert_eq!(
+            click_with(egui::Modifiers::SHIFT),
+            Some(Action::RevealFiltered)
+        );
+        assert_eq!(click_with(egui::Modifiers::NONE), None);
+    }
 }

@@ -119,6 +119,8 @@ e **Shift+C** são outros atalhos, e o **t** só funciona sem Shift.
 | f | Filtros: avaliação, tipo, emenda do loop e cor (veja abaixo). Com a janela aberta, **a** troca a avaliação, **t** o tipo, **l** a emenda e ↑ ↓ a cor |
 | Shift+F | Desliga todos os filtros |
 | Ctrl+O | Trocar a pasta dos vídeos |
+| Ctrl+Click | Abre a pasta no gerenciador de arquivos (Explorer, no Windows) com o vídeo selecionado. Na galeria, vale o quadrinho clicado |
+| Shift+Click | O mesmo, com todos os vídeos que passam pelos filtros selecionados: por exemplo, filtre os favoritos e arraste-os de lá para o Holyrics (ou outro programa) |
 | Ctrl+, | Configurações: alerta de taxa de bits, análise dos vídeos e decodificação do vídeo |
 
 **Letra e slides**
@@ -399,7 +401,8 @@ selo roxo "corte no loop", embaixo à direita (veja Emenda do loop).
 | + / − | Quadrinhos maiores ou menores: 2x2, 3x2, 4x3 (padrão), 5x4, 6x4, 8x6 |
 | Enter (ou dois cliques) | Abre o vídeo em tamanho real; Esc volta para a grade |
 | Espaço, x, e, d, c, b | Marcam o vídeo selecionado, como na tela normal |
-| G ou Esc | Volta para a tela normal |
+| Ctrl+Click / Shift+Click | O quadrinho clicado / os vídeos filtrados, selecionados no gerenciador de arquivos |
+| g ou Esc | Volta para a tela normal |
 
 Tocar os vídeos originais em grade seria pesado demais (cada um é decodificado
 inteiro, mesmo aparecendo pequeno). Por isso, na primeira vez, o app gera uma

@@ -5,6 +5,14 @@ página de [Releases](https://github.com/rdemetrescu/video-loop-curator/releases
 
 ## Próxima versão
 
+### Novidades
+
+- **Ctrl+Click** abre a pasta no gerenciador de arquivos (Explorer, no
+  Windows) com o vídeo selecionado; na galeria, o quadrinho clicado.
+  **Shift+Click** seleciona todos os vídeos que passam pelos filtros: dá
+  para filtrar os favoritos e arrastá-los de lá para o Holyrics (ou outro
+  programa).
+
 ### Outras mudanças
 
 - Dados do vídeo na barra mais fáceis de ler: números em destaque,

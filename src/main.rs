@@ -16,6 +16,7 @@ mod jobs;
 mod loopcut;
 mod monitors;
 mod player;
+mod reveal;
 mod seam;
 mod settings;
 mod state;
@@ -46,6 +47,8 @@ Teclas:
   h       Modo de exibição       m       Monitores       F11  Projetar/parar
           (com a janela de monitores aberta, 1 2 3… ligam/desligam cada monitor)
   Ctrl+O  Trocar a pasta dos vídeos
+  Ctrl+Click  Mostra o vídeo (na galeria, o clicado) no gerenciador de arquivos
+  Shift+Click Mostra os vídeos que passam pelos filtros, todos selecionados
   s       Vídeo preenchendo a tela (corta o que sobra) ↔ no tamanho original
           (na proporção dele, sem ampliar; reduzido se não couber; bordas pretas)
   Shift   (segurado) espia indicadores e informações nos modos mais limpos do h

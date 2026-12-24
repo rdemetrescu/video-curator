@@ -175,6 +175,10 @@ pub(super) fn draw_gallery(
         }
         if resp.double_clicked() {
             actions.push(Action::OpenSelected);
+        } else if resp.clicked() {
+            // Ctrl+Click: este vídeo no gerenciador de arquivos (já é o
+            // selecionado); Shift+Click: os que passam pelos filtros
+            actions.extend(reveal_click(ui));
         }
     }
 
