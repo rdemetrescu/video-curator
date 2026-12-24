@@ -3,6 +3,14 @@
 O que entrou em cada versão do Curador de Vídeos em Loop. Os pacotes ficam na
 página de [Releases](https://github.com/rdemetrescu/video-loop-curator/releases).
 
+## Próxima versão
+
+### Outras mudanças
+
+- Dados do vídeo na barra mais fáceis de ler: números em destaque,
+  agrupados por assunto (tempo, peso do arquivo), com dica ao passar o
+  mouse; e a barra mais opaca, legível sobre vídeos claros.
+
 ## 0.3.1 (23/12/2026)
 
 ### Novidades

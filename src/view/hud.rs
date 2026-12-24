@@ -198,59 +198,73 @@ pub(super) fn info_row(ui: &mut egui::Ui, state: &AppState, info: &VideoInfo) {
             .size(14.0)
             .color(Color32::WHITE),
     );
-    // O que não casa com a tela (resolução menor, outra proporção) vira um
-    // selo laranja próprio, para os dois alertas se distinguirem de longe; o
-    // resto fica em texto cinza, separado por " · ".
-    let gray = NOTE_COLOR;
-    let mut plain: Vec<String> = Vec::new();
-    // Bolinha com um espaço largo (en space) de cada lado, e um respiro a
-    // mais entre os selos e o texto ao lado deles
-    let flush = |ui: &mut egui::Ui, plain: &mut Vec<String>, after_chip: bool| {
-        if !plain.is_empty() {
-            if after_chip {
-                ui.add_space(6.0);
+    // O que não casa com a tela (resolução menor, outra proporção) ou pesa
+    // demais vira um selo colorido; o resto é texto, com o número claro e a
+    // unidade apagada (a unidade é o rótulo). Separador "·" dentro de cada
+    // assunto e um espaço maior entre os assuntos.
+    let mut previous: Option<(u8, bool)> = None; // (grupo, era selo)
+    for field in info.fields(state.playback_speed()) {
+        let is_chip = field.alert != Alert::None;
+        let group = field.kind.group();
+        match previous {
+            Some((g, _)) if g != group => ui.add_space(14.0),
+            Some((_, was_chip)) if !was_chip && !is_chip => {
+                ui.label(RichText::new("·").size(14.0).color(UNIT_COLOR));
             }
-            ui.label(
-                RichText::new(plain.join("\u{2002}·\u{2002}"))
-                    .size(14.0)
-                    .color(gray),
-            );
-            plain.clear();
+            Some(_) => ui.add_space(2.0),
+            None => ui.add_space(6.0),
         }
-    };
-    let mut after_chip = false;
-    for (text, alert) in info.parts(state.playback_speed()) {
-        match alert {
-            Alert::None => plain.push(text),
-            Alert::Warn | Alert::Heavy | Alert::Cut => {
-                if !plain.is_empty() {
-                    flush(ui, &mut plain, after_chip);
-                    ui.add_space(6.0);
-                }
+        let response = match field.alert {
+            Alert::None => ui.label(number_job(&field.text)),
+            alert => {
                 let (fill, color) = match alert {
                     Alert::Heavy => (RED, Color32::WHITE),
                     Alert::Cut => (PURPLE, Color32::WHITE),
                     _ => (ORANGE, Color32::BLACK),
                 };
-                chip(ui, &text, fill, color);
-                after_chip = true;
+                chip(ui, &field.text, fill, color)
             }
-        }
+        };
+        response.on_hover_text(field.kind.hint());
+        previous = Some((group, is_chip));
     }
-    flush(ui, &mut plain, after_chip);
+}
+
+/// Unidades e separadores da linha de dados do vídeo: bem mais apagados que
+/// os números (brancos), mas ainda legíveis sobre a barra escura.
+const UNIT_COLOR: Color32 = Color32::from_gray(150);
+
+/// Texto de um dado do vídeo com os números brancos e o resto (unidades,
+/// setas) apagado: "29,97 fps", "30 fps · 0,5× → 15 fps".
+fn number_job(text: &str) -> LayoutJob {
+    let mut job = LayoutJob::default();
+    for (i, word) in text.split(' ').enumerate() {
+        if i > 0 {
+            text_job(&mut job, " ", UNIT_COLOR, 0.0);
+        }
+        let number = word.starts_with(|c: char| c.is_ascii_digit());
+        let color = if number { Color32::WHITE } else { UNIT_COLOR };
+        text_job(&mut job, word, color, 0.0);
+    }
+    job
 }
 
 /// Selo de alerta nos dados do vídeo (laranja: não casa com a tela;
 /// vermelho: arquivo pesado).
-fn chip(ui: &mut egui::Ui, text: &str, fill: Color32, color: Color32) {
+fn chip(ui: &mut egui::Ui, text: &str, fill: Color32, color: Color32) -> egui::Response {
     egui::Frame::new()
         .fill(fill)
         .corner_radius(CornerRadius::same(6))
         .inner_margin(Margin::symmetric(8, 2))
         .show(ui, |ui| {
-            ui.label(RichText::new(text).strong().size(14.0).color(color));
-        });
+            ui.label(RichText::new(text).strong().size(14.0).color(color))
+        })
+        .inner
 }
+
+/// Fundo da barra inferior e da linha de informações: quase opaco, para o
+/// texto continuar legível sobre vídeos claros (faíscas, raios de luz).
+const BAR_FILL: Color32 = Color32::from_rgba_unmultiplied_const(15, 15, 15, 230);
 
 /// Só a linha de informações, no canto da barra (Shift segurado nos modos
 /// "só indicadores" e "só vídeo").
@@ -260,7 +274,7 @@ pub(super) fn draw_info_overlay(ctx: &egui::Context, state: &AppState, info: &Vi
         .order(egui::Order::Foreground)
         .show(ctx, |ui| {
             egui::Frame::new()
-                .fill(Color32::from_rgba_unmultiplied(15, 15, 15, 191))
+                .fill(BAR_FILL)
                 .corner_radius(CornerRadius::same(12))
                 .inner_margin(Margin::symmetric(14, 8))
                 .show(ui, |ui| {
@@ -287,7 +301,7 @@ pub fn draw_hud(
         .order(egui::Order::Foreground)
         .show(ctx, |ui| {
             egui::Frame::new()
-                .fill(Color32::from_rgba_unmultiplied(15, 15, 15, 191))
+                .fill(BAR_FILL)
                 .stroke(Stroke::new(1.0, Color32::from_white_alpha(38)))
                 .corner_radius(CornerRadius::same(12))
                 .inner_margin(Margin::symmetric(20, 12))
@@ -1045,6 +1059,52 @@ pub enum Alert {
     Cut,
 }
 
+/// O que é cada parte da linha de dados do vídeo.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Field {
+    Resolution,
+    Aspect,
+    Duration,
+    Fps,
+    Size,
+    Bitrate,
+    Cut,
+}
+
+impl Field {
+    /// Dica ao passar o mouse (a linha não tem rótulos: a unidade de cada
+    /// número já diz o que ele é).
+    pub fn hint(self) -> &'static str {
+        match self {
+            Field::Resolution => "Resolução do vídeo",
+            Field::Aspect => "Proporção do vídeo",
+            Field::Duration => "Duração",
+            Field::Fps => "Quadros por segundo",
+            Field::Size => "Tamanho do arquivo",
+            Field::Bitrate => "Taxa de bits: quanto do arquivo se gasta por segundo de vídeo",
+            Field::Cut => "A volta do loop tem um corte visível (j toca a emenda)",
+        }
+    }
+
+    /// Grupo por assunto: entre grupos, um espaço maior.
+    fn group(self) -> u8 {
+        match self {
+            Field::Resolution | Field::Aspect => 0,
+            Field::Duration | Field::Fps => 1,
+            Field::Size | Field::Bitrate => 2,
+            Field::Cut => 3,
+        }
+    }
+}
+
+/// Uma parte da linha de dados do vídeo.
+#[derive(Clone, PartialEq, Debug)]
+pub struct InfoField {
+    pub kind: Field,
+    pub text: String,
+    pub alert: Alert,
+}
+
 /// Dados do vídeo atual mostrados ao lado do nome. O que ainda não se sabe
 /// (o mpv não abriu o vídeo, ou na galeria) fica de fora.
 #[derive(Clone, Copy, Default, PartialEq, Debug)]
@@ -1066,26 +1126,49 @@ pub struct VideoInfo {
 }
 
 impl VideoInfo {
-    /// "1920×1080 · 16:9 · 15 s · 12,3 MB · 6,5 Mbps · 30 fps".
+    /// "1920×1080 · 16:9 · 15 s · 30 fps · 12,3 MB · 6,5 Mbps".
     #[cfg(test)]
     pub fn label(&self, speed: f64) -> String {
         let parts: Vec<_> = self.parts(speed).into_iter().map(|(t, _)| t).collect();
         parts.join(" · ")
     }
 
-    /// As partes da linha, cada uma com o seu destaque.
+    /// As partes da linha (texto e destaque), na ordem em que aparecem.
     pub fn parts(&self, speed: f64) -> Vec<(String, Alert)> {
+        self.fields(speed)
+            .into_iter()
+            .map(|f| (f.text, f.alert))
+            .collect()
+    }
+
+    /// As partes da linha com o que cada uma é. A ordem agrupa por assunto:
+    /// a imagem (resolução, proporção), o tempo (duração, fps) e o peso do
+    /// arquivo (tamanho, taxa de bits), para a taxa de bits em vermelho ficar
+    /// ao lado do tamanho que ela explica.
+    pub fn fields(&self, speed: f64) -> Vec<InfoField> {
         let warn = |w: bool| if w { Alert::Warn } else { Alert::None };
-        let mut parts = Vec::new();
+        let mut fields = Vec::new();
+        let mut push = |kind, text, alert| fields.push(InfoField { kind, text, alert });
         if let Some((w, h)) = self.size {
-            parts.push((format!("{w}×{h}"), warn(self.smaller_than_screen())));
-            parts.push((crate::aspect::label(w, h), warn(self.aspect_differs())));
+            push(
+                Field::Resolution,
+                format!("{w}×{h}"),
+                warn(self.smaller_than_screen()),
+            );
+            push(
+                Field::Aspect,
+                crate::aspect::label(w, h),
+                warn(self.aspect_differs()),
+            );
         }
         if let Some(secs) = self.duration {
-            parts.push((duration_label(secs), Alert::None));
+            push(Field::Duration, duration_label(secs), Alert::None);
+        }
+        if let Some(fps) = self.fps {
+            push(Field::Fps, fps_label(fps, speed), Alert::None);
         }
         if let Some(bytes) = self.bytes {
-            parts.push((size_label(bytes), Alert::None));
+            push(Field::Size, size_label(bytes), Alert::None);
         }
         if let Some(mbps) = self.mbps() {
             let alert = if self.heavy().is_some() {
@@ -1093,15 +1176,12 @@ impl VideoInfo {
             } else {
                 Alert::None
             };
-            parts.push((mbps_label(mbps), alert));
-        }
-        if let Some(fps) = self.fps {
-            parts.push((fps_label(fps, speed), Alert::None));
+            push(Field::Bitrate, mbps_label(mbps), alert);
         }
         if self.loop_cut.is_some() {
-            parts.push(("corte no loop".to_string(), Alert::Cut));
+            push(Field::Cut, "corte no loop".to_string(), Alert::Cut);
         }
-        parts
+        fields
     }
 
     /// Taxa de bits média, em megabits por segundo: o tamanho do arquivo
@@ -1244,7 +1324,7 @@ mod tests {
         };
         assert_eq!(
             info.label(1.0),
-            "1920×1080 · 16:9 · 15 s · 12 MB · 6,7 Mbps · 30 fps"
+            "1920×1080 · 16:9 · 15 s · 30 fps · 12 MB · 6,7 Mbps"
         );
         let gallery = VideoInfo {
             bytes: Some(12 * 1024 * 1024),
@@ -1307,13 +1387,13 @@ mod tests {
             duration: Some(18.7),
             ..Default::default()
         };
-        assert_eq!(heavy.parts(1.0)[4], ("15 Mbps".into(), Alert::Heavy));
+        assert_eq!(heavy.parts(1.0)[5], ("15 Mbps".into(), Alert::Heavy));
         let light = VideoInfo {
             bytes: Some(22_292_373),
             duration: Some(30.03),
             ..heavy
         };
-        assert_eq!(light.parts(1.0)[4], ("5,9 Mbps".into(), Alert::None));
+        assert_eq!(light.parts(1.0)[5], ("5,9 Mbps".into(), Alert::None));
         // O mesmo peso em 4K é normal
         let uhd = VideoInfo {
             size: Some((3840, 2160)),
