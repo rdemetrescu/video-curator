@@ -8,7 +8,7 @@ página de [Releases](https://github.com/rdemetrescu/video-loop-curator/releases
 ### Novidades
 
 - **Ctrl+Clique** abre a pasta no gerenciador de arquivos (Explorer, no
-  Windows) com o vídeo selecionado; na galeria, o quadrinho clicado.
+  Windows) com o vídeo selecionado; na galeria, a miniatura clicada.
   **Shift+Clique** seleciona todos os vídeos que passam pelos filtros: dá
   para filtrar os favoritos e arrastá-los de lá para o Holyrics (ou outro
   programa).
@@ -25,6 +25,13 @@ página de [Releases](https://github.com/rdemetrescu/video-loop-curator/releases
 
 ### Outras mudanças
 
+- A janela de monitores (**m**) tem **Simular outra tela**: os selos de
+  resolução e proporção comparam o vídeo com a resolução escolhida (a da tela
+  do culto, por exemplo), em vez da tela onde ele aparece. Na projeção, a
+  tela simulada aparece como um retângulo no meio do monitor, na mesma
+  proporção, o maior possível; **r** troca para o tamanho real (a janela e
+  um selo amarelo na barra mostram qual está valendo), e **v** liga e
+  desliga a simulação.
 - A galeria ganha a grade 10x8 (80 vídeos por página), **Ctrl++** e
   **Ctrl+−** também mudam a grade (além de + e −), e o app lembra a grade
   escolhida para a próxima vez.
@@ -103,7 +110,7 @@ página de [Releases](https://github.com/rdemetrescu/video-loop-curator/releases
 - **Taxa de bits na barra:** entre o tamanho e o fps (`6,7 Mbps`). Fica num
   selo vermelho quando passa da taxa que o YouTube recomenda para a resolução
   e o fps do vídeo (tabela no README, em Vídeos pesados). Na galeria, os
-  vídeos pesados mostram o selo vermelho no quadrinho.
+  vídeos pesados mostram o selo vermelho na miniatura.
 - **Cópia mais leve (Shift+C):** grava uma cópia recomprimida do vídeo atual
   (`fogo_compressed.mp4`), com a mesma resolução e fps, sem som. A cópia herda
   as marcações e vira o vídeo atual, para comparar com o original.

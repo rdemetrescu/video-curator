@@ -307,6 +307,8 @@ pub fn input_actions(ctx: &egui::Context, arrows: Arrows, menu: &Menu) -> Vec<Ac
                 Key::P => Some(Action::ToggleProgress),
                 Key::J => Some(Action::PlaySeam),
                 Key::F11 => Some(Action::ToggleProjection),
+                Key::R => Some(Action::ToggleSimulatedSize),
+                Key::V => Some(Action::ToggleSimulation),
                 // ? (no teclado brasileiro, Shift+/) ou F1: lista de atalhos
                 Key::Questionmark | Key::F1 => Some(Action::ToggleHelpPanel),
                 Key::Slash if modifiers.shift => Some(Action::ToggleHelpPanel),
@@ -570,8 +572,10 @@ mod tests {
         // p: barra de progresso; j: emenda do loop
         assert_eq!(main(Key::P, NONE), [Action::ToggleProgress]);
         assert_eq!(main(Key::J, NONE), [Action::PlaySeam]);
+        // v e r: a tela simulada
+        assert_eq!(main(Key::V, NONE), [Action::ToggleSimulation]);
+        assert_eq!(main(Key::R, NONE), [Action::ToggleSimulatedSize]);
         // Atalhos antigos não fazem mais nada
-        assert_eq!(main(Key::V, NONE), []);
         assert_eq!(main(Key::T, egui::Modifiers::COMMAND), []);
     }
 }

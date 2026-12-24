@@ -10,7 +10,7 @@ pub(super) fn kbd_job(job: &mut LayoutJob, key: &str) {
     let background = if FILES_CREATE.contains(&key) {
         KBD_CREATES
     } else if FILES_DELETE.contains(&key) {
-        RED
+        KBD_DELETES
     } else {
         KBD_BG
     };
@@ -124,6 +124,8 @@ pub const SHORTCUTS: &[(&str, &[Shortcut])] = &[
             (&["j"], "Tocar a emenda do loop"),
             (&["m"], "Monitores da projeção"),
             (&["F11"], "Projetar / parar"),
+            (&["v"], "Ver como na tela simulada / na tela real"),
+            (&["r"], "Tela simulada: o maior possível / tamanho real"),
             (&["Ctrl+M"], "Diagnóstico das telas"),
             (
                 &["Esc"],
@@ -142,7 +144,7 @@ pub const SHORTCUTS: &[(&str, &[Shortcut])] = &[
             (&["Home", "End"], "Primeiro / último vídeo"),
             (
                 &["+", "−"],
-                "Quadrinhos maiores / menores (também com Ctrl)",
+                "Miniaturas maiores / menores (também com Ctrl)",
             ),
         ],
     ),
@@ -218,6 +220,7 @@ pub(super) fn shortcuts(ui: &mut egui::Ui, has_videos: bool) {
 /// proporcional à presença dela no vídeo. Passando o mouse, mostra a família.
 pub(super) fn draw_palette(ui: &mut egui::Ui, colors: &crate::colors::VideoColors) {
     let size = Vec2::new(90.0, 16.0);
+    wrap_before(ui, size.x);
     let (rect, response) = ui.allocate_exact_size(size, egui::Sense::hover());
     let painter = ui.painter_at(rect);
     let mut x = rect.left();
@@ -298,19 +301,32 @@ pub(super) fn info_row(ui: &mut egui::Ui, state: &AppState, info: &VideoInfo, vi
         chips.push((Some("Nome:"), name.to_string()));
     }
     for (label, value) in chips {
-        egui::Frame::new()
-            .stroke(Stroke::new(1.5, ORANGE))
-            .corner_radius(CornerRadius::same(6))
-            .inner_margin(Margin::symmetric(8, 3))
-            .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 5.0;
-                    if let Some(label) = label {
-                        ui.label(RichText::new(label).color(NOTE_COLOR));
-                    }
-                    ui.label(RichText::new(value).strong().color(Color32::WHITE));
-                });
-            });
+        let label = label.map(|l| (l, NOTE_COLOR, false));
+        outline_chip(ui, ORANGE, &[label, Some((&value, Color32::WHITE, true))]);
+    }
+    // A tela simulada ligada (v): em amarelo, como no Ctrl+M, para não
+    // esquecer que os selos e a projeção não são os da tela de verdade. Na
+    // projeção, também como ela aparece (r troca)
+    if let Some((w, h)) = info.simulated {
+        let size = format!("{w}×{h}");
+        let mode = info.simulated_exact.map(|exact| {
+            let text = if exact {
+                "· tamanho real"
+            } else {
+                "· ampliada"
+            };
+            (text, NOTE_COLOR, false)
+        });
+        outline_chip(
+            ui,
+            YELLOW,
+            &[
+                Some(("Tela simulada:", NOTE_COLOR, false)),
+                Some((&size, YELLOW, true)),
+                mode,
+            ],
+        )
+        .on_hover_text("v volta à tela real; na projeção, r troca o tamanho");
     }
     let current = state.current_name().filter(|_| video);
     if current.is_none() {
@@ -393,7 +409,59 @@ fn number_job(text: &str) -> LayoutJob {
 
 /// Selo de alerta nos dados do vídeo (laranja: não casa com a tela;
 /// vermelho: arquivo pesado).
+/// Largura de um texto (uma linha), para medir um selo antes de desenhá-lo.
+fn text_width(ui: &egui::Ui, text: &str, size: f32) -> f32 {
+    ui.painter()
+        .layout_no_wrap(text.to_string(), FontId::proportional(size), Color32::WHITE)
+        .size()
+        .x
+}
+
+/// Numa linha que quebra (`horizontal_wrapped`), passa para a linha de
+/// baixo se um selo de `width` não cabe no resto desta: o egui só quebra
+/// textos soltos, e um selo (uma moldura) passaria da borda, cortado.
+fn wrap_before(ui: &mut egui::Ui, width: f32) {
+    let at_start = ui.cursor().min.x <= ui.max_rect().min.x + 1.0;
+    if !at_start && ui.available_size_before_wrap().x < width {
+        ui.end_row();
+    }
+}
+
+/// Selo só com a borda (os filtros ligados, a tela simulada): os pedaços
+/// (texto, cor, em negrito) lado a lado; os `None` ficam de fora.
+fn outline_chip(
+    ui: &mut egui::Ui,
+    border: Color32,
+    parts: &[Option<(&str, Color32, bool)>],
+) -> egui::Response {
+    const GAP: f32 = 5.0;
+    let parts: Vec<_> = parts.iter().flatten().collect();
+    let body = ui.style().text_styles[&egui::TextStyle::Body].size;
+    let text: f32 = parts.iter().map(|(t, _, _)| text_width(ui, t, body)).sum();
+    let gaps = GAP * parts.len().saturating_sub(1) as f32;
+    // A margem da moldura (8 de cada lado) e a espessura da borda
+    wrap_before(ui, text + gaps + 19.0);
+    egui::Frame::new()
+        .stroke(Stroke::new(1.5, border))
+        .corner_radius(CornerRadius::same(6))
+        .inner_margin(Margin::symmetric(8, 3))
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = GAP;
+                for (text, color, strong) in parts {
+                    let mut rich = RichText::new(*text).color(*color);
+                    if *strong {
+                        rich = rich.strong();
+                    }
+                    ui.label(rich);
+                }
+            });
+        })
+        .response
+}
+
 fn chip(ui: &mut egui::Ui, text: &str, fill: Color32, color: Color32) -> egui::Response {
+    wrap_before(ui, text_width(ui, text, 14.0) + 16.0);
     egui::Frame::new()
         .fill(fill)
         .corner_radius(CornerRadius::same(6))
@@ -410,9 +478,28 @@ const BAR_FILL: Color32 = Color32::from_rgba_unmultiplied_const(15, 15, 15, 230)
 
 /// Só a linha de informações, no canto da barra (Shift segurado nos modos
 /// "só indicadores" e "só vídeo").
-pub(super) fn draw_info_overlay(ctx: &egui::Context, state: &AppState, info: &VideoInfo) {
+/// `screen`: a área da cena (a tela toda, ou a tela simulada na projeção).
+pub(super) fn draw_info_overlay(
+    ctx: &egui::Context,
+    screen: Rect,
+    state: &AppState,
+    info: &VideoInfo,
+) {
+    // Até os indicadores do canto direito (desenhados antes, neste quadro):
+    // numa tela estreita, os dados quebram em mais linhas em vez de passar
+    // por cima deles
+    let width_id = indicators_width_id(ctx);
+    let indicators = ctx.data(|d| d.get_temp::<f32>(width_id)).unwrap_or(0.0);
+    let gap = if indicators > 0.0 {
+        indicators + 16.0
+    } else {
+        0.0
+    };
+    // A moldura tem 14 de margem de cada lado
+    let max_width = (screen.width() - 40.0 - gap - 28.0).max(200.0);
     let shown = egui::Area::new(egui::Id::unique("info-shift"))
-        .anchor(Align2::LEFT_BOTTOM, Vec2::new(20.0, -20.0))
+        .pivot(Align2::LEFT_BOTTOM)
+        .fixed_pos(screen.left_bottom() + Vec2::new(20.0, -20.0))
         .order(egui::Order::Foreground)
         .show(ctx, |ui| {
             egui::Frame::new()
@@ -420,7 +507,15 @@ pub(super) fn draw_info_overlay(ctx: &egui::Context, state: &AppState, info: &Vi
                 .corner_radius(CornerRadius::same(12))
                 .inner_margin(Margin::symmetric(14, 8))
                 .show(ui, |ui| {
-                    ui.horizontal(|ui| info_row(ui, state, info, true));
+                    ui.set_max_width(max_width);
+                    // Como na barra completa: cada linha da altura dos selos,
+                    // e cada texto inteiro (a linha quebra entre os itens)
+                    ui.horizontal_wrapped(|ui| {
+                        let body = ui.text_style_height(&egui::TextStyle::Body);
+                        ui.set_row_height(body.max(14.0) + 8.0);
+                        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+                        info_row(ui, state, info, true);
+                    });
                 });
         });
     note_bottom_bar(ctx, shown.response.rect);
@@ -438,8 +533,10 @@ pub fn draw_hud(
     let mut actions = Vec::new();
     let width = (screen.width() - 40.0).max(200.0);
 
+    // Na área da cena (na projeção da tela simulada, dentro dela)
     let shown = egui::Area::new(egui::Id::unique("hud"))
-        .anchor(Align2::LEFT_BOTTOM, Vec2::new(20.0, -20.0))
+        .pivot(Align2::LEFT_BOTTOM)
+        .fixed_pos(screen.left_bottom() + Vec2::new(20.0, -20.0))
         .order(egui::Order::Foreground)
         .show(ctx, |ui| {
             egui::Frame::new()
@@ -565,13 +662,25 @@ pub(super) enum Indicator {
 /// Modo "só indicadores" do H (e o Shift no "só vídeo"): indicadores
 /// compactos no canto inferior direito. Os ícones são
 /// desenhados com formas (não dependem de fontes de emoji do sistema).
-pub fn draw_indicators(ctx: &egui::Context, state: &AppState) {
+/// Onde a largura dos indicadores (canto de baixo à direita) fica guardada
+/// no quadro, para a linha de informações do Shift não passar por cima deles.
+/// (Uma por janela: a principal e cada projeção têm os seus.)
+fn indicators_width_id(ctx: &egui::Context) -> egui::Id {
+    egui::Id::unique(("indicadores-largura", ctx.viewport_id()))
+}
+
+pub fn draw_indicators(ctx: &egui::Context, screen: Rect, state: &AppState) {
     let icons = indicator_icons(&state.current_mark());
+    // O id fora do data_mut: calcular dentro (ctx.viewport_id()) trava o
+    // contexto, que o data_mut já está segurando
+    let width_id = indicators_width_id(ctx);
+    ctx.data_mut(|d| d.insert_temp(width_id, 0.0f32));
     if icons.is_empty() {
         return;
     }
     let shown = egui::Area::new(egui::Id::unique("indicadores"))
-        .anchor(Align2::RIGHT_BOTTOM, Vec2::new(-20.0, -20.0))
+        .pivot(Align2::RIGHT_BOTTOM)
+        .fixed_pos(screen.right_bottom() + Vec2::new(-20.0, -20.0))
         .order(egui::Order::Foreground)
         .interactable(false)
         .show(ctx, |ui| {
@@ -592,6 +701,8 @@ pub fn draw_indicators(ctx: &egui::Context, state: &AppState) {
                     });
                 });
         });
+    let width = shown.response.rect.width();
+    ctx.data_mut(|d| d.insert_temp(width_id, width));
     note_bottom_bar(ctx, shown.response.rect);
 }
 
@@ -786,16 +897,25 @@ pub fn identify_file(state: &AppState) -> Option<(String, String)> {
     Some((counter_label(state), name.to_string()))
 }
 
-pub fn draw_identify(ui: &mut egui::Ui, title: &str, info: &VideoInfo, file: Option<(&str, &str)>) {
+/// `simulated`: `info.screen` é a tela simulada (janela de monitores), e
+/// não o monitor: a resolução dela sai em amarelo.
+pub fn draw_identify(
+    ui: &mut egui::Ui,
+    title: &str,
+    info: &VideoInfo,
+    simulated: bool,
+    file: Option<(&str, &str)>,
+) {
     let rect = ui.max_rect();
     let painter = ui.painter();
     painter.rect_filled(rect, 0.0, Color32::BLACK);
     // Proporcional à tela, para ser legível de longe também no projetor; e
     // reduzido se não couber na largura (monitor em pé)
     let big = (rect.height() / 8.0).clamp(36.0, 160.0);
-    let (natural, _) = identify_lines(painter, title, info, big);
+    let (natural, _) = identify_lines(painter, title, info, simulated, big);
     let big = (big * (rect.width() * 0.9 / natural).min(1.0)).max(12.0);
-    let (_, (title, screen_line, video_line)) = identify_lines(painter, title, info, big);
+    let (_, (title, screen_line, video_line)) =
+        identify_lines(painter, title, info, simulated, big);
     let small = big * 0.35;
     let gray = NOTE_COLOR;
     let has_video = video_line.len() > 1;
@@ -856,8 +976,11 @@ fn identify_lines(
     painter: &egui::Painter,
     title: &str,
     info: &VideoInfo,
+    simulated: bool,
     big: f32,
 ) -> (f32, IdentifyLines) {
+    // A tela simulada em amarelo, para não passar pelo monitor de verdade
+    let screen_color = if simulated { YELLOW } else { Color32::WHITE };
     let small = big * 0.35;
     let gray = NOTE_COLOR;
     let galley = |text: String, size: f32, color: Color32| {
@@ -868,10 +991,10 @@ fn identify_lines(
     // Tela: "1920×1200 [16:10]", a proporção numa caixa contornada
     let screen_line = match info.screen {
         Some((w, h)) => vec![
-            Piece::plain(galley(format!("{w}×{h}"), big, Color32::WHITE)),
+            Piece::plain(galley(format!("{w}×{h}"), big, screen_color)),
             Piece::boxed(
-                galley(crate::aspect::label(w, h), big, Color32::WHITE),
-                Chip::Outline,
+                galley(crate::aspect::label(w, h), big, screen_color),
+                Chip::Outline(screen_color),
             ),
         ],
         None => vec![Piece::plain(galley(
@@ -903,8 +1026,9 @@ enum Chip {
     None,
     /// Selo laranja preenchido: não casa com a tela.
     Warning,
-    /// Caixa contornada em branco: a proporção da tela.
-    Outline,
+    /// Caixa contornada: a proporção da tela (em branco; na tela simulada,
+    /// em amarelo).
+    Outline(Color32),
 }
 
 struct Piece {
@@ -971,8 +1095,8 @@ fn draw_line(painter: &egui::Painter, cx: f32, y: f32, line: &[Piece], size: f32
                 painter.rect_filled(chip, radius, ORANGE);
                 x + pad.x
             }
-            Chip::Outline => {
-                let stroke = Stroke::new((size * 0.04).max(1.5), Color32::WHITE);
+            Chip::Outline(color) => {
+                let stroke = Stroke::new((size * 0.04).max(1.5), color);
                 painter.rect_stroke(chip, radius, stroke, egui::StrokeKind::Inside);
                 x + pad.x
             }
@@ -1415,6 +1539,12 @@ pub struct VideoInfo {
     /// Largura × altura da tela onde o vídeo é exibido (o projetor, quando
     /// projetando), em pixels físicos.
     pub screen: Option<(i32, i32)>,
+    /// A tela simulada (janela de monitores), se ligada: os selos comparam
+    /// com ela.
+    pub simulated: Option<(i32, i32)>,
+    /// Projetando com a tela simulada: se ela está no tamanho real (r) ou
+    /// ampliada, o maior possível.
+    pub simulated_exact: Option<bool>,
     /// Tamanho do arquivo, em bytes.
     pub bytes: Option<u64>,
     /// Duração, em segundos.
@@ -1512,7 +1642,7 @@ impl VideoInfo {
 
     /// A proporção do vídeo é outra que a da tela (ver [`crate::aspect::differs`]).
     pub fn aspect_differs(&self) -> bool {
-        match (self.size, self.screen) {
+        match (self.size, self.simulated.or(self.screen)) {
             (Some(video), Some(screen)) => crate::aspect::differs(video, screen),
             _ => false,
         }
@@ -1521,7 +1651,7 @@ impl VideoInfo {
     /// O vídeo é menor que a tela em alguma das medidas (1920×1080 numa tela
     /// 1920×1200 também): para preenchê-la, precisa ser ampliado.
     pub fn smaller_than_screen(&self) -> bool {
-        match (self.size, self.screen) {
+        match (self.size, self.simulated.or(self.screen)) {
             (Some((w, h)), Some((sw, sh))) => w < sw || h < sh,
             _ => false,
         }
@@ -1670,6 +1800,21 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(warns(on_ultrawide), (true, false));
+        // Simulando a tela da igreja (1280×800) num monitor ultrawide
+        let simulated = VideoInfo {
+            size: Some((1920, 1080)),
+            screen: Some((3440, 1440)),
+            simulated: Some((1280, 800)),
+            ..Default::default()
+        };
+        assert_eq!(warns(simulated), (false, true));
+        let simulated = VideoInfo {
+            size: Some((1280, 720)),
+            screen: Some((3440, 1440)),
+            simulated: Some((1280, 800)),
+            ..Default::default()
+        };
+        assert_eq!(warns(simulated), (true, true));
         // Sem saber a tela, nada de alerta
         let unknown = VideoInfo {
             size: Some((640, 480)),

@@ -1,7 +1,18 @@
 //! Janelas sobre o vídeo: monitores (m), fonte (t f), texto (t e),
-//! filtros (V), apagar os excluídos (Shift+X) e configurações (Ctrl+,).
+//! filtros (f), apagar os excluídos (Shift+X) e configurações (Ctrl+,).
 
 use super::*;
+
+/// A tela simulada, como a janela de monitores a mostra e muda.
+#[derive(Clone, Copy, PartialEq)]
+pub struct SimulatedScreen {
+    /// Ligada (v).
+    pub on: bool,
+    /// Largura e altura, em pixels.
+    pub size: (i32, i32),
+    /// Na projeção, no tamanho real (r), e não o maior possível.
+    pub exact: bool,
+}
 
 /// Janela (tecla M) para escolher os monitores de projeção.
 pub fn draw_monitor_panel(
@@ -11,6 +22,7 @@ pub fn draw_monitor_panel(
     monitor_error: Option<&str>,
     selected: &mut [bool],
     projecting: bool,
+    simulated: &mut SimulatedScreen,
 ) -> Vec<Action> {
     let mut actions = Vec::new();
     egui::Window::new("Monitores de projeção")
@@ -37,6 +49,9 @@ pub fn draw_monitor_panel(
                         .color(NOTE_COLOR),
                 );
             }
+            ui.separator();
+            // A tela simulada: os selos e a projeção como na tela do culto
+            simulated_screen_choice(ui, simulated);
             ui.separator();
             ui.horizontal(|ui| {
                 if projecting {
@@ -772,6 +787,54 @@ pub fn draw_settings_panel(
     } else {
         (new != *settings).then_some(SettingsEvent::Changed(new))
     }
+}
+
+/// Resoluções comuns de projetores e telas, para escolher com um clique.
+const COMMON_SCREENS: &[(i32, i32)] = &[
+    (1024, 768),
+    (1280, 720),
+    (1280, 800),
+    (1366, 768),
+    (1920, 1080),
+    (1920, 1200),
+];
+
+/// Na janela de monitores: liga e desliga a tela simulada, a resolução dela
+/// e como ela aparece na projeção. Desligada, as escolhas continuam à vista
+/// (apagadas) e guardadas.
+fn simulated_screen_choice(ui: &mut egui::Ui, sim: &mut SimulatedScreen) {
+    ui.checkbox(&mut sim.on, "Simular outra tela");
+    ui.add_enabled_ui(sim.on, |ui| {
+        let (w, h) = &mut sim.size;
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            ui.add(egui::DragValue::new(w).range(320..=7680).suffix(" largura"));
+            ui.label("×");
+            ui.add(egui::DragValue::new(h).range(240..=4320).suffix(" altura"));
+            ui.label(RichText::new(crate::aspect::label(*w, *h)).color(NOTE_COLOR));
+        });
+        ui.add_space(4.0);
+        ui.horizontal_wrapped(|ui| {
+            for &(cw, ch) in COMMON_SCREENS {
+                let chosen = (*w, *h) == (cw, ch);
+                if ui.selectable_label(chosen, format!("{cw}×{ch}")).clicked() {
+                    (*w, *h) = (cw, ch);
+                }
+            }
+        });
+        // Como os botões das resoluções: o escolhido em azul (o mesmo que o r)
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            ui.label("Na projeção (r):");
+            ui.selectable_value(&mut sim.exact, false, "o maior possível");
+            ui.selectable_value(&mut sim.exact, true, "tamanho real");
+        });
+    });
+    ui.label(
+        RichText::new("v liga e desliga a simulação; r troca o tamanho na projeção")
+            .size(12.0)
+            .color(NOTE_COLOR),
+    );
 }
 
 /// Aba Vídeo: quem decodifica e a suavização, para computadores modestos.

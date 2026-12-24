@@ -89,6 +89,16 @@ pub fn setup_fonts(ctx: &egui::Context, font: Option<&FontChoice>) -> Result<(),
     result
 }
 
+/// Onde fica a tela simulada (largura, altura em pixels físicos) dentro da
+/// área da projeção: na mesma proporção, o maior possível, ou (`exact`) no
+/// tamanho real, se couber. Sempre centralizada.
+pub fn simulated_frame(area: Rect, sim: (i32, i32), ppp: f32, exact: bool) -> Rect {
+    let sim = Vec2::new(sim.0.max(1) as f32, sim.1.max(1) as f32);
+    let fit = (area.width() / sim.x).min(area.height() / sim.y);
+    let scale = if exact { (1.0 / ppp).min(fit) } else { fit };
+    Rect::from_center_size(area.center(), sim * scale)
+}
+
 /// Desenha vídeo, escurecimento e letra. Usado pela janela principal e pelas
 /// de projeção. O vídeo preenche a área (como `object-fit: cover`) ou, com o
 /// S, fica no tamanho original (ver [`video_rect`]); `screen` é a tela de
@@ -239,6 +249,24 @@ pub fn draw_exclusion_border(painter: &egui::Painter, rect: Rect) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tela_simulada_dentro_da_projecao() {
+        // 1280×800 num ultrawide 3440×1440
+        let area = Rect::from_min_size(Pos2::ZERO, Vec2::new(3440.0, 1440.0));
+        let fit = simulated_frame(area, (1280, 800), 1.0, false);
+        assert_eq!(fit.size(), Vec2::new(2304.0, 1440.0));
+        assert_eq!(fit.center(), area.center());
+        let exact = simulated_frame(area, (1280, 800), 1.0, true);
+        assert_eq!(exact.size(), Vec2::new(1280.0, 800.0));
+        // Com escala 2 (tela HiDPI), 1280 pixels são 640 pontos
+        let exact = simulated_frame(area, (1280, 800), 2.0, true);
+        assert_eq!(exact.size(), Vec2::new(640.0, 400.0));
+        // Maior que o monitor: o tamanho real não cabe, fica o maior possível
+        let small = Rect::from_min_size(Pos2::ZERO, Vec2::new(1280.0, 720.0));
+        let exact = simulated_frame(small, (1920, 1080), 1.0, true);
+        assert_eq!(exact.size(), Vec2::new(1280.0, 720.0));
+    }
 
     fn fhd() -> Rect {
         Rect::from_min_size(Pos2::ZERO, Vec2::new(1920.0, 1080.0))

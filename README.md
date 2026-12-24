@@ -36,10 +36,11 @@ favorito, excluir, "precisa escurecer", "deixar mais devagar"...
   o vídeo está numa barra fina (p) e toca só a volta do loop (j), para
   conferir se o fim emenda bem com o começo.
 - Projeta em tela cheia no monitor ou projetor escolhido (F11), preenchendo a
-  tela ou no tamanho original do vídeo (s).
+  tela ou no tamanho original do vídeo (s). Também simula a tela do culto
+  (v), para ver o vídeo como ele vai ficar lá sem estar com ela.
 - Filtra os vídeos pela avaliação (favoritos, excluídos, não avaliados), pelo
   tipo (fundos ou contadores), pela emenda do loop (com ou sem corte) e pela
-  cor dominante (Azul, Roxo, Vermelho...).
+  cor dominante (Azul, Roxo, Vermelho...), e busca pelo nome (/).
 - Apaga de uma vez os vídeos marcados para excluir.
 
 As marcações ficam num arquivo `curadoria.json` **dentro da pasta dos vídeos**.
@@ -122,7 +123,7 @@ Segurar o Shift junto não muda nada, menos em cinco: **Shift+X**, **Shift+F**,
 | / | Busca pelo nome (veja Filtros) |
 | Shift+F | Desliga todos os filtros e a busca |
 | Ctrl+O | Trocar a pasta dos vídeos |
-| Ctrl+Clique | Abre a pasta no gerenciador de arquivos (Explorer, no Windows) com o vídeo selecionado. Na galeria, vale o quadrinho clicado |
+| Ctrl+Clique | Abre a pasta no gerenciador de arquivos (Explorer, no Windows) com o vídeo selecionado. Na galeria, vale a miniatura clicada |
 | Shift+Clique | O mesmo, com todos os vídeos que passam pelos filtros selecionados: por exemplo, filtre os favoritos e arraste-os de lá para o Holyrics (ou outro programa) |
 | Ctrl+, | Configurações: alerta de taxa de bits, análise dos vídeos e decodificação do vídeo |
 
@@ -155,6 +156,8 @@ aparecem em verde, e a que apaga, em vermelho)
 | j | Toca a emenda do loop: os 2 últimos segundos e os 2 primeiros, e para. Apertar j de novo repete; ← → passam para a emenda do próximo; Esc volta ao loop normal (veja Emenda do loop) |
 | m | Escolher os monitores da projeção (padrão: os secundários). Com a janela aberta, as teclas 1, 2, 3… ligam e desligam cada monitor |
 | F11 | Projetar / parar a projeção |
+| v | Liga e desliga a tela simulada: ver como na tela do culto ou na tela real (veja Simular a tela do culto) |
+| r | Tela simulada na projeção: o maior possível / tamanho real |
 | Ctrl+M | Diagnóstico das telas (veja Dados do vídeo e da tela). Ctrl+M de novo ou Esc sai |
 | Esc | Volta um passo: sai do diagnóstico das telas ou do menu de texto; fecha a janela aberta; sai do modo emenda (j); sai da galeria (ou volta para ela, se o vídeo foi aberto por lá); para a projeção. Não fecha o app: para sair, feche a janela |
 | ? ou F1 | Lista de todos os atalhos (teclas e cliques). Esc ou ? de novo fecha |
@@ -184,7 +187,7 @@ ajuste aplicado, para você ver se fica bom:
 | b | **letra-preta** | Fundo claro, que pede letra preta | A letra fica preta (veja A letra) |
 
 Nos modos mais discretos do h, as marcações aparecem como ícones no canto
-inferior direito, e também em cada quadrinho da galeria:
+inferior direito, e também em cada miniatura da galeria:
 
 <img src="docs/screenshots/indicadores.png" width="216" alt="Indicadores: estrela (favorito), lua (escurecer) e tartaruga (devagar)">
 
@@ -242,7 +245,9 @@ projeção.
 
 Na janela de monitores, cada um aparece com a resolução e a proporção (16:9,
 21:9...), e as teclas **1**, **2**, **3**… ligam e desligam cada um. Monitores
-em pé (girados) aparecem com a proporção em pé (9:16, 10:16...).
+em pé (girados) aparecem com a proporção em pé (9:16, 10:16...). A mesma
+janela tem **Simular outra tela**, para ver o vídeo como na tela do culto
+(veja Simular a tela do culto).
 
 <img src="docs/screenshots/monitores.png" width="450" alt="Janela de monitores (m): lista dos monitores com resolução, proporção e posição, as teclas 1, 2, 3… para ligar e desligar cada um, e o botão Projetar (F11)">
 
@@ -283,6 +288,30 @@ a proporção dele e, embaixo, as do vídeo atual, com os mesmos selos laranja.
 ← → continuam trocando de vídeo, para comparar. Ctrl+M de novo ou Esc sai.
 
 <img src="docs/screenshots/diagnostico.png" width="600" alt="Diagnóstico das telas (Ctrl+M) no monitor 1 (eDP-1): a tela é 1920×1200, proporção 16:10; embaixo, o vídeo 1920×1080 e 16:9, os dois em selo laranja porque não casam com a tela">
+
+### Simular a tela do culto
+
+Os selos comparam o vídeo com a tela onde ele aparece, mas o que importa é a
+tela do culto. Para fazer a curadoria pensando nela sem estar lá, marque
+**Simular outra tela** na janela de monitores (**m**) e escolha a resolução
+dela (por exemplo, a 1280×800 do projetor da igreja), num dos botões ou
+digitando a largura e a altura.
+
+- **Os selos** de resolução e proporção passam a comparar o vídeo com a tela
+  simulada, em qualquer monitor, e a barra mostra o selo amarelo **Tela
+  simulada: 1280×800**. Na janela principal, o vídeo continua aparecendo como
+  sempre.
+- **Na projeção (F11)**, a tela simulada aparece como um retângulo no meio de
+  cada monitor projetado, com preto em volta: o vídeo, a letra e a barra
+  ficam dentro dele, cortados e posicionados como na tela do culto.
+- **r** troca entre a mesma proporção, o maior possível (o padrão), e o
+  tamanho real, em pixels. A janela de monitores e o selo da barra mostram
+  qual está valendo ("ampliada" ou "tamanho real").
+- **v** liga e desliga a simulação a qualquer momento, para comparar com a
+  tela de verdade sem mexer na escolha dos monitores. Desligar não esquece a
+  resolução escolhida.
+- **Ctrl+M** mostra o tamanho do retângulo da tela simulada em amarelo, com o
+  monitor de verdade no título.
 
 ## Vídeos pesados
 
@@ -330,7 +359,7 @@ traz esta mesma tabela e o nível do alerta:
 - **Desligado:** a taxa continua na barra, mas nunca em vermelho.
 
 Na galeria, os vídeos pesados ganham o selo vermelho com a taxa no canto de
-baixo à esquerda do quadrinho. Para isso, ao abrir a galeria o app mede os
+baixo à esquerda da miniatura. Para isso, ao abrir a galeria o app mede os
 vídeos da pasta em segundo plano (com o ffprobe); numa pasta grande, os selos
 podem levar alguns segundos para aparecer.
 
@@ -356,7 +385,7 @@ o arquivo incompleto.
 Alguns vídeos de fundo vêm com música. No culto, ela tocaria junto com a banda
 (ou atrapalharia quem esquecer de tirar o som no Holyrics). O app não toca o
 som dos vídeos, mas avisa: os que têm som ganham um **selo vermelho "com som"**
-na barra e no quadrinho da galeria (embaixo à esquerda, ao lado da taxa de
+na barra e na miniatura da galeria (embaixo à esquerda, ao lado da taxa de
 bits).
 
 Quem descobre é a **análise dos vídeos** (veja Cores dos vídeos): ela mede o
@@ -420,25 +449,25 @@ esperado. A medida aponta os casos claros; nos que ficam perto do limite, o
 ## Galeria
 
 Aperte **g** para ver vários vídeos tocando ao mesmo tempo numa grade, já com a
-letra em miniatura (do jeito que vai ficar no telão, só que menor), as
-marcações e o efeito de escurecer e devagar em cada quadrinho. Ela segue os
-filtros (f) e aparece também em todos os projetores. As marcações dos
-quadrinhos seguem o modo do h (e o Shift), e o l esconde a letra, como na tela
+letra (do jeito que vai ficar no telão, só que menor), as
+marcações e o efeito de escurecer e devagar em cada miniatura. Ela segue os
+filtros (f) e aparece também em todos os projetores. As marcações das
+miniaturas seguem o modo do h (e o Shift), e o l esconde a letra, como na tela
 normal. Enquanto a galeria está aberta, o vídeo grande fica pausado. Os
 vídeos pesados aparecem com a taxa de bits num selo vermelho, embaixo à
 esquerda (veja Vídeos pesados), e os que dão um pulo na volta do loop com o
 selo roxo "corte no loop", embaixo à direita (veja Emenda do loop).
 
-![Galeria em grade 4×3: o quadrinho escolhido tem borda branca, os marcados para excluir têm borda vermelha, e cada um mostra as suas marcações (estrela de favorito, lua de escurecer)](docs/screenshots/galeria.jpg)
+![Galeria em grade 4×3: a miniatura escolhida tem borda branca, as marcadas para excluir têm borda vermelha, e cada uma mostra as suas marcações (estrela de favorito, lua de escurecer)](docs/screenshots/galeria.jpg)
 
 | Tecla | Na galeria |
 |---|---|
 | Setas (ou um clique) | Escolhem o vídeo (passando da borda, vira a página) |
 | PageUp / PageDown, Home / End | Página anterior / seguinte, primeiro / último vídeo |
-| + / − (ou Ctrl++ / Ctrl+−) | Quadrinhos maiores ou menores: 2x2, 3x2, 4x3 (padrão), 5x4, 6x4, 8x6, 10x8. O app lembra a grade escolhida para a próxima vez |
+| + / − (ou Ctrl++ / Ctrl+−) | Miniaturas maiores ou menores: 2x2, 3x2, 4x3 (padrão), 5x4, 6x4, 8x6, 10x8. O app lembra a grade escolhida para a próxima vez |
 | Enter (ou dois cliques) | Abre o vídeo em tamanho real; Esc volta para a grade |
 | Espaço, x, e, d, c, b | Marcam o vídeo selecionado, como na tela normal |
-| Ctrl+Clique / Shift+Clique | O quadrinho clicado / os vídeos filtrados, selecionados no gerenciador de arquivos |
+| Ctrl+Clique / Shift+Clique | A miniatura clicada / os vídeos filtrados, selecionados no gerenciador de arquivos |
 | g ou Esc | Volta para a tela normal |
 
 Tocar os vídeos originais em grade seria pesado demais (cada um é decodificado

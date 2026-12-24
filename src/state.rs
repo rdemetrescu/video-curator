@@ -49,6 +49,11 @@ pub enum Action {
     ToggleProjection,
     /// Fecha a projeção em todos os monitores.
     StopProjection,
+    /// v: liga e desliga a tela simulada (a da janela de monitores).
+    ToggleSimulation,
+    /// r: na projeção com a tela simulada, troca entre o tamanho real dela
+    /// (em pixels) e a mesma proporção, o maior possível.
+    ToggleSimulatedSize,
     /// Esc: fecha a janela aberta, sai da galeria ou para a projeção (nunca
     /// fecha o app).
     Escape,
@@ -882,6 +887,8 @@ impl AppState {
             Action::BiggerLyrics => self.resize_lyrics(1),
             Action::SmallerLyrics => self.resize_lyrics(-1),
             Action::ToggleProjection
+            | Action::ToggleSimulatedSize
+            | Action::ToggleSimulation
             | Action::StopProjection
             | Action::Escape
             | Action::ToggleMonitorPanel

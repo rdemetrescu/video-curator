@@ -45,8 +45,11 @@ const PURPLE: Color32 = Color32::from_rgb(0x93, 0x33, 0xea);
 const TEAL: Color32 = Color32::from_rgb(0x0d, 0x94, 0x88);
 const ERROR_RED: Color32 = Color32::from_rgb(0xf8, 0x71, 0x71);
 const KBD_BG: Color32 = Color32::from_rgb(0x33, 0x33, 0x33);
-/// Fundo das teclas que gravam arquivos novos (Shift+C, Shift+S).
-const KBD_CREATES: Color32 = Color32::from_rgb(0x15, 0x80, 0x3d);
+/// Fundo das teclas que gravam arquivos novos (Shift+C, Shift+S) e da que
+/// apaga (Shift+X): tons escuros, para o texto branco se ler bem e não
+/// gritarem mais que as outras teclas.
+const KBD_CREATES: Color32 = Color32::from_rgb(0x16, 0x65, 0x34);
+const KBD_DELETES: Color32 = Color32::from_rgb(0x99, 0x1b, 0x1b);
 const BORDER_GRAY: Color32 = Color32::from_rgb(0x55, 0x55, 0x55);
 
 /// O que as janelas de projeção precisam para desenhar o mesmo quadro.
@@ -149,12 +152,12 @@ pub fn draw_main(
     }
     match state.display_mode {
         DisplayMode::Full => actions.extend(draw_hud(ui.ctx(), rect, state, info, extra_error)),
-        DisplayMode::Indicators => draw_indicators(ui.ctx(), state),
-        DisplayMode::VideoOnly if peek => draw_indicators(ui.ctx(), state),
+        DisplayMode::Indicators => draw_indicators(ui.ctx(), rect, state),
+        DisplayMode::VideoOnly if peek => draw_indicators(ui.ctx(), rect, state),
         DisplayMode::VideoOnly => {}
     }
     if peek && state.display_mode != DisplayMode::Full {
-        draw_info_overlay(ui.ctx(), state, info);
+        draw_info_overlay(ui.ctx(), rect, state, info);
     }
     if let Some(progress) = scene.progress {
         draw_progress(ui.ctx(), rect, progress);

@@ -125,6 +125,20 @@ pub struct Settings {
     pub suavizacao: bool,
     /// Grade da galeria (colunas, linhas): a última escolhida com + e −.
     pub galeria: (usize, usize),
+    /// Simular outra tela: os selos de resolução e proporção comparam o
+    /// vídeo com `resolucao_simulada`, e não com a tela onde ele aparece, e a
+    /// projeção a mostra num retângulo. Para fazer a curadoria pensando na
+    /// tela do culto. Desligar não esquece a resolução.
+    pub simular_tela: bool,
+    /// A resolução da tela simulada (largura, altura), em pixels.
+    pub resolucao_simulada: (i32, i32),
+}
+
+impl Settings {
+    /// A tela simulada, se a simulação está ligada.
+    pub fn simulated(&self) -> Option<(i32, i32)> {
+        self.simular_tela.then_some(self.resolucao_simulada)
+    }
 }
 
 impl Default for Settings {
@@ -136,6 +150,8 @@ impl Default for Settings {
             decodificacao: Decoding::default(),
             suavizacao: true,
             galeria: (4, 3),
+            simular_tela: false,
+            resolucao_simulada: (1280, 800),
         }
     }
 }
@@ -177,11 +193,13 @@ mod tests {
             decodificacao: Decoding::Copia,
             suavizacao: false,
             galeria: (8, 6),
+            simular_tela: true,
+            resolucao_simulada: (1366, 768),
         };
         let json = serde_json::to_string(&s).unwrap();
         assert_eq!(
             json,
-            r#"{"alerta_bitrate":"folgado","analise_automatica":"perguntar","progresso":true,"decodificacao":"copia","suavizacao":false,"galeria":[8,6]}"#
+            r#"{"alerta_bitrate":"folgado","analise_automatica":"perguntar","progresso":true,"decodificacao":"copia","suavizacao":false,"galeria":[8,6],"simular_tela":true,"resolucao_simulada":[1366,768]}"#
         );
         assert_eq!(serde_json::from_str::<Settings>(&json).unwrap(), s);
         // Arquivo vazio ou de versão antiga: o padrão (perguntar antes)
@@ -191,5 +209,7 @@ mod tests {
         assert_eq!(old.decodificacao, Decoding::Automatico);
         assert!(old.suavizacao);
         assert_eq!(old.galeria, (4, 3));
+        assert_eq!(old.simulated(), None);
+        assert_eq!(old.resolucao_simulada, (1280, 800));
     }
 }

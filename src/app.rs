@@ -73,6 +73,9 @@ struct Core {
     identify: bool,
     /// Menu de teclas aberto (t), mostrado em todas as janelas.
     menu: view::Menu,
+    /// Na projeção com a tela simulada: ela no tamanho real, em pixels (r),
+    /// em vez de na mesma proporção, o maior possível.
+    simulated_exact: bool,
     /// A busca pelo nome de antes do /, para o Esc voltar a ela.
     search_before: Option<String>,
     /// Espiar sempre, como se o Shift estivesse segurado
@@ -458,6 +461,40 @@ impl Core {
                 }
             }
             Action::StopProjection => self.projection.active = false,
+            Action::ToggleSimulation => {
+                self.settings.simular_tela = !self.settings.simular_tela;
+                self.save_settings();
+                let (w, h) = self.settings.resolucao_simulada;
+                let msg = if self.settings.simular_tela {
+                    format!("Vendo como na tela simulada, {w}×{h} (v volta à tela real)")
+                } else {
+                    "Vendo na tela real (v simula a outra tela)".to_string()
+                };
+                self.toast(ctx, msg);
+                self.repaint_everywhere(ctx);
+            }
+            Action::ToggleSimulatedSize => {
+                // Como na janela de monitores: dá para escolher antes de
+                // projetar; só vale na projeção
+                let msg = match self.settings.simulated() {
+                    None => "r: só com a tela simulada ligada (v)".to_string(),
+                    Some((w, h)) => {
+                        self.simulated_exact = !self.simulated_exact;
+                        let size = if self.simulated_exact {
+                            format!("no tamanho real ({w}×{h} pixels)")
+                        } else {
+                            format!("{w}×{h}, o maior possível")
+                        };
+                        let later = if self.projection.active {
+                            ""
+                        } else {
+                            " (vale na projeção, F11)"
+                        };
+                        format!("Tela simulada {size}{later}")
+                    }
+                };
+                self.toast(ctx, msg);
+            }
             // Esc sai primeiro do diagnóstico das telas (Ctrl+M), que cobre tudo
             Action::Escape if self.identify => self.identify = false,
             // Esc fecha primeiro a lista de atalhos, voltando à janela de baixo
@@ -642,9 +679,7 @@ impl Core {
             }
             Action::ToggleProgress => {
                 self.settings.progresso = !self.settings.progresso;
-                if let Err(e) = crate::settings::save(&self.settings) {
-                    eprintln!("⚠️  configurações: {e}");
-                }
+                self.save_settings();
                 let on = if self.settings.progresso {
                     "ligada"
                 } else {
@@ -706,9 +741,7 @@ impl Core {
             // A próxima vez a galeria abre nesta grade
             if self.settings.galeria != (cols, rows) {
                 self.settings.galeria = (cols, rows);
-                if let Err(e) = crate::settings::save(&self.settings) {
-                    eprintln!("⚠️  configurações: {e}");
-                }
+                self.save_settings();
             }
         }
         if action == Action::ToggleFill {
@@ -840,15 +873,46 @@ impl Core {
             // durante a projeção) e compara o vídeo com ela
             let mut info = self.video_info(false);
             let (title, screen) = self.projection.identify(&ctx);
-            info.screen = screen;
+            let sim = self.settings.simulated();
+            info.simulated = sim;
+            // Com a tela simulada, mostra ela (em amarelo), e o título diz qual
+            // é o monitor de verdade
+            info.screen = sim.or(screen);
+            let title = match (sim, screen) {
+                (Some(_), Some((w, h))) => format!("Tela simulada · {title} é {w}×{h}"),
+                (Some(_), None) => format!("Tela simulada · {title}"),
+                (None, _) => title,
+            };
             let file = view::identify_file(held.as_ref().unwrap_or(&self.state));
             let file = file.as_ref().map(|(c, n)| (c.as_str(), n.as_str()));
-            view::draw_identify(ui, &title, &info, file);
+            // Na projeção, dentro do retângulo da tela simulada, como o resto,
+            // com o tamanho dele na tela, em pixels: o da tela simulada só no
+            // tamanho real (r); ampliada, o de verdade (os selos do vídeo
+            // continuam comparando com a simulada)
+            let frame = self.simulated_frame(&ctx, ui.max_rect());
+            let title = match frame {
+                Some((rect, s)) => {
+                    let px = rect.size() * ctx.pixels_per_point();
+                    let shown = (px.x.round() as i32, px.y.round() as i32);
+                    info.screen = Some(shown);
+                    if shown == s {
+                        title
+                    } else {
+                        format!("{title} · ampliada de {}×{}", s.0, s.1)
+                    }
+                }
+                None => title,
+            };
+            in_frame(ui, frame.map(|(rect, _)| rect), |ui| {
+                view::draw_identify(ui, &title, &info, sim.is_some(), file)
+            });
             return;
         }
         let gallery = self.gallery_view();
         let mut info = self.video_info(gallery.is_some());
         info.screen = self.projection.screen_for(&ctx);
+        info.simulated = self.settings.simulated();
+        info.simulated_exact = self.projection.active.then_some(self.simulated_exact);
         let playback_error = self.player.as_ref().and_then(|p| p.last_error());
         let extra_error = if show_errors {
             self.player_error
@@ -860,15 +924,24 @@ impl Core {
             None
         };
         let peek = self.always_peek || self.peek.is_some();
-        let mut clicked = view::draw_main(
-            ui,
-            held.as_ref().unwrap_or(&self.state),
-            scene,
-            gallery.as_ref(),
-            peek,
-            &info,
-            extra_error,
-        );
+        // Na projeção com a tela simulada, tudo (vídeo, letra, barra) cabe
+        // num retângulo da tela simulada, com preto em volta: como ficaria
+        // na tela do culto
+        let frame = self.simulated_frame(&ctx, ui.max_rect());
+        if let Some((_, sim)) = frame {
+            info.screen = Some(sim);
+        }
+        let mut clicked = in_frame(ui, frame.map(|(rect, _)| rect), |ui| {
+            view::draw_main(
+                ui,
+                held.as_ref().unwrap_or(&self.state),
+                scene,
+                gallery.as_ref(),
+                peek,
+                &info,
+                extra_error,
+            )
+        });
         if let Some(primary) = self.panels_role(ctx.viewport_id()) {
             clicked.extend(self.draw_panels(&ctx, primary));
         }
@@ -1195,6 +1268,12 @@ impl Core {
     fn draw_panels(&mut self, ctx: &egui::Context, primary: bool) -> Vec<Action> {
         let mut clicked = Vec::new();
         if self.panels.monitor {
+            let before = view::SimulatedScreen {
+                on: self.settings.simular_tela,
+                size: self.settings.resolucao_simulada,
+                exact: self.simulated_exact,
+            };
+            let mut simulated = before;
             clicked.extend(view::draw_monitor_panel(
                 ctx,
                 &mut self.panels.monitor,
@@ -1202,7 +1281,17 @@ impl Core {
                 self.projection.monitor_error.as_deref(),
                 &mut self.projection.selected,
                 self.projection.active,
+                &mut simulated,
             ));
+            if simulated != before {
+                self.simulated_exact = simulated.exact;
+                if (simulated.on, simulated.size) != (before.on, before.size) {
+                    self.settings.simular_tela = simulated.on;
+                    self.settings.resolucao_simulada = simulated.size;
+                    self.save_settings();
+                }
+                self.repaint_everywhere(ctx);
+            }
         }
         if self.panels.text {
             let (_, index, total) = self.slides.current(ctx, self.state.style());
@@ -1409,6 +1498,30 @@ impl Core {
     }
 
     /// Abre, troca ou fecha o menu de teclas (aparece em todas as janelas).
+    /// Grava as configurações (uma mudança feita por tecla ou na janela de
+    /// monitores); se não der, avisa no terminal e segue com elas na memória.
+    fn save_settings(&self) {
+        if let Err(e) = crate::settings::save(&self.settings) {
+            eprintln!("⚠️  configurações: {e}");
+        }
+    }
+
+    /// Na projeção com a tela simulada ligada: o retângulo dela dentro da
+    /// janela (`area`) e a resolução simulada. Na janela principal, nenhum: lá
+    /// só os selos comparam com ela.
+    fn simulated_frame(
+        &self,
+        ctx: &egui::Context,
+        area: egui::Rect,
+    ) -> Option<(egui::Rect, (i32, i32))> {
+        let sim = self.settings.simulated()?;
+        if ctx.viewport_id() == egui::ViewportId::ROOT {
+            return None;
+        }
+        let frame = view::simulated_frame(area, sim, ctx.pixels_per_point(), self.simulated_exact);
+        Some((frame, sim))
+    }
+
     fn set_menu(&mut self, ctx: &egui::Context, menu: view::Menu) {
         self.menu = menu;
         self.repaint_everywhere(ctx);
@@ -1617,10 +1730,11 @@ impl Core {
                     bytes,
                     fps: p.fps(),
                     duration: p.duration(),
-                    screen: None,
                     bitrate_alert: self.settings.alerta_bitrate,
                     loop_cut,
                     audio,
+                    // A tela entra depois, conforme a janela
+                    ..Default::default()
                 };
                 self.shown_info = Some(info);
                 info
@@ -1638,10 +1752,10 @@ impl Core {
                     bytes,
                     fps: probe.fps,
                     duration: probe.duration,
-                    screen: None,
                     bitrate_alert: self.settings.alerta_bitrate,
                     loop_cut,
                     audio,
+                    ..Default::default()
                 }
             }
         }
@@ -1663,10 +1777,8 @@ impl Core {
                         bytes: Some(bytes),
                         fps: p.fps,
                         duration: p.duration,
-                        screen: None,
                         bitrate_alert: self.settings.alerta_bitrate,
-                        loop_cut: None,
-                        audio: None,
+                        ..Default::default()
                     }
                     .heavy()
                 }),
@@ -1948,6 +2060,7 @@ impl CuratorApp {
             identify: false,
             menu: view::Menu::None,
             search_before: None,
+            simulated_exact: false,
             always_peek: std::env::var("VIDEO_CURATOR_PEEK").is_ok_and(|v| v == "1"),
             file_size: None,
             shown_info: None,
@@ -2015,6 +2128,25 @@ fn projection_ui(ui: &mut egui::Ui, cell: &CoreCell) {
         ctx.set_cursor_icon(egui::CursorIcon::None);
     }
     core.draw_screen(ui, &scene, false);
+}
+
+/// Desenha `draw` dentro de `frame` (a tela simulada na projeção), com preto
+/// em volta; sem `frame`, na janela toda.
+fn in_frame<R>(
+    ui: &mut egui::Ui,
+    frame: Option<egui::Rect>,
+    draw: impl FnOnce(&mut egui::Ui) -> R,
+) -> R {
+    let Some(frame) = frame else {
+        return draw(ui);
+    };
+    ui.painter()
+        .rect_filled(ui.max_rect(), 0.0, egui::Color32::BLACK);
+    ui.scope_builder(egui::UiBuilder::new().max_rect(frame), |ui| {
+        ui.set_clip_rect(frame);
+        draw(ui)
+    })
+    .inner
 }
 
 impl eframe::App for CuratorApp {
