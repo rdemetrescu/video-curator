@@ -350,6 +350,7 @@ pub(super) fn family_color(name: &str) -> Color32 {
         "Rosa" => "#ec4899",
         "Vermelho" => "#dc2626",
         "Laranja" => "#ea7a0c",
+        "Bege" => "#c8a47e",
         "Amarelo" => "#eab308",
         "Verde" => "#16a34a",
         "Ciano" => "#06b6d4",

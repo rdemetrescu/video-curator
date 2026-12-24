@@ -486,7 +486,7 @@ direto para o vizinho.
 
 A **análise** tira 8 quadros de cada vídeo e calcula o brilho, a paleta e a
 família de cor (e, na mesma passada, mede a emenda do loop e se o vídeo tem
-som; veja Emenda do loop e Vídeos com som): Azul, Roxo, Vermelho, Laranja, Amarelo, Verde, Ciano, Rosa ou
+som; veja Emenda do loop e Vídeos com som): Azul, Roxo, Vermelho, Laranja, Bege, Amarelo, Verde, Ciano, Rosa ou
 Sem cor. Leva de uma fração de segundo a alguns segundos por vídeo, roda em
 segundo plano (o canto de cima à direita mostra o andamento) e usa só metade
 dos núcleos do computador, para não atrapalhar o vídeo que está tocando. O
@@ -512,8 +512,12 @@ pendrive protegido, por exemplo), a análise vale enquanto o app estiver
 aberto.
 
 A família de cor vem só das partes coloridas do vídeo. Uma galáxia escura com
-estrelas azuladas fica em "Azul". Em "Sem cor" ficam só os vídeos realmente sem
-cor (pretos, cinzas ou brancos). No app, o rodapé mostra a paleta do vídeo
+estrelas azuladas fica em "Azul". Em "Sem cor" ficam os vídeos sem cor
+(pretos, cinzas ou brancos), também os cinzas com só um leve tom, como um céu
+nublado meio amarelado. Um laranja apagado e claro (pão, madeira) fica em
+"Bege", e cores vizinhas quase empatadas viram a mistura delas: um entardecer
+em azul e rosa fica em "Roxo". Depois de atualizar o app, **Analisar tudo de
+novo** aplica essas regras aos vídeos já analisados. No app, o rodapé mostra a paleta do vídeo
 atual: uma faixa com as cores principais, cada uma com a largura proporcional
 à presença dela no vídeo (passando o mouse, aparece a família).
 

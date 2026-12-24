@@ -34,6 +34,27 @@ const BACKGROUND_LIGHT: &str = "Fundo claro";
 const MIN_CHROMA: f32 = 0.03;
 /// Croma médio abaixo do qual o vídeo todo é "Sem cor".
 const NEUTRAL_MEAN_CHROMA: f32 = 0.012;
+/// Croma a partir do qual o pixel tem cor forte, de verdade.
+const STRONG_CHROMA: f32 = 0.06;
+/// Fração da imagem com cor forte abaixo da qual o vídeo é "Sem cor", por
+/// mais pixels levemente tingidos que tenha: um céu cinza com um leve tom
+/// amarelado não é amarelo. (Nos vídeos medidos, os que têm cor, mesmo
+/// pouca, passam de 0,8%; os cinzas tingidos ficam em 0–0,1%.)
+const NEUTRAL_STRONG_SHARE: f32 = 0.005;
+/// Sem uma família com mais que esta fração das cores, e com as cores
+/// juntas num lado do círculo (concentração ao menos `MIX_MIN_CONCENTRATION`,
+/// de 0 a 1), a família vem do matiz médio: azul com rosa é roxo.
+const MIX_MAX_TOP_SHARE: f32 = 0.5;
+const MIX_MIN_CONCENTRATION: f32 = 0.6;
+/// Laranja ou amarelo apagado e claro é "Bege" (pão, madeira, papel): até
+/// as partes mais vivas (os 10% de pixels coloridos com mais croma) ficam
+/// abaixo de `BEIGE_MAX_VIVID`, e o brilho médio das partes coloridas passa
+/// de `BEIGE_MIN_BRIGHTNESS`. O brilho separa o bege das fagulhas e luzes
+/// douradas num fundo preto, tão apagadas quanto ele mas escuras (e que o
+/// olho vê douradas).
+const BEIGE_MAX_VIVID: f32 = 0.075;
+const BEIGE_MIN_BRIGHTNESS: f32 = 0.40;
+pub const BEIGE: &str = "Bege";
 
 /// Famílias de cor pelo matiz OKLCh (graus): limite superior de cada faixa.
 /// (Referências: vermelho 29°, laranja 53°, amarelo 97°, verde 142°,
@@ -165,23 +186,58 @@ fn analyze_pixels(pixels: &[[u8; 3]], bytes: u64) -> VideoColors {
     let labs: Vec<[f32; 3]> = pixels.iter().map(|p| oklab(*p)).collect();
     let brightness = labs.iter().map(|l| l[0]).sum::<f32>() / n;
     let mean_chroma = labs.iter().map(chroma).sum::<f32>() / n;
+    let strong = labs.iter().filter(|l| chroma(l) >= STRONG_CHROMA).count() as f32 / n;
 
-    // Peso de cada família = soma do croma dos pixels coloridos
+    // Peso de cada família = soma do croma dos pixels coloridos; e a soma
+    // das cores como vetores (a, b), para o matiz médio
     let mut mass: BTreeMap<&str, f32> = BTreeMap::new();
+    let (mut sum_a, mut sum_b, mut total) = (0.0f32, 0.0f32, 0.0f32);
+    // Croma de cada pixel colorido e o brilho somado (pesado pelo croma), para o bege
+    let mut chromas = Vec::new();
+    let mut lightness = 0.0f32;
     for l in &labs {
         let c = chroma(l);
         if c >= MIN_CHROMA {
             let hue = l[2].atan2(l[1]).to_degrees();
             *mass.entry(family_of_hue(hue)).or_default() += c;
+            sum_a += l[1];
+            sum_b += l[2];
+            total += c;
+            chromas.push(c);
+            lightness += l[0] * c;
         }
     }
-    let family = if mean_chroma < NEUTRAL_MEAN_CHROMA {
+    let top = mass.iter().max_by(|a, b| a.1.total_cmp(b.1));
+    let family = if mean_chroma < NEUTRAL_MEAN_CHROMA || strong < NEUTRAL_STRONG_SHARE {
         NEUTRAL
     } else {
-        mass.iter()
-            .max_by(|a, b| a.1.total_cmp(b.1))
-            .map(|(f, _)| *f)
-            .unwrap_or(NEUTRAL)
+        match top {
+            None => NEUTRAL,
+            Some((f, m)) => {
+                // Famílias vizinhas quase empatadas (o céu do entardecer:
+                // azul, rosa e roxo): vale a mistura delas
+                let concentration = (sum_a * sum_a + sum_b * sum_b).sqrt() / total.max(1e-6);
+                if *m / total.max(1e-6) <= MIX_MAX_TOP_SHARE
+                    && concentration >= MIX_MIN_CONCENTRATION
+                {
+                    family_of_hue(sum_b.atan2(sum_a).to_degrees())
+                } else {
+                    f
+                }
+            }
+        }
+    };
+
+    let family = if matches!(family, "Laranja" | "Amarelo") {
+        chromas.sort_by(f32::total_cmp);
+        let vivid = chromas[chromas.len() * 9 / 10];
+        if vivid < BEIGE_MAX_VIVID && lightness / total >= BEIGE_MIN_BRIGHTNESS {
+            BEIGE
+        } else {
+            family
+        }
+    } else {
+        family
     };
 
     VideoColors {
@@ -666,6 +722,52 @@ mod tests {
         assert_eq!(v.paleta.len(), 1);
         assert_eq!(v.paleta[0].nome, BACKGROUND_DARK);
         assert_eq!(v.paleta[0].peso, 1.0);
+    }
+
+    #[test]
+    fn cinza_levemente_tingido_e_sem_cor() {
+        // Céu cinza com um leve tom amarelado (como crucifixion_clouds): os
+        // pixels passam do mínimo para contar como coloridos, mas nenhum tem
+        // cor forte
+        let mut px = vec![[77u8, 70, 78]; 500];
+        px.extend(vec![[220u8, 212, 185]; 500]);
+        let v = analyze_pixels(&px, 0);
+        assert_eq!(v.familia, NEUTRAL);
+        // Pouca cor forte, mas o bastante: 1% de estrelas azuis
+        let mut px = vec![[3u8, 3, 8]; 990];
+        px.extend(vec![[60u8, 120, 255]; 10]);
+        assert_eq!(analyze_pixels(&px, 0).familia, "Azul");
+    }
+
+    #[test]
+    fn azul_com_rosa_e_roxo() {
+        // Entardecer: azul (40%) e rosa (35%) quase empatados, um pouco de
+        // roxo: pela maior fatia daria azul; a mistura é roxa
+        let mut px = vec![[40u8, 50, 150]; 400];
+        px.extend(vec![[190u8, 90, 140]; 350]);
+        px.extend(vec![[110u8, 70, 150]; 250]);
+        assert_eq!(analyze_pixels(&px, 0).familia, "Roxo");
+        // Cores opostas (azul e laranja): a mistura não vale, fica a maior
+        let mut px = vec![[40u8, 70, 200]; 450];
+        px.extend(vec![[230u8, 120, 30]; 400]);
+        px.extend(vec![[200u8, 40, 40]; 150]);
+        assert_eq!(analyze_pixels(&px, 0).familia, "Azul");
+    }
+
+    #[test]
+    fn laranja_apagado_e_claro_e_bege() {
+        // Pão sobre a mesa: laranja apagado e claro
+        let mut px = vec![[50u8, 45, 42]; 500];
+        px.extend(vec![[170u8, 135, 105]; 500]);
+        assert_eq!(analyze_pixels(&px, 0).familia, BEIGE);
+        // Fagulhas douradas num fundo preto: tão apagadas, mas escuras
+        let mut px = vec![[5u8, 4, 3]; 500];
+        px.extend(vec![[90u8, 60, 25]; 500]);
+        assert_eq!(analyze_pixels(&px, 0).familia, "Laranja");
+        // Laranja vivo e claro continua laranja
+        let mut px = vec![[50u8, 45, 42]; 500];
+        px.extend(vec![[240u8, 140, 40]; 500]);
+        assert_eq!(analyze_pixels(&px, 0).familia, "Laranja");
     }
 
     #[test]

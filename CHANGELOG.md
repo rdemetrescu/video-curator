@@ -25,6 +25,14 @@ página de [Releases](https://github.com/rdemetrescu/video-loop-curator/releases
 
 ### Outras mudanças
 
+- A análise de cores põe em "Sem cor" os vídeos cinzas com só um leve tom
+  (por exemplo, um céu cinza meio amarelado), que antes caíam numa cor. Para
+  valer numa pasta já analisada, use **Analisar tudo de novo**.
+- Quando nenhuma cor domina e as cores são vizinhas, a família vem da
+  mistura delas: um céu de entardecer em azul e rosa fica em "Roxo", e não
+  em "Azul".
+- Nova família de cor **Bege**: laranja apagado e claro, como pão ou
+  madeira, que antes caía em "Laranja".
 - **/** busca pelo nome: a lista filtra enquanto você digita qualquer parte
   do nome, sem ligar para maiúsculas e acentos. A busca se combina com os
   outros filtros e o Shift+F a desliga.
