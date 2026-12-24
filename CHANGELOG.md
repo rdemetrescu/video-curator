@@ -25,6 +25,12 @@ página de [Releases](https://github.com/rdemetrescu/video-loop-curator/releases
 
 ### Outras mudanças
 
+- **/** busca pelo nome: a lista filtra enquanto você digita qualquer parte
+  do nome, sem ligar para maiúsculas e acentos. A busca se combina com os
+  outros filtros e o Shift+F a desliga.
+- Nas configurações (Ctrl+,), aba *Análise de vídeos*, o botão **Analisar
+  tudo de novo** refaz a análise de todos os vídeos da pasta, sem precisar
+  apagar o `analise.json`.
 - Dados do vídeo na barra mais fáceis de ler: números em destaque,
   agrupados por assunto (tempo, peso do arquivo), com dica ao passar o
   mouse; e a barra mais opaca, legível sobre vídeos claros.

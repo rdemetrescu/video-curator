@@ -73,6 +73,8 @@ struct Core {
     identify: bool,
     /// Menu de teclas aberto (t), mostrado em todas as janelas.
     menu: view::Menu,
+    /// A busca pelo nome de antes do /, para o Esc voltar a ela.
+    search_before: Option<String>,
     /// Espiar sempre, como se o Shift estivesse segurado
     /// (`VIDEO_CURATOR_PEEK=1`): para tirar capturas de tela.
     always_peek: bool,
@@ -533,36 +535,55 @@ impl Core {
                 // Começa com o valor atual, selecionado: Enter o confirma, e o
                 // primeiro número digitado o substitui
                 let now = view::fmt_number(self.state.style().slide_interval_secs);
-                self.set_menu(ctx, view::Menu::Interval(now, true));
+                self.set_menu(ctx, view::Menu::Interval(view::TextField::with(now)));
             }
-            Action::IntervalChar(c) => {
-                if let view::Menu::Interval(typed, selected) = &mut self.menu {
-                    if *selected {
-                        typed.clear();
-                        *selected = false;
+            Action::StartSearch => {
+                // A busca de antes fica guardada para o Esc voltar a ela
+                self.panels.close_all();
+                self.search_before = self.state.name_filter().map(str::to_string);
+                // Uma busca já ligada vem selecionada, como no intervalo
+                let now = self.search_before.clone().unwrap_or_default();
+                self.set_menu(ctx, view::Menu::Search(view::TextField::with(now)));
+            }
+            Action::FieldChar(_)
+            | Action::FieldBackspace
+            | Action::FieldDelete
+            | Action::FieldCursor(_) => {
+                let (field, search) = match &mut self.menu {
+                    view::Menu::Search(f) => (f, true),
+                    view::Menu::Interval(f) => (f, false),
+                    _ => return,
+                };
+                match action {
+                    // A busca: até 60 letras
+                    Action::FieldChar(c) if search => field.insert(c, 60),
+                    // O intervalo: até 5, com uma vírgula só
+                    Action::FieldChar(c) => {
+                        let c = if c == '.' { ',' } else { c };
+                        if !(c == ',' && !field.selected && field.text.contains(',')) {
+                            field.insert(c, 5);
+                        }
                     }
-                    let c = if c == '.' { ',' } else { c };
-                    if typed.len() < 5 && !(c == ',' && typed.contains(',')) {
-                        typed.push(c);
-                    }
+                    Action::FieldBackspace => field.backspace(),
+                    Action::FieldDelete => field.delete(),
+                    Action::FieldCursor(m) => field.move_cursor(m),
+                    _ => {}
+                }
+                if search && !matches!(action, Action::FieldCursor(_)) {
+                    let text = field.text.clone();
+                    self.state.set_name_filter(Some(text));
                 }
                 self.repaint_everywhere(ctx);
             }
-            Action::IntervalBackspace => {
-                if let view::Menu::Interval(typed, selected) = &mut self.menu {
-                    // Com o valor selecionado, apaga tudo (como numa caixa de texto)
-                    if *selected {
-                        typed.clear();
-                        *selected = false;
-                    } else {
-                        typed.pop();
-                    }
-                }
-                self.repaint_everywhere(ctx);
+            Action::SearchConfirm => self.set_menu(ctx, view::Menu::None),
+            Action::SearchCancel => {
+                let before = self.search_before.take();
+                self.state.set_name_filter(before);
+                self.set_menu(ctx, view::Menu::None);
             }
             Action::IntervalConfirm => {
                 let typed = match &self.menu {
-                    view::Menu::Interval(t, _) => t.replace(',', "."),
+                    view::Menu::Interval(f) => f.text.replace(',', "."),
                     _ => String::new(),
                 };
                 self.set_menu(ctx, view::Menu::None);
@@ -748,6 +769,9 @@ impl Core {
         if let Some(g) = self.state.color_filter() {
             parts.push(format!("Cor: {}", g));
         }
+        if let Some(n) = self.state.name_filter() {
+            parts.push(format!("Nome: {}", n));
+        }
         match total {
             0 => format!("{}: nenhum vídeo", parts.join(" · ")),
             1 => format!("{} (1 vídeo)", parts.join(" · ")),
@@ -880,6 +904,11 @@ impl Core {
     }
 
     fn start_analysis(&mut self, ctx: &egui::Context) {
+        self.start_analysis_of(ctx, false);
+    }
+
+    /// `from_scratch`: todos os vídeos de novo (botão "Analisar tudo de novo").
+    fn start_analysis_of(&mut self, ctx: &egui::Context, from_scratch: bool) {
         // Sem pasta, o caminho vazio seria a pasta de onde o app foi aberto
         if self.analysis_job.is_some() || !self.state.has_folder() {
             return;
@@ -889,6 +918,7 @@ impl Core {
         let ctx = ctx.clone();
         self.analysis_job = Some(crate::colors::AnalysisJob::start(
             self.state.video_dir().to_path_buf(),
+            from_scratch,
             move || ctx.request_repaint_of(egui::ViewportId::ROOT),
         ));
     }
@@ -1286,6 +1316,7 @@ impl Core {
                     self.repaint_all(ctx);
                 }
                 Some(view::SettingsEvent::AnalyzeNow) => self.start_analysis(ctx),
+                Some(view::SettingsEvent::AnalyzeAll) => self.start_analysis_of(ctx, true),
                 None => {}
             }
         }
@@ -1905,6 +1936,7 @@ impl CuratorApp {
             peek: None,
             identify: false,
             menu: view::Menu::None,
+            search_before: None,
             always_peek: std::env::var("VIDEO_CURATOR_PEEK").is_ok_and(|v| v == "1"),
             file_size: None,
             shown_info: None,

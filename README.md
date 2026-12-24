@@ -119,7 +119,8 @@ Segurar o Shift junto não muda nada, menos em cinco: **Shift+X**, **Shift+F**,
 | e / d / c / b | Tags `escurecer` / `devagar` / `contador` / `letra-preta` (veja Marcações) |
 | g | Galeria: vários vídeos ao mesmo tempo numa grade (veja abaixo) |
 | f | Filtros: avaliação, tipo, emenda do loop e cor (veja abaixo). Com a janela aberta, **a** troca a avaliação, **t** o tipo, **l** a emenda e ↑ ↓ a cor |
-| Shift+F | Desliga todos os filtros |
+| / | Busca pelo nome (veja Filtros) |
+| Shift+F | Desliga todos os filtros e a busca |
 | Ctrl+O | Trocar a pasta dos vídeos |
 | Ctrl+Clique | Abre a pasta no gerenciador de arquivos (Explorer, no Windows) com o vídeo selecionado. Na galeria, vale o quadrinho clicado |
 | Shift+Clique | O mesmo, com todos os vídeos que passam pelos filtros selecionados: por exemplo, filtre os favoritos e arraste-os de lá para o Holyrics (ou outro programa) |
@@ -464,6 +465,15 @@ azuis"). Eles valem na tela normal e na galeria:
 - **Cor** (↑ ↓ com a janela aberta): os grupos da análise de cores (veja Cores
   dos vídeos).
 
+A **busca pelo nome** (**/**) abre um campo embaixo: a lista vai filtrando
+enquanto você digita qualquer parte do nome, sem ligar para maiúsculas e
+acentos ("ceu" acha "Céu estrelado.mp4"). Enter mantém a busca (ela aparece no
+rodapé como "Nome: ceu" e se combina com os outros filtros); Esc volta à busca
+de antes. Com uma busca ligada, **/** abre o campo com ela selecionada, como
+no intervalo dos slides: digitar começa uma busca nova, **Backspace** apaga
+tudo, desligando a busca, e as setas, Home e End tiram a seleção para
+acrescentar ou corrigir uma parte (**Shift+F** também desliga, junto com os filtros).
+
 ![Janela de filtros (f) sobre a galeria, com o filtro de cor "Azul": a contagem de cada opção aparece ao lado, e o rodapé mostra "1 / 29" e o chip "Cor: Azul"](docs/screenshots/filtros.jpg)
 
 Os filtros ligados aparecem no rodapé e **Shift+F** desliga todos. Trocar
@@ -494,7 +504,10 @@ começa:
 - **Nunca:** só pelo botão **Analisar agora**, na mesma aba.
 
 O botão também mostra quantos vídeos estão sem análise, e a aba lista os que
-não puderam ser analisados e o motivo. Numa pasta onde não dá para gravar (um
+não puderam ser analisados e o motivo. **Analisar tudo de novo**, na mesma aba,
+refaz a análise de todos os vídeos da pasta, inclusive os já analisados (útil
+depois de uma versão nova do app que mede melhor); até terminar, vale a
+análise de antes. Numa pasta onde não dá para gravar (um
 pendrive protegido, por exemplo), a análise vale enquanto o app estiver
 aberto.
 

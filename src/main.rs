@@ -58,7 +58,8 @@ Teclas:
           aberta: a avaliação (todos → favoritos → excluídos → não
           avaliados), t tipo (todos → fundos → contadores), l emenda (todos
           → com corte → sem corte), ↑ ↓ cor
-  Shift+F Desliga todos os filtros
+  /       Busca pelo nome (parte do nome, sem ligar para maiúsculas e acentos)
+  Shift+F Desliga todos os filtros e a busca
   Shift+C Grava uma cópia mais leve do vídeo atual (mesma resolução e fps)
   Shift+S Grava uma cópia sem som do vídeo atual (a imagem como está)
   p       Barra de progresso embaixo do vídeo (liga/desliga)

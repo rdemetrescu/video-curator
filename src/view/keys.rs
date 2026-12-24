@@ -1,6 +1,7 @@
 //! Mapa de teclas: converte as teclas apertadas em [`Action`]s.
 
 use super::*;
+use crate::state::CursorMove;
 
 /// Para que servem as setas neste momento (depende da janela aberta).
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -26,9 +27,95 @@ pub enum Menu {
     /// t: texto/letra (e editar, f fonte, n/p slides, t temporizador, i
     /// intervalo).
     Text,
-    /// t i: digitando o intervalo dos slides: o texto e se ele ainda é o
-    /// valor atual, selecionado (o primeiro número digitado o substitui).
-    Interval(String, bool),
+    /// t i: digitando o intervalo dos slides.
+    Interval(TextField),
+    /// /: digitando a busca pelo nome.
+    Search(TextField),
+}
+
+/// Um campo de texto do menu de baixo, como uma caixa de texto: abre com o
+/// valor atual selecionado (a primeira letra o substitui, Backspace apaga
+/// tudo); as setas, Home e End tiram a seleção e põem o cursor onde caem.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct TextField {
+    pub text: String,
+    pub selected: bool,
+    /// Posição do cursor, em letras (não bytes).
+    pub cursor: usize,
+}
+
+impl TextField {
+    /// Com o valor atual selecionado (se houver) e o cursor no fim.
+    pub fn with(text: String) -> Self {
+        let n = text.chars().count();
+        TextField {
+            selected: n > 0,
+            text,
+            cursor: n,
+        }
+    }
+
+    fn len(&self) -> usize {
+        self.text.chars().count()
+    }
+
+    fn byte(&self, i: usize) -> usize {
+        self.text
+            .char_indices()
+            .nth(i)
+            .map_or(self.text.len(), |(b, _)| b)
+    }
+
+    /// Com o valor selecionado, digitar ou apagar começa do zero.
+    fn take_selection(&mut self) -> bool {
+        let was = self.selected;
+        if was {
+            self.text.clear();
+            self.cursor = 0;
+            self.selected = false;
+        }
+        was
+    }
+
+    /// Põe a letra no cursor, se o campo ainda tem menos de `max` letras.
+    pub fn insert(&mut self, c: char, max: usize) {
+        self.take_selection();
+        if self.len() < max {
+            let b = self.byte(self.cursor);
+            self.text.insert(b, c);
+            self.cursor += 1;
+        }
+    }
+
+    pub fn backspace(&mut self) {
+        if !self.take_selection() && self.cursor > 0 {
+            self.cursor -= 1;
+            let b = self.byte(self.cursor);
+            self.text.remove(b);
+        }
+    }
+
+    pub fn delete(&mut self) {
+        if !self.take_selection() && self.cursor < self.len() {
+            let b = self.byte(self.cursor);
+            self.text.remove(b);
+        }
+    }
+
+    /// Como numa caixa de texto: com o valor selecionado, ← vai para o
+    /// começo dele e → para o fim.
+    pub fn move_cursor(&mut self, m: CursorMove) {
+        let was = std::mem::take(&mut self.selected);
+        let n = self.len();
+        self.cursor = match m {
+            CursorMove::Left if was => 0,
+            CursorMove::Left => self.cursor.saturating_sub(1),
+            CursorMove::Right if was => n,
+            CursorMove::Right => (self.cursor + 1).min(n),
+            CursorMove::Home => 0,
+            CursorMove::End => n,
+        };
+    }
 }
 
 /// Teclas com um menu aberto. Toda tecla fecha o menu (`CloseMenu`); as do
@@ -43,7 +130,12 @@ fn menu_actions(i: &egui::InputState, menu: &Menu) -> Vec<Action> {
                     .chars()
                     .filter(|c| c.is_ascii_digit() || *c == ',' || *c == '.')
                 {
-                    out.push(Action::IntervalChar(c));
+                    out.push(Action::FieldChar(c));
+                }
+            }
+            (Menu::Search(..), egui::Event::Text(text)) => {
+                for c in text.chars().filter(|c| !c.is_control()) {
+                    out.push(Action::FieldChar(c));
                 }
             }
             (
@@ -83,12 +175,23 @@ fn menu_actions(i: &egui::InputState, menu: &Menu) -> Vec<Action> {
                         };
                         out.extend(action);
                     }
-                    Menu::Interval(..) => match key {
-                        Key::Backspace => out.push(Action::IntervalBackspace),
-                        Key::Enter => out.push(Action::IntervalConfirm),
-                        Key::Escape => out.push(Action::CloseMenu),
-                        _ => {}
-                    },
+                    Menu::Interval(_) | Menu::Search(_) => {
+                        let search = matches!(menu, Menu::Search(_));
+                        let action = match key {
+                            Key::Backspace => Some(Action::FieldBackspace),
+                            Key::Delete => Some(Action::FieldDelete),
+                            Key::ArrowLeft => Some(Action::FieldCursor(CursorMove::Left)),
+                            Key::ArrowRight => Some(Action::FieldCursor(CursorMove::Right)),
+                            Key::Home => Some(Action::FieldCursor(CursorMove::Home)),
+                            Key::End => Some(Action::FieldCursor(CursorMove::End)),
+                            Key::Enter if search => Some(Action::SearchConfirm),
+                            Key::Enter => Some(Action::IntervalConfirm),
+                            Key::Escape if search => Some(Action::SearchCancel),
+                            Key::Escape => Some(Action::CloseMenu),
+                            _ => None,
+                        };
+                        out.extend(action);
+                    }
                 }
             }
             _ => {}
@@ -198,6 +301,8 @@ pub fn input_actions(ctx: &egui::Context, arrows: Arrows, menu: &Menu) -> Vec<Ac
                 // ? (no teclado brasileiro, Shift+/) ou F1: lista de atalhos
                 Key::Questionmark | Key::F1 => Some(Action::ToggleHelpPanel),
                 Key::Slash if modifiers.shift => Some(Action::ToggleHelpPanel),
+                // /: busca pelo nome
+                Key::Slash => Some(Action::StartSearch),
                 Key::Num1 => Some(Action::ToggleMonitor(1)),
                 Key::Num2 => Some(Action::ToggleMonitor(2)),
                 Key::Num3 => Some(Action::ToggleMonitor(3)),
@@ -274,7 +379,7 @@ mod tests {
         assert_eq!(main(Key::Questionmark, SHIFT), [Action::ToggleHelpPanel]);
         assert_eq!(main(Key::Slash, SHIFT), [Action::ToggleHelpPanel]);
         assert_eq!(main(Key::F1, NONE), [Action::ToggleHelpPanel]);
-        assert!(main(Key::Slash, NONE).is_empty());
+        assert_eq!(main(Key::Slash, NONE), [Action::StartSearch]);
         assert_eq!(main(Key::C, NONE), [Action::ToggleTagNamed(TAG_CONTADOR)]);
     }
 
@@ -309,19 +414,107 @@ mod tests {
     }
 
     #[test]
+    fn campo_com_cursor() {
+        // "2" selecionado, ← e "1": dá "12"
+        let mut f = TextField::with("2".into());
+        f.move_cursor(CursorMove::Left);
+        f.insert('1', 5);
+        assert_eq!(f.text, "12");
+        // "raio" selecionado, End e " fogo": acrescenta
+        let mut f = TextField::with("raio".into());
+        f.move_cursor(CursorMove::End);
+        for c in " fogo".chars() {
+            f.insert(c, 60);
+        }
+        assert_eq!(f.text, "raio fogo");
+        // Selecionado, digitar substitui e Backspace apaga tudo
+        let mut f = TextField::with("raio".into());
+        f.insert('x', 60);
+        assert_eq!(f.text, "x");
+        let mut f = TextField::with("raio".into());
+        f.backspace();
+        assert_eq!(f.text, "");
+        // No meio, com acento: Backspace e Delete em volta do cursor
+        let mut f = TextField::with("céu".into());
+        f.move_cursor(CursorMove::Home);
+        f.move_cursor(CursorMove::Right);
+        f.move_cursor(CursorMove::Right);
+        assert_eq!(f.cursor, 2); // entre o "é" e o "u"
+        f.backspace();
+        assert_eq!(f.text, "cu");
+        f.delete();
+        assert_eq!(f.text, "c");
+        f.move_cursor(CursorMove::Right); // já no fim
+        assert_eq!(f.cursor, 1);
+        // Limite de letras
+        let mut f = TextField::with("12345".into());
+        f.move_cursor(CursorMove::End);
+        f.insert('6', 5);
+        assert_eq!(f.text, "12345");
+    }
+
+    #[test]
+    fn digitando_a_busca() {
+        let none = Menu::None;
+        let got = actions(vec![key(Key::Slash, NONE)], Arrows::Style, &none);
+        assert_eq!(got, [Action::StartSearch]);
+        let got = actions(vec![key(Key::Slash, SHIFT)], Arrows::Style, &none);
+        assert_eq!(got, [Action::ToggleHelpPanel]);
+        let menu = Menu::Search(TextField::default());
+        // Letras viram texto: nada de atalho enquanto digita
+        let got = actions(
+            vec![egui::Event::Text("Cé x".into()), key(Key::X, NONE)],
+            Arrows::Style,
+            &menu,
+        );
+        assert_eq!(
+            got,
+            [
+                Action::FieldChar('C'),
+                Action::FieldChar('é'),
+                Action::FieldChar(' '),
+                Action::FieldChar('x')
+            ]
+        );
+        let got = actions(vec![key(Key::Backspace, NONE)], Arrows::Style, &menu);
+        assert_eq!(got, [Action::FieldBackspace]);
+        let got = actions(vec![key(Key::Enter, NONE)], Arrows::Style, &menu);
+        assert_eq!(got, [Action::SearchConfirm]);
+        let got = actions(vec![key(Key::Escape, NONE)], Arrows::Style, &menu);
+        assert_eq!(got, [Action::SearchCancel]);
+        let got = actions(
+            vec![
+                key(Key::ArrowLeft, NONE),
+                key(Key::End, NONE),
+                key(Key::Delete, NONE),
+            ],
+            Arrows::Style,
+            &menu,
+        );
+        assert_eq!(
+            got,
+            [
+                Action::FieldCursor(CursorMove::Left),
+                Action::FieldCursor(CursorMove::End),
+                Action::FieldDelete
+            ]
+        );
+    }
+
+    #[test]
     fn digitando_o_intervalo() {
-        let menu = Menu::Interval(String::new(), false);
+        let menu = Menu::Interval(TextField::default());
         let got = actions(vec![egui::Event::Text("2,5x".into())], Arrows::Style, &menu);
         assert_eq!(
             got,
             [
-                Action::IntervalChar('2'),
-                Action::IntervalChar(','),
-                Action::IntervalChar('5')
+                Action::FieldChar('2'),
+                Action::FieldChar(','),
+                Action::FieldChar('5')
             ]
         );
         let got = actions(vec![key(Key::Backspace, NONE)], Arrows::Style, &menu);
-        assert_eq!(got, [Action::IntervalBackspace]);
+        assert_eq!(got, [Action::FieldBackspace]);
         let got = actions(vec![key(Key::Enter, NONE)], Arrows::Style, &menu);
         assert_eq!(got, [Action::IntervalConfirm]);
         let got = actions(vec![key(Key::Escape, NONE)], Arrows::Style, &menu);

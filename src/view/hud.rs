@@ -88,7 +88,8 @@ pub const SHORTCUTS: &[(&str, &[Shortcut])] = &[
             (&["c"], "Tag contador"),
             (&["b"], "Tag letra-preta (letra preta neste vídeo)"),
             (&["f"], "Filtros"),
-            (&["Shift+F"], "Desligar todos os filtros"),
+            (&["/"], "Buscar pelo nome"),
+            (&["Shift+F"], "Desligar todos os filtros (e a busca)"),
             (&["Ctrl+O"], "Trocar a pasta dos vídeos"),
             (&["Ctrl+,"], "Configurações"),
         ],
@@ -275,26 +276,37 @@ pub(super) fn info_row(ui: &mut egui::Ui, state: &AppState, info: &VideoInfo, vi
                     .color(Color32::WHITE),
             );
         });
-    let mut chips = Vec::new();
+    // Os filtros ligados: só a borda laranja, para chamar a atenção sem
+    // parecer um alerta (os alertas laranja são cheios). (rótulo, valor)
+    let mut chips: Vec<(Option<&str>, String)> = Vec::new();
     if state.rating_filter() != RatingFilter::All {
-        chips.push(state.rating_filter().label().to_string());
+        chips.push((None, state.rating_filter().label().to_string()));
     }
     if state.kind_filter() != KindFilter::All {
-        chips.push(state.kind_filter().label().to_string());
+        chips.push((None, state.kind_filter().label().to_string()));
     }
     if state.loop_filter() != LoopFilter::All {
-        chips.push(state.loop_filter().label().to_string());
+        chips.push((None, state.loop_filter().label().to_string()));
     }
     if let Some(group) = state.color_filter() {
-        chips.push(format!("Cor: {}", group));
+        chips.push((Some("Cor:"), group.to_string()));
     }
-    for chip in chips {
+    if let Some(name) = state.name_filter() {
+        chips.push((Some("Nome:"), name.to_string()));
+    }
+    for (label, value) in chips {
         egui::Frame::new()
-            .fill(Color32::from_gray(60))
+            .stroke(Stroke::new(1.5, ORANGE))
             .corner_radius(CornerRadius::same(6))
-            .inner_margin(Margin::symmetric(8, 4))
+            .inner_margin(Margin::symmetric(8, 3))
             .show(ui, |ui| {
-                ui.label(RichText::new(chip).strong().color(Color32::WHITE));
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 5.0;
+                    if let Some(label) = label {
+                        ui.label(RichText::new(label).color(NOTE_COLOR));
+                    }
+                    ui.label(RichText::new(value).strong().color(Color32::WHITE));
+                });
             });
     }
     let current = state.current_name().filter(|_| video);
@@ -1146,14 +1158,32 @@ pub fn draw_menu(ctx: &egui::Context, menu: &Menu, timer: bool, interval: f64) {
                             ui.add_space(6.0);
                             ui.label(RichText::new("Esc cancela").size(12.0).color(gray));
                         }
-                        Menu::Interval(typed, selected) => {
+                        Menu::Search(field) => {
+                            ui.horizontal(|ui| {
+                                ui.label(
+                                    RichText::new("Buscar pelo nome:")
+                                        .size(16.0)
+                                        .color(Color32::WHITE),
+                                );
+                                field_widget(ui, field, "");
+                            });
+                            ui.label(
+                                RichText::new(
+                                    "Parte do nome, sem ligar para maiúsculas e acentos · \
+                                     Enter mantém a busca · Esc volta ao que estava",
+                                )
+                                .size(12.0)
+                                .color(gray),
+                            );
+                        }
+                        Menu::Interval(field) => {
                             ui.horizontal(|ui| {
                                 ui.label(
                                     RichText::new("Intervalo dos slides:")
                                         .size(16.0)
                                         .color(Color32::WHITE),
                                 );
-                                ui.label(interval_field(ui.ctx(), typed, *selected));
+                                field_widget(ui, field, " s");
                             });
                             ui.label(
                                 RichText::new(format!(
@@ -1168,58 +1198,59 @@ pub fn draw_menu(ctx: &egui::Context, menu: &Menu, timer: bool, interval: f64) {
         });
 }
 
-/// O campo do intervalo como uma caixa de texto: o valor atual selecionado
-/// (um bloco amarelo piscando) até digitar; depois, um cursor piscando no fim.
-fn interval_field(ctx: &egui::Context, typed: &str, selected: bool) -> LayoutJob {
+/// Um campo do menu de baixo como uma caixa de texto: o valor atual
+/// selecionado (um bloco amarelo piscando) até digitar ou mover o cursor;
+/// depois, um cursor fino piscando onde ele estiver. `suffix`: a unidade
+/// depois do campo (" s" no intervalo).
+fn field_widget(ui: &mut egui::Ui, field: &TextField, suffix: &str) {
     const BLINK: f64 = 0.53; // segundos aceso / apagado, como nos sistemas
-    let time = ctx.input(|i| i.time);
+    let time = ui.input(|i| i.time);
     let lit = ((time / BLINK) as u64).is_multiple_of(2);
     // Acorda na próxima troca do cursor
     let left = BLINK - time % BLINK;
-    ctx.request_repaint_after(std::time::Duration::from_secs_f64(left));
+    ui.ctx()
+        .request_repaint_after(std::time::Duration::from_secs_f64(left));
     let font = FontId::proportional(16.0);
     let mut job = LayoutJob::default();
-    // Selecionado, o próprio bloco pisca (como um cursor de bloco): um
-    // cursor fino ao lado dele, também amarelo, se confundia com o fundo
-    let (fg, bg) = if selected && lit {
+    let mut add = |text: &str, color: Color32, background: Color32| {
+        job.append(
+            text,
+            0.0,
+            TextFormat {
+                font_id: font.clone(),
+                color,
+                background,
+                ..Default::default()
+            },
+        );
+    };
+    let none = Color32::TRANSPARENT;
+    // Selecionado, o próprio bloco pisca (como um cursor de bloco)
+    let (fg, bg) = if field.selected && lit {
         (Color32::BLACK, YELLOW)
     } else {
-        (YELLOW, Color32::TRANSPARENT)
+        (YELLOW, none)
     };
-    job.append(
-        typed,
-        0.0,
-        TextFormat {
-            font_id: font.clone(),
-            color: fg,
-            background: bg,
-            ..Default::default()
-        },
-    );
-    let cursor = if lit && !selected {
-        YELLOW
-    } else {
-        Color32::TRANSPARENT
-    };
-    job.append(
-        "▏",
-        0.0,
-        TextFormat {
-            font_id: font.clone(),
-            color: cursor,
-            ..Default::default()
-        },
-    );
-    job.append(
-        " s",
-        0.0,
-        TextFormat {
-            font_id: font,
-            color: YELLOW,
-            ..Default::default()
-        },
-    );
-    job
+    add(&field.text, fg, bg);
+    add(suffix, YELLOW, none);
+    let galley = ui.painter().layout_job(job);
+    // Um pouco de folga à direita, para o cursor no fim do texto
+    let size = galley.size() + Vec2::new(3.0, 0.0);
+    let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+    // O cursor é uma linha por cima, sem largura própria: uma letra "▏"
+    // ocupava espaço e parecia um espaço a mais no meio do texto
+    if !field.selected && lit {
+        let at = galley.pos_from_cursor(egui::text::CCursor::new(field.cursor));
+        let x = rect.left() + at.left() + 0.5;
+        ui.painter().line_segment(
+            [
+                egui::pos2(x, rect.top() + at.top() + 1.0),
+                egui::pos2(x, rect.top() + at.bottom() - 1.0),
+            ],
+            Stroke::new(2.0, YELLOW),
+        );
+    }
+    ui.painter().galley(rect.left_top(), galley, YELLOW);
 }
 
 /// Trabalho em andamento (ex.: compressão), no canto de cima à direita.

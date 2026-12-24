@@ -83,9 +83,13 @@ pub enum Action {
     /// t i: digitar o intervalo dos slides no menu (números e vírgula,
     /// Backspace apaga, Enter confirma e liga o temporizador).
     StartIntervalInput,
-    IntervalChar(char),
-    IntervalBackspace,
     IntervalConfirm,
+    /// Digitando num campo (intervalo ou busca): uma letra, apagar antes e
+    /// depois do cursor, mover o cursor.
+    FieldChar(char),
+    FieldBackspace,
+    FieldDelete,
+    FieldCursor(CursorMove),
     /// ↑ / ↓ com a janela de fontes aberta: fonte anterior / próxima da lista.
     PrevFont,
     NextFont,
@@ -95,8 +99,14 @@ pub enum Action {
     /// (que começa por "todas").
     PrevColorGroup,
     NextColorGroup,
-    /// Shift+F: desliga todos os filtros (avaliação, tipo e cor).
+    /// Shift+F: desliga todos os filtros (avaliação, tipo, emenda, cor e a
+    /// busca pelo nome).
     ClearFilters,
+    /// /: abre o campo da busca pelo nome.
+    StartSearch,
+    /// Digitando a busca: Enter (mantém) e Esc (volta à busca de antes).
+    SearchConfirm,
+    SearchCancel,
     /// a (com a janela de filtros aberta): próximo filtro de avaliação (todos → favoritos → excluídos → não
     /// avaliados).
     CycleRatingFilter,
@@ -177,6 +187,33 @@ pub fn tag_key(tag: &str) -> Option<&'static str> {
     }
 }
 
+/// Para onde vai o cursor de um campo (setas, Home, End).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum CursorMove {
+    Left,
+    Right,
+    Home,
+    End,
+}
+
+/// Texto para comparar nomes sem ligar para maiúsculas e acentos: "Música"
+/// e "musica" ficam iguais.
+pub fn fold(text: &str) -> String {
+    text.chars()
+        .flat_map(char::to_lowercase)
+        .map(|c| match c {
+            'á' | 'à' | 'â' | 'ã' | 'ä' => 'a',
+            'é' | 'è' | 'ê' | 'ë' => 'e',
+            'í' | 'ì' | 'î' | 'ï' => 'i',
+            'ó' | 'ò' | 'ô' | 'õ' | 'ö' => 'o',
+            'ú' | 'ù' | 'û' | 'ü' => 'u',
+            'ç' => 'c',
+            'ñ' => 'n',
+            c => c,
+        })
+        .collect()
+}
+
 /// Os filtros ligados (ou como ficariam, para contar os vídeos de cada opção).
 #[derive(Clone, Copy)]
 struct Filters<'a> {
@@ -217,6 +254,9 @@ pub struct AppState {
     /// Nenhum vídeo atual: um filtro trocado não deixou passar nenhum (a tela
     /// fica preta, sem os dados do vídeo de antes). Escolher um vídeo desfaz.
     no_current: bool,
+    /// Busca pelo nome (/): o texto digitado. Vale junto com os outros
+    /// filtros, sem ligar para maiúsculas e acentos.
+    name_filter: Option<String>,
 }
 
 impl AppState {
@@ -266,6 +306,7 @@ impl AppState {
             grid: DEFAULT_GRID,
             lyrics_hidden: false,
             no_current: false,
+            name_filter: None,
         }
     }
 
@@ -453,6 +494,18 @@ impl AppState {
         self.passes(i, self.filters_probe())
     }
 
+    /// A busca pelo nome ligada (o texto digitado).
+    pub fn name_filter(&self) -> Option<&str> {
+        self.name_filter.as_deref()
+    }
+
+    /// Liga (ou, vazia, desliga) a busca pelo nome e vai para o primeiro
+    /// vídeo que passa.
+    pub fn set_name_filter(&mut self, text: Option<String>) {
+        self.name_filter = text.filter(|t| !t.trim().is_empty());
+        self.after_filter_change();
+    }
+
     pub fn rating_filter(&self) -> RatingFilter {
         self.rating_filter
     }
@@ -467,7 +520,8 @@ impl AppState {
 
     /// Algum filtro ligado.
     pub fn filtering(&self) -> bool {
-        self.color_filter.is_some()
+        self.name_filter.is_some()
+            || self.color_filter.is_some()
             || self.rating_filter != RatingFilter::All
             || self.kind_filter != KindFilter::All
             || self.loop_filter != LoopFilter::All
@@ -505,7 +559,10 @@ impl AppState {
     /// O vídeo `i` passa pelos filtros `f`.
     fn passes(&self, i: usize, f: Filters) -> bool {
         let mark = self.curation.mark_ref(&self.videos[i]);
-        f.rating.passes(mark)
+        self.name_filter
+            .as_ref()
+            .is_none_or(|n| fold(&self.videos[i]).contains(&fold(n)))
+            && f.rating.passes(mark)
             && f.kind.passes(mark)
             && (f.loop_ == LoopFilter::All || f.loop_.passes(self.has_loop_cut(i)))
             && f.color.is_none_or(|c| self.family_of(i) == Some(c))
@@ -831,9 +888,14 @@ impl AppState {
             | Action::OpenTextMenu
             | Action::CloseMenu
             | Action::StartIntervalInput
-            | Action::IntervalChar(_)
-            | Action::IntervalBackspace
             | Action::IntervalConfirm
+            | Action::FieldChar(_)
+            | Action::FieldBackspace
+            | Action::FieldDelete
+            | Action::FieldCursor(_)
+            | Action::StartSearch
+            | Action::SearchConfirm
+            | Action::SearchCancel
             | Action::PrevFont
             | Action::NextFont
             | Action::ToggleFilterPanel
@@ -873,6 +935,7 @@ impl AppState {
             Action::NextColorGroup => self.move_color_filter(1),
             Action::PrevColorGroup => self.move_color_filter(-1),
             Action::ClearFilters => {
+                self.name_filter = None;
                 self.rating_filter = RatingFilter::All;
                 self.kind_filter = KindFilter::All;
                 self.loop_filter = LoopFilter::All;
@@ -924,6 +987,27 @@ mod tests {
             fs::write(d.join(f), b"").unwrap();
         }
         d
+    }
+
+    #[test]
+    fn busca_pelo_nome() {
+        assert_eq!(fold("Música ÁGUA"), "musica agua");
+        let d = temp_dir("busca");
+        fs::write(d.join("Céu Estrelado.mp4"), b"").unwrap();
+        let mut s = AppState::new(d.clone(), Curation::default());
+        s.set_name_filter(Some("CEU".into()));
+        assert_eq!(s.current_name(), Some("Céu Estrelado.mp4"));
+        assert_eq!(s.position(), (0, 1));
+        assert!(s.filtering());
+        s.set_name_filter(Some("MP4".into())); // a.mp4 e o do céu
+        assert_eq!(s.position().1, 2);
+        s.set_name_filter(Some("  ".into())); // só espaços: desliga
+        assert_eq!(s.name_filter(), None);
+        s.set_name_filter(Some("ceu".into()));
+        s.apply(Action::ClearFilters);
+        assert_eq!(s.name_filter(), None);
+        assert_eq!(s.position().1, 4);
+        fs::remove_dir_all(&d).unwrap();
     }
 
     #[test]

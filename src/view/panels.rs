@@ -588,6 +588,8 @@ pub enum SettingsEvent {
     Changed(crate::settings::Settings),
     /// Botão "Analisar agora".
     AnalyzeNow,
+    /// Botão "Analisar tudo de novo": todos os vídeos, do zero.
+    AnalyzeAll,
 }
 
 /// Página do YouTube com a tabela de taxas, já aberta na parte das taxas.
@@ -729,7 +731,7 @@ pub fn draw_settings_panel(
     analysis: &AnalysisStatus,
 ) -> Option<SettingsEvent> {
     let mut new = settings.clone();
-    let mut analyze = false;
+    let mut analyze = None;
     egui::Window::new("Configurações")
         .open(open)
         .collapsible(false)
@@ -760,8 +762,12 @@ pub fn draw_settings_panel(
                 });
             });
         });
-    if analyze {
-        Some(SettingsEvent::AnalyzeNow)
+    if let Some(all) = analyze {
+        Some(if all {
+            SettingsEvent::AnalyzeAll
+        } else {
+            SettingsEvent::AnalyzeNow
+        })
     } else {
         (new != *settings).then_some(SettingsEvent::Changed(new))
     }
@@ -822,7 +828,7 @@ fn analysis_tab(
     ui: &mut egui::Ui,
     settings: &mut crate::settings::Settings,
     status: &AnalysisStatus,
-) -> bool {
+) -> Option<bool> {
     use crate::settings::AutoAnalysis;
     let note = |ui: &mut egui::Ui, text: &str| {
         ui.label(RichText::new(text).color(NOTE_COLOR));
@@ -846,7 +852,8 @@ fn analysis_tab(
          aberto (copiados para a pasta, por exemplo).",
     );
     ui.add_space(8.0);
-    let mut clicked = false;
+    // Some(false): analisar os que faltam; Some(true): todos de novo
+    let mut clicked = None;
     match status.running {
         Some((done, total)) => {
             let frac = if total == 0 {
@@ -868,12 +875,28 @@ fn analysis_tab(
             } else {
                 "Analisar agora".to_string()
             };
-            clicked = ui
+            if ui
                 .add_enabled(status.pending > 0, egui::Button::new(label))
-                .clicked();
+                .clicked()
+            {
+                clicked = Some(false);
+            }
             if status.pending == 0 && status.total > 0 {
                 note(ui, "Todos os vídeos desta pasta já foram analisados.");
             }
+            ui.add_space(8.0);
+            if ui
+                .add_enabled(status.total > 0, egui::Button::new("Analisar tudo de novo"))
+                .clicked()
+            {
+                clicked = Some(true);
+            }
+            note(
+                ui,
+                "Refaz a análise de todos os vídeos desta pasta, inclusive os já \
+                 analisados (numa pasta grande, leva alguns minutos). Até terminar, \
+                 vale a análise de antes.",
+            );
         }
     }
     if let Some(e) = status.error {

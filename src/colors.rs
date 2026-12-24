@@ -423,6 +423,7 @@ pub type AnalysisResult = Result<(Analysis, Vec<(String, String)>), String>;
 pub fn analyze_folder(
     video_dir: &Path,
     videos: &[String],
+    from_scratch: bool,
     on_progress: &(dyn Fn(Progress) + Sync),
 ) -> AnalysisResult {
     if !crate::ffmpeg::available() {
@@ -431,7 +432,13 @@ pub fn analyze_folder(
             crate::ffmpeg::missing_hint()
         ));
     }
-    let mut analysis = Analysis::load(video_dir).unwrap_or_default();
+    // Do zero: ignora o que já foi medido (o arquivo antigo só é trocado no
+    // fim, então parar no meio o mantém)
+    let mut analysis = if from_scratch {
+        Analysis::default()
+    } else {
+        Analysis::load(video_dir).unwrap_or_default()
+    };
     let stored = analysis.videos.len();
     analysis.videos.retain(|name, _| videos.contains(name));
     let removed = analysis.videos.len() != stored;
@@ -554,7 +561,7 @@ pub fn run_analysis(video_dir: &Path, videos: &[String]) -> i32 {
             Err(e) => eprintln!("  [{}/{}] ⚠️  {}: {}", done, todo, name, e),
         },
     };
-    let (analysis, failed) = match analyze_folder(video_dir, videos, &print) {
+    let (analysis, failed) = match analyze_folder(video_dir, videos, false, &print) {
         Ok(r) => r,
         Err(e) => {
             eprintln!("❌ {}", e);
@@ -590,7 +597,12 @@ struct JobState {
 impl AnalysisJob {
     /// Começa a analisar `dir`; `wake` é chamado a cada vídeo (para a tela
     /// redesenhar).
-    pub fn start(dir: PathBuf, wake: impl Fn() + Send + Sync + 'static) -> Self {
+    /// `from_scratch`: analisa todos de novo, como se não houvesse análise.
+    pub fn start(
+        dir: PathBuf,
+        from_scratch: bool,
+        wake: impl Fn() + Send + Sync + 'static,
+    ) -> Self {
         let thread_dir = dir.clone();
         let job = Job::spawn(JobState::default(), move |worker| {
             let videos = crate::curation::list_video_names(&thread_dir);
@@ -601,7 +613,7 @@ impl AnalysisJob {
                 });
                 wake();
             };
-            let result = analyze_folder(&thread_dir, &videos, &progress);
+            let result = analyze_folder(&thread_dir, &videos, from_scratch, &progress);
             worker.with(|st| st.result = Some(result));
             wake();
         });
