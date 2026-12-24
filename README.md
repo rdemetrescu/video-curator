@@ -435,7 +435,7 @@ selo roxo "corte no loop", embaixo à direita (veja Emenda do loop).
 |---|---|
 | Setas (ou um clique) | Escolhem o vídeo (passando da borda, vira a página) |
 | PageUp / PageDown, Home / End | Página anterior / seguinte, primeiro / último vídeo |
-| + / − | Quadrinhos maiores ou menores: 2x2, 3x2, 4x3 (padrão), 5x4, 6x4, 8x6 |
+| + / − (ou Ctrl++ / Ctrl+−) | Quadrinhos maiores ou menores: 2x2, 3x2, 4x3 (padrão), 5x4, 6x4, 8x6, 10x8. O app lembra a grade escolhida para a próxima vez |
 | Enter (ou dois cliques) | Abre o vídeo em tamanho real; Esc volta para a grade |
 | Espaço, x, e, d, c, b | Marcam o vídeo selecionado, como na tela normal |
 | Ctrl+Clique / Shift+Clique | O quadrinho clicado / os vídeos filtrados, selecionados no gerenciador de arquivos |

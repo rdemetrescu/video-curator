@@ -703,6 +703,13 @@ impl Core {
         if let Action::GridZoom(_) = action {
             let (cols, rows) = self.state.grid();
             self.toast(ctx, format!("Grade {}x{}", cols, rows));
+            // A próxima vez a galeria abre nesta grade
+            if self.settings.galeria != (cols, rows) {
+                self.settings.galeria = (cols, rows);
+                if let Err(e) = crate::settings::save(&self.settings) {
+                    eprintln!("⚠️  configurações: {e}");
+                }
+            }
         }
         if action == Action::ToggleFill {
             let msg = if self.state.fill {
@@ -1866,6 +1873,10 @@ impl CuratorApp {
         }
 
         let settings = crate::settings::load();
+        let mut state = state;
+        state.set_grid(settings.galeria);
+        // Ctrl++ e Ctrl+− são da grade da galeria, não o zoom da interface
+        cc.egui_ctx.options_mut(|o| o.zoom_with_keyboard = false);
         let driver = Arc::new(Mutex::new(egui::ViewportId::ROOT));
         let (player, player_error) = match (cc.gl.clone(), cc.get_proc_address.clone()) {
             (Some(gl), Some(get_proc)) => {

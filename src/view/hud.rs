@@ -140,7 +140,10 @@ pub const SHORTCUTS: &[(&str, &[Shortcut])] = &[
             (&["Enter"], "Abrir o vídeo escolhido"),
             (&["PgUp", "PgDn"], "Página anterior / seguinte"),
             (&["Home", "End"], "Primeiro / último vídeo"),
-            (&["+", "−"], "Quadrinhos maiores / menores"),
+            (
+                &["+", "−"],
+                "Quadrinhos maiores / menores (também com Ctrl)",
+            ),
         ],
     ),
     (

@@ -164,7 +164,7 @@ pub enum Action {
 
 /// Tamanhos da grade da galeria (colunas, linhas), do maior quadrinho para o
 /// menor.
-pub const GRIDS: &[(usize, usize)] = &[(2, 2), (3, 2), (4, 3), (5, 4), (6, 4), (8, 6)];
+pub const GRIDS: &[(usize, usize)] = &[(2, 2), (3, 2), (4, 3), (5, 4), (6, 4), (8, 6), (10, 8)];
 const DEFAULT_GRID: usize = 2;
 
 /// Uma página da galeria.
@@ -322,6 +322,13 @@ impl AppState {
     /// (colunas, linhas) da grade da galeria.
     pub fn grid(&self) -> (usize, usize) {
         GRIDS[self.grid]
+    }
+
+    /// A grade gravada nas configurações, se for uma das de [`GRIDS`].
+    pub fn set_grid(&mut self, grid: (usize, usize)) {
+        if let Some(i) = GRIDS.iter().position(|g| *g == grid) {
+            self.grid = i;
+        }
     }
 
     /// Mantém o tamanho da grade e os filtros de avaliação e tipo (ex.: ao

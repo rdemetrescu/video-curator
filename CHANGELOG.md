@@ -25,6 +25,9 @@ página de [Releases](https://github.com/rdemetrescu/video-loop-curator/releases
 
 ### Outras mudanças
 
+- A galeria ganha a grade 10x8 (80 vídeos por página), **Ctrl++** e
+  **Ctrl+−** também mudam a grade (além de + e −), e o app lembra a grade
+  escolhida para a próxima vez.
 - A análise de cores põe em "Sem cor" os vídeos cinzas com só um leve tom
   (por exemplo, um céu cinza meio amarelado), que antes caíam numa cor. Para
   valer numa pasta já analisada, use **Analisar tudo de novo**.

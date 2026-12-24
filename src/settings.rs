@@ -123,6 +123,8 @@ pub struct Settings {
     pub decodificacao: Decoding,
     /// Suavização do movimento (ver `player::smooth_options`).
     pub suavizacao: bool,
+    /// Grade da galeria (colunas, linhas): a última escolhida com + e −.
+    pub galeria: (usize, usize),
 }
 
 impl Default for Settings {
@@ -133,6 +135,7 @@ impl Default for Settings {
             progresso: false,
             decodificacao: Decoding::default(),
             suavizacao: true,
+            galeria: (4, 3),
         }
     }
 }
@@ -173,11 +176,12 @@ mod tests {
             progresso: true,
             decodificacao: Decoding::Copia,
             suavizacao: false,
+            galeria: (8, 6),
         };
         let json = serde_json::to_string(&s).unwrap();
         assert_eq!(
             json,
-            r#"{"alerta_bitrate":"folgado","analise_automatica":"perguntar","progresso":true,"decodificacao":"copia","suavizacao":false}"#
+            r#"{"alerta_bitrate":"folgado","analise_automatica":"perguntar","progresso":true,"decodificacao":"copia","suavizacao":false,"galeria":[8,6]}"#
         );
         assert_eq!(serde_json::from_str::<Settings>(&json).unwrap(), s);
         // Arquivo vazio ou de versão antiga: o padrão (perguntar antes)
@@ -186,5 +190,6 @@ mod tests {
         assert_eq!(old.analise_automatica, AutoAnalysis::Perguntar);
         assert_eq!(old.decodificacao, Decoding::Automatico);
         assert!(old.suavizacao);
+        assert_eq!(old.galeria, (4, 3));
     }
 }

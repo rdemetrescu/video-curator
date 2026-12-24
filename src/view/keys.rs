@@ -234,6 +234,15 @@ pub fn input_actions(ctx: &egui::Context, arrows: Arrows, menu: &Menu) -> Vec<Ac
             if ctrl || modifiers.alt {
                 // Atalhos com Ctrl: Ctrl+M o diagnóstico das telas, Ctrl+O
                 // trocar a pasta e Ctrl+, as configurações
+                // Ctrl++ / Ctrl+−: a grade da galeria, como o zoom dos
+                // navegadores (o + pede Shift em muitos teclados)
+                if ctrl && !modifiers.alt && grid && !typing {
+                    match key {
+                        Key::Plus | Key::Equals => out.push(Action::GridZoom(1)),
+                        Key::Minus => out.push(Action::GridZoom(-1)),
+                        _ => {}
+                    }
+                }
                 if ctrl && !modifiers.alt && !modifiers.shift && !*repeat && !typing {
                     match key {
                         Key::M => out.push(Action::ToggleIdentify),
@@ -411,6 +420,21 @@ mod tests {
         assert_eq!(text(Key::Escape, NONE), [Action::CloseMenu]);
         // Apertar só o Shift ainda não fecha
         assert_eq!(text(Key::ShiftLeft, SHIFT), []);
+    }
+
+    #[test]
+    fn grade_com_e_sem_ctrl() {
+        let gallery = |k, m| actions(vec![key(k, m)], Arrows::Gallery, &Menu::None);
+        let ctrl = egui::Modifiers::CTRL;
+        assert_eq!(gallery(Key::Plus, NONE), [Action::GridZoom(1)]);
+        assert_eq!(gallery(Key::Minus, NONE), [Action::GridZoom(-1)]);
+        assert_eq!(gallery(Key::Plus, ctrl), [Action::GridZoom(1)]);
+        // O + pede Shift em muitos teclados
+        assert_eq!(gallery(Key::Plus, ctrl | SHIFT), [Action::GridZoom(1)]);
+        assert_eq!(gallery(Key::Minus, ctrl), [Action::GridZoom(-1)]);
+        // Fora da galeria, Ctrl+− não faz nada
+        let main = |k, m| actions(vec![key(k, m)], Arrows::Style, &Menu::None);
+        assert!(main(Key::Minus, ctrl).is_empty());
     }
 
     #[test]
