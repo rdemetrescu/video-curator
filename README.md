@@ -102,6 +102,9 @@ video-loop-curator ~/Vídeos/fundos
 
 ## Teclas
 
+A barra embaixo do vídeo mostra só os atalhos principais. **?** (no teclado
+brasileiro, Shift+/) ou **F1** abre a lista completa, com os cliques do mouse.
+
 As teclas aparecem como se apertam: letra minúscula é a tecla sozinha.
 Segurar o Shift junto não muda nada, menos em quatro: **Shift+X**, **Shift+F**
 e **Shift+C** são outros atalhos, e o **t** só funciona sem Shift.
@@ -119,8 +122,8 @@ e **Shift+C** são outros atalhos, e o **t** só funciona sem Shift.
 | f | Filtros: avaliação, tipo, emenda do loop e cor (veja abaixo). Com a janela aberta, **a** troca a avaliação, **t** o tipo, **l** a emenda e ↑ ↓ a cor |
 | Shift+F | Desliga todos os filtros |
 | Ctrl+O | Trocar a pasta dos vídeos |
-| Ctrl+Click | Abre a pasta no gerenciador de arquivos (Explorer, no Windows) com o vídeo selecionado. Na galeria, vale o quadrinho clicado |
-| Shift+Click | O mesmo, com todos os vídeos que passam pelos filtros selecionados: por exemplo, filtre os favoritos e arraste-os de lá para o Holyrics (ou outro programa) |
+| Ctrl+Clique | Abre a pasta no gerenciador de arquivos (Explorer, no Windows) com o vídeo selecionado. Na galeria, vale o quadrinho clicado |
+| Shift+Clique | O mesmo, com todos os vídeos que passam pelos filtros selecionados: por exemplo, filtre os favoritos e arraste-os de lá para o Holyrics (ou outro programa) |
 | Ctrl+, | Configurações: alerta de taxa de bits, análise dos vídeos e decodificação do vídeo |
 
 **Letra e slides**
@@ -145,9 +148,12 @@ e **Shift+C** são outros atalhos, e o **t** só funciona sem Shift.
 | F11 | Projetar / parar a projeção |
 | Ctrl+M | Diagnóstico das telas (veja Dados do vídeo e da tela). Ctrl+M de novo ou Esc sai |
 | Esc | Volta um passo: sai do diagnóstico das telas ou do menu de texto; fecha a janela aberta; sai do modo emenda (j); sai da galeria (ou volta para ela, se o vídeo foi aberto por lá); para a projeção. Não fecha o app: para sair, feche a janela |
+| ? ou F1 | Lista de todos os atalhos (teclas e cliques). Esc ou ? de novo fecha |
 
 Só uma janela (fonte, texto, filtros, monitores, apagar, configurações) fica
-aberta por vez: abrir uma fecha a outra.
+aberta por vez: abrir uma fecha a outra. A lista de atalhos (?) é a exceção:
+ela abre por cima da janela aberta, e o Esc a fecha primeiro, voltando para a
+de baixo.
 
 As janelas de fonte, texto, filtros, monitores e apagar também aparecem na
 projeção em tela cheia, em todos os projetores.
@@ -401,7 +407,7 @@ selo roxo "corte no loop", embaixo à direita (veja Emenda do loop).
 | + / − | Quadrinhos maiores ou menores: 2x2, 3x2, 4x3 (padrão), 5x4, 6x4, 8x6 |
 | Enter (ou dois cliques) | Abre o vídeo em tamanho real; Esc volta para a grade |
 | Espaço, x, e, d, c, b | Marcam o vídeo selecionado, como na tela normal |
-| Ctrl+Click / Shift+Click | O quadrinho clicado / os vídeos filtrados, selecionados no gerenciador de arquivos |
+| Ctrl+Clique / Shift+Clique | O quadrinho clicado / os vídeos filtrados, selecionados no gerenciador de arquivos |
 | g ou Esc | Volta para a tela normal |
 
 Tocar os vídeos originais em grade seria pesado demais (cada um é decodificado

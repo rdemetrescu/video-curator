@@ -47,8 +47,8 @@ Teclas:
   h       Modo de exibição       m       Monitores       F11  Projetar/parar
           (com a janela de monitores aberta, 1 2 3… ligam/desligam cada monitor)
   Ctrl+O  Trocar a pasta dos vídeos
-  Ctrl+Click  Mostra o vídeo (na galeria, o clicado) no gerenciador de arquivos
-  Shift+Click Mostra os vídeos que passam pelos filtros, todos selecionados
+  Ctrl+Clique  Mostra o vídeo (na galeria, o clicado) no gerenciador de arquivos
+  Shift+Clique Mostra os vídeos que passam pelos filtros, todos selecionados
   s       Vídeo preenchendo a tela (corta o que sobra) ↔ no tamanho original
           (na proporção dele, sem ampliar; reduzido se não couber; bordas pretas)
   Shift   (segurado) espia indicadores e informações nos modos mais limpos do h
@@ -67,6 +67,7 @@ Teclas:
   g       Galeria: grade com vários vídeos (setas escolhem, Enter abre,
           PageUp/PageDown página, Home/End primeiro/último, + − tamanho
           da grade, Esc ou g volta)
+  ? F1    Lista de todos os atalhos (teclas e cliques)
   Esc  Sai do diagnóstico das telas; fecha a janela aberta
        (fonte/texto/filtros/monitores/apagar/configurações); sai do
        modo emenda (j); senão sai da galeria (ou volta a ela); senão

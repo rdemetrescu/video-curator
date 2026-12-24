@@ -7,17 +7,22 @@ página de [Releases](https://github.com/rdemetrescu/video-loop-curator/releases
 
 ### Novidades
 
-- **Ctrl+Click** abre a pasta no gerenciador de arquivos (Explorer, no
+- **Ctrl+Clique** abre a pasta no gerenciador de arquivos (Explorer, no
   Windows) com o vídeo selecionado; na galeria, o quadrinho clicado.
-  **Shift+Click** seleciona todos os vídeos que passam pelos filtros: dá
+  **Shift+Clique** seleciona todos os vídeos que passam pelos filtros: dá
   para filtrar os favoritos e arrastá-los de lá para o Holyrics (ou outro
   programa).
+- A barra embaixo do vídeo mostra só os atalhos principais, numa linha
+  (antes eram até cinco linhas em telas de notebook); **?** ou **F1** abre a
+  lista completa, com os cliques do mouse.
 
 ### Outras mudanças
 
 - Dados do vídeo na barra mais fáceis de ler: números em destaque,
   agrupados por assunto (tempo, peso do arquivo), com dica ao passar o
   mouse; e a barra mais opaca, legível sobre vídeos claros.
+- O campo do intervalo dos slides (t i) já vem com o valor atual
+  selecionado e mostra um cursor piscando.
 
 ## 0.3.1 (23/12/2026)
 

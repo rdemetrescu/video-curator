@@ -243,6 +243,10 @@ struct Panels {
     /// Configurações (Ctrl+,) e a aba escolhida nela.
     settings: bool,
     settings_tab: view::SettingsTab,
+    /// Janela de atalhos (? ou F1). Fica fora da regra de uma janela por
+    /// vez: abre por cima da que estiver aberta, e o Esc a fecha primeiro.
+    /// Abrir outra janela a fecha (`close_all`).
+    help: bool,
     /// Busca e frase de teste da janela de fonte.
     font_ui: view::FontPanelUi,
     /// Passos pendentes na lista de fontes (↑ ↓), aplicados pela janela.
@@ -262,7 +266,13 @@ struct Panels {
 
 impl Panels {
     fn any_open(&self) -> bool {
-        self.font || self.filter || self.text || self.monitor || self.purge || self.settings
+        self.font
+            || self.filter
+            || self.text
+            || self.monitor
+            || self.purge
+            || self.settings
+            || self.help
     }
 
     /// Abre ou fecha a janela de `field`. Abrir fecha as outras: só uma fica
@@ -282,6 +292,7 @@ impl Panels {
         self.text = false;
         self.purge = false;
         self.settings = false;
+        self.help = false;
     }
 }
 
@@ -438,6 +449,8 @@ impl Core {
             Action::StopProjection => self.projection.active = false,
             // Esc sai primeiro do diagnóstico das telas (Ctrl+M), que cobre tudo
             Action::Escape if self.identify => self.identify = false,
+            // Esc fecha primeiro a lista de atalhos, voltando à janela de baixo
+            Action::Escape if self.panels.help => self.panels.help = false,
             // Esc fecha primeiro a janela aberta; depois sai da galeria (ou
             // volta a ela, se o vídeo foi aberto por lá); depois para a
             // projeção. Nunca fecha o app (isso é com Alt+F4, de qualquer tela)
@@ -507,9 +520,18 @@ impl Core {
                 self.set_menu(ctx, view::Menu::Text);
             }
             Action::CloseMenu => self.set_menu(ctx, view::Menu::None),
-            Action::StartIntervalInput => self.set_menu(ctx, view::Menu::Interval(String::new())),
+            Action::StartIntervalInput => {
+                // Começa com o valor atual, selecionado: Enter o confirma, e o
+                // primeiro número digitado o substitui
+                let now = view::fmt_number(self.state.style().slide_interval_secs);
+                self.set_menu(ctx, view::Menu::Interval(now, true));
+            }
             Action::IntervalChar(c) => {
-                if let view::Menu::Interval(typed) = &mut self.menu {
+                if let view::Menu::Interval(typed, selected) = &mut self.menu {
+                    if *selected {
+                        typed.clear();
+                        *selected = false;
+                    }
                     let c = if c == '.' { ',' } else { c };
                     if typed.len() < 5 && !(c == ',' && typed.contains(',')) {
                         typed.push(c);
@@ -518,14 +540,20 @@ impl Core {
                 self.repaint_everywhere(ctx);
             }
             Action::IntervalBackspace => {
-                if let view::Menu::Interval(typed) = &mut self.menu {
-                    typed.pop();
+                if let view::Menu::Interval(typed, selected) = &mut self.menu {
+                    // Com o valor selecionado, apaga tudo (como numa caixa de texto)
+                    if *selected {
+                        typed.clear();
+                        *selected = false;
+                    } else {
+                        typed.pop();
+                    }
                 }
                 self.repaint_everywhere(ctx);
             }
             Action::IntervalConfirm => {
                 let typed = match &self.menu {
-                    view::Menu::Interval(t) => t.replace(',', "."),
+                    view::Menu::Interval(t, _) => t.replace(',', "."),
                     _ => String::new(),
                 };
                 self.set_menu(ctx, view::Menu::None);
@@ -575,6 +603,9 @@ impl Core {
                 self.toast_until_interaction(ctx, msg);
                 crate::reveal::reveal(paths);
             }
+            // A lista de atalhos abre por cima da janela aberta, sem fechá-la:
+            // é uma consulta no meio de outra coisa (ver `Panels::help`)
+            Action::ToggleHelpPanel => self.panels.help = !self.panels.help,
             Action::ToggleSettingsPanel => {
                 self.panels.toggle(|p| &mut p.settings);
             }
@@ -1226,6 +1257,10 @@ impl Core {
                 Some(false) => self.analysis_prompt = false,
                 None => {}
             }
+        }
+        // Por último, para ficar por cima da janela que estiver aberta
+        if self.panels.help {
+            view::draw_help_panel(ctx, &mut self.panels.help);
         }
         clicked
     }

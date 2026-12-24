@@ -176,8 +176,8 @@ pub(super) fn draw_gallery(
         if resp.double_clicked() {
             actions.push(Action::OpenSelected);
         } else if resp.clicked() {
-            // Ctrl+Click: este vídeo no gerenciador de arquivos (já é o
-            // selecionado); Shift+Click: os que passam pelos filtros
+            // Ctrl+Clique: este vídeo no gerenciador de arquivos (já é o
+            // selecionado); Shift+Clique: os que passam pelos filtros
             actions.extend(reveal_click(ui));
         }
     }
@@ -306,6 +306,7 @@ pub(super) fn draw_gallery_bar(
                             ("PgUp PgDn", "Página"),
                             ("+ −", "Grade"),
                             ("g", "Voltar"),
+                            ("?", "Atalhos"),
                         ] {
                             text_job(&mut job, "  ", gray, 0.0);
                             kbd_job(&mut job, keys);

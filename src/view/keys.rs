@@ -26,8 +26,9 @@ pub enum Menu {
     /// t: texto/letra (e editar, f fonte, n/p slides, t temporizador, i
     /// intervalo).
     Text,
-    /// t i: digitando o intervalo dos slides (o que já foi digitado).
-    Interval(String),
+    /// t i: digitando o intervalo dos slides: o texto e se ele ainda é o
+    /// valor atual, selecionado (o primeiro número digitado o substitui).
+    Interval(String, bool),
 }
 
 /// Teclas com um menu aberto. Toda tecla fecha o menu (`CloseMenu`); as do
@@ -37,7 +38,7 @@ fn menu_actions(i: &egui::InputState, menu: &Menu) -> Vec<Action> {
     let mut out = Vec::new();
     for ev in &i.events {
         match (menu, ev) {
-            (Menu::Interval(_), egui::Event::Text(text)) => {
+            (Menu::Interval(..), egui::Event::Text(text)) => {
                 for c in text
                     .chars()
                     .filter(|c| c.is_ascii_digit() || *c == ',' || *c == '.')
@@ -82,7 +83,7 @@ fn menu_actions(i: &egui::InputState, menu: &Menu) -> Vec<Action> {
                         };
                         out.extend(action);
                     }
-                    Menu::Interval(_) => match key {
+                    Menu::Interval(..) => match key {
                         Key::Backspace => out.push(Action::IntervalBackspace),
                         Key::Enter => out.push(Action::IntervalConfirm),
                         Key::Escape => out.push(Action::CloseMenu),
@@ -193,6 +194,9 @@ pub fn input_actions(ctx: &egui::Context, arrows: Arrows, menu: &Menu) -> Vec<Ac
                 Key::P => Some(Action::ToggleProgress),
                 Key::J => Some(Action::PlaySeam),
                 Key::F11 => Some(Action::ToggleProjection),
+                // ? (no teclado brasileiro, Shift+/) ou F1: lista de atalhos
+                Key::Questionmark | Key::F1 => Some(Action::ToggleHelpPanel),
+                Key::Slash if modifiers.shift => Some(Action::ToggleHelpPanel),
                 Key::Num1 => Some(Action::ToggleMonitor(1)),
                 Key::Num2 => Some(Action::ToggleMonitor(2)),
                 Key::Num3 => Some(Action::ToggleMonitor(3)),
@@ -263,6 +267,11 @@ mod tests {
     fn shift_c_comprime() {
         let main = |k, m| actions(vec![key(k, m)], Arrows::Style, &Menu::None);
         assert_eq!(main(Key::C, SHIFT), [Action::Compress]);
+        // Lista de atalhos: ? (Shift+/ no teclado brasileiro) ou F1
+        assert_eq!(main(Key::Questionmark, SHIFT), [Action::ToggleHelpPanel]);
+        assert_eq!(main(Key::Slash, SHIFT), [Action::ToggleHelpPanel]);
+        assert_eq!(main(Key::F1, NONE), [Action::ToggleHelpPanel]);
+        assert!(main(Key::Slash, NONE).is_empty());
         assert_eq!(main(Key::C, NONE), [Action::ToggleTagNamed(TAG_CONTADOR)]);
     }
 
@@ -298,7 +307,7 @@ mod tests {
 
     #[test]
     fn digitando_o_intervalo() {
-        let menu = Menu::Interval(String::new());
+        let menu = Menu::Interval(String::new(), false);
         let got = actions(vec![egui::Event::Text("2,5x".into())], Arrows::Style, &menu);
         assert_eq!(
             got,

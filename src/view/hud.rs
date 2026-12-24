@@ -53,40 +53,118 @@ pub(super) fn key_button(
     b
 }
 
+/// Uma linha da lista de atalhos: as teclas (ou cliques) e o que fazem.
+pub type Shortcut = (&'static [&'static str], &'static str);
+
+/// Todos os atalhos, por assunto: a janela de atalhos (? ou F1) mostra
+/// esta lista, e o rodapé só os principais ([`FOOTER_SHORTCUTS`]).
+pub const SHORTCUTS: &[(&str, &[Shortcut])] = &[
+    (
+        "Vídeos e marcações",
+        &[
+            (&["←", "→"], "Trocar de vídeo"),
+            (&["Espaço"], "Selecionar (favorito)"),
+            (&["x"], "Marcar para excluir"),
+            (&["e"], "Tag escurecer"),
+            (&["d"], "Tag devagar"),
+            (&["c"], "Tag contador"),
+            (&["b"], "Tag letra-preta (letra preta neste vídeo)"),
+            (&["Shift+X"], "Apagar os excluídos (vão para a lixeira)"),
+            (&["Shift+C"], "Gravar uma cópia mais leve do vídeo"),
+            (&["f"], "Filtros"),
+            (&["Shift+F"], "Desligar todos os filtros"),
+            (&["Ctrl+O"], "Trocar a pasta dos vídeos"),
+            (&["Ctrl+,"], "Configurações"),
+        ],
+    ),
+    (
+        "Letra e slides",
+        &[
+            (&["↑", "↓"], "Estilo da letra: normal, sombra, borda"),
+            (&["l"], "Esconder / mostrar a letra"),
+            (&["t"], "Menu de texto: editar, fonte, slides, temporizador"),
+            (&["PgDn", "PgUp"], "Próximo / anterior slide"),
+        ],
+    ),
+    (
+        "Tela e projeção",
+        &[
+            (&["h"], "Modo de exibição: tudo, só indicadores, só vídeo"),
+            (
+                &["Shift"],
+                "Segurado: espia os indicadores nos modos discretos",
+            ),
+            (&["s"], "Preencher a tela / tamanho original"),
+            (&["p"], "Barra de progresso"),
+            (&["j"], "Tocar a emenda do loop"),
+            (&["m"], "Monitores da projeção"),
+            (&["F11"], "Projetar / parar"),
+            (&["Ctrl+M"], "Diagnóstico das telas"),
+            (
+                &["Esc"],
+                "Voltar um passo (fecha a janela aberta, sai da galeria...)",
+            ),
+            (&["?", "F1"], "Esta lista de atalhos"),
+        ],
+    ),
+    (
+        "Galeria",
+        &[
+            (&["g"], "Abrir / fechar a galeria"),
+            (&["Setas"], "Escolher o vídeo"),
+            (&["Enter"], "Abrir o vídeo escolhido"),
+            (&["PgUp", "PgDn"], "Página anterior / seguinte"),
+            (&["Home", "End"], "Primeiro / último vídeo"),
+            (&["+", "−"], "Quadrinhos maiores / menores"),
+        ],
+    ),
+    (
+        "Mouse",
+        &[
+            (&["Clique"], "Na galeria, escolhe o vídeo"),
+            (&["Dois cliques"], "Na galeria, abre o vídeo"),
+            (
+                &["Ctrl+Clique"],
+                "Mostra o vídeo no gerenciador de arquivos",
+            ),
+            (
+                &["Shift+Clique"],
+                "Mostra os vídeos filtrados no gerenciador de arquivos",
+            ),
+        ],
+    ),
+];
+
+/// Os atalhos do rodapé: só os principais, para caber numa linha mesmo em
+/// telas de notebook (o resto fica na janela de atalhos).
+const FOOTER_SHORTCUTS: &[Shortcut] = &[
+    (&["←", "→"], "Trocar"),
+    (&["m"], "Monitores"),
+    (&["F11"], "Projetar"),
+    (&["Ctrl+,"], "Configurações"),
+    (&["?"], "Atalhos"),
+];
+
+/// As teclas de um atalho como no rodapé: cada uma num "botão" escuro.
+pub(super) fn keys_job(job: &mut LayoutJob, keys: &[&str], color: Color32) {
+    for (k, key) in keys.iter().enumerate() {
+        if k > 0 {
+            text_job(job, " ", color, 0.0);
+        }
+        kbd_job(job, key);
+    }
+}
+
 /// Dicas de atalho, um item por label para que a quebra de linha (em janelas
 /// estreitas) nunca separe a tecla do nome.
 pub(super) fn shortcuts(ui: &mut egui::Ui) {
     let gray = Color32::from_gray(230);
-    let items: &[(&[&str], &str)] = &[
-        (&["←", "→"], "Trocar"),
-        (&["↑", "↓"], "Estilo da letra"),
-        (&["t"], "Texto, fonte, slides…"),
-        (&["PgDn", "PgUp"], "Slides"),
-        (&["b"], "Letra preta neste vídeo"),
-        (&["l"], "Esconder letra"),
-        (&["h"], "Modo de Exibição"),
-        (&["s"], "Preencher/original"),
-        (&["p"], "Progresso"),
-        (&["j"], "Emenda do loop"),
-        (&["f"], "Filtros"),
-        (&["g"], "Galeria"),
-        (&["m"], "Monitores"),
-        (&["Ctrl+M"], "Diagnóstico das telas"),
-        (&["F11"], "Projetar"),
-        (&["Shift+X"], "Apagar excluídos"),
-        (&["Ctrl+O"], "Pasta"),
-        (&["Ctrl+,"], "Configurações"),
-    ];
+    let items = FOOTER_SHORTCUTS;
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = Vec2::new(0.0, 4.0);
         for (i, (keys, label)) in items.iter().enumerate() {
             let mut job = LayoutJob::default();
-            for (k, key) in keys.iter().enumerate() {
-                if k > 0 {
-                    text_job(&mut job, " ", gray, 0.0);
-                }
-                kbd_job(&mut job, key);
-            }
+            keys_job(&mut job, keys, gray);
             text_job(&mut job, label, gray, 6.0);
             if i + 1 < items.len() {
                 text_job(&mut job, "  |  ", gray, 0.0);
@@ -932,20 +1010,14 @@ pub fn draw_menu(ctx: &egui::Context, menu: &Menu, timer: bool, interval: f64) {
                             ui.add_space(6.0);
                             ui.label(RichText::new("Esc cancela").size(12.0).color(gray));
                         }
-                        Menu::Interval(typed) => {
+                        Menu::Interval(typed, selected) => {
                             ui.horizontal(|ui| {
                                 ui.label(
                                     RichText::new("Intervalo dos slides:")
                                         .size(16.0)
                                         .color(Color32::WHITE),
                                 );
-                                // O que foi digitado, com um cursor no fim
-                                ui.label(
-                                    RichText::new(format!("{typed}▏ s"))
-                                        .size(16.0)
-                                        .strong()
-                                        .color(YELLOW),
-                                );
+                                ui.label(interval_field(ui.ctx(), typed, *selected));
                             });
                             ui.label(
                                 RichText::new(format!(
@@ -958,6 +1030,60 @@ pub fn draw_menu(ctx: &egui::Context, menu: &Menu, timer: bool, interval: f64) {
                     }
                 });
         });
+}
+
+/// O campo do intervalo como uma caixa de texto: o valor atual selecionado
+/// (um bloco amarelo piscando) até digitar; depois, um cursor piscando no fim.
+fn interval_field(ctx: &egui::Context, typed: &str, selected: bool) -> LayoutJob {
+    const BLINK: f64 = 0.53; // segundos aceso / apagado, como nos sistemas
+    let time = ctx.input(|i| i.time);
+    let lit = ((time / BLINK) as u64).is_multiple_of(2);
+    // Acorda na próxima troca do cursor
+    let left = BLINK - time % BLINK;
+    ctx.request_repaint_after(std::time::Duration::from_secs_f64(left));
+    let font = FontId::proportional(16.0);
+    let mut job = LayoutJob::default();
+    // Selecionado, o próprio bloco pisca (como um cursor de bloco): um
+    // cursor fino ao lado dele, também amarelo, se confundia com o fundo
+    let (fg, bg) = if selected && lit {
+        (Color32::BLACK, YELLOW)
+    } else {
+        (YELLOW, Color32::TRANSPARENT)
+    };
+    job.append(
+        typed,
+        0.0,
+        TextFormat {
+            font_id: font.clone(),
+            color: fg,
+            background: bg,
+            ..Default::default()
+        },
+    );
+    let cursor = if lit && !selected {
+        YELLOW
+    } else {
+        Color32::TRANSPARENT
+    };
+    job.append(
+        "▏",
+        0.0,
+        TextFormat {
+            font_id: font.clone(),
+            color: cursor,
+            ..Default::default()
+        },
+    );
+    job.append(
+        " s",
+        0.0,
+        TextFormat {
+            font_id: font,
+            color: YELLOW,
+            ..Default::default()
+        },
+    );
+    job
 }
 
 /// Trabalho em andamento (ex.: compressão), no canto de cima à direita.

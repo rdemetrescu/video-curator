@@ -1,5 +1,5 @@
 //! Abre o gerenciador de arquivos do sistema na pasta dos vídeos, com os
-//! vídeos escolhidos já selecionados (Ctrl+Click: o vídeo; Shift+Click: os que
+//! vídeos escolhidos já selecionados (Ctrl+Clique: o vídeo; Shift+Clique: os que
 //! passam pelos filtros), por exemplo para arrastá-los para o Holyrics.
 //!
 //! - Windows: `SHOpenFolderAndSelectItems`, a função do Explorer que seleciona

@@ -592,6 +592,84 @@ pub enum SettingsEvent {
 pub const YOUTUBE_BITRATES_URL: &str =
     "https://support.google.com/youtube/answer/1722171?hl=pt-BR#zippy=%2Ctaxa-de-bits";
 
+/// Janela de atalhos (? ou F1): todas as teclas e cliques, por assunto. Em
+/// telas largas, em duas ou três colunas, para caber sem rolar; se ainda
+/// assim faltar altura (telas pequenas), rola.
+pub fn draw_help_panel(ctx: &egui::Context, open: &mut bool) {
+    let screen = ctx.content_rect();
+    let sections = super::SHORTCUTS;
+    // Seções de cada coluna, com alturas parecidas
+    let columns: Vec<&[(&str, &[super::Shortcut])]> = if screen.width() >= 1500.0 {
+        vec![&sections[..1], &sections[1..3], &sections[3..]]
+    } else if screen.width() >= 1100.0 {
+        vec![&sections[..2], &sections[2..]]
+    } else {
+        vec![sections]
+    };
+    // A janela toda (título incluído) quase da altura da tela
+    let max_height = (screen.height() - 60.0).max(120.0);
+    egui::Window::new("Atalhos")
+        .id(help_window_id())
+        .open(open)
+        .collapsible(false)
+        .resizable(false)
+        // Sempre no centro da tela (não fica onde foi arrastada da outra vez)
+        .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
+        // Mais respiro que o padrão (8), principalmente nas laterais
+        .frame(egui::Frame::window(&ctx.global_style()).inner_margin(Margin::symmetric(24, 14)))
+        .show(ctx, |ui| {
+            egui::ScrollArea::vertical()
+                .max_height(max_height)
+                // Só rola se não couber nem com a altura da tela toda
+                .min_scrolled_height(max_height)
+                .show(ui, |ui| {
+                    ui.horizontal_top(|ui| {
+                        for (i, column) in columns.iter().enumerate() {
+                            if i > 0 {
+                                ui.add_space(28.0);
+                            }
+                            ui.vertical(|ui| help_sections(ui, column));
+                        }
+                    });
+                    ui.add_space(6.0);
+                    ui.label(
+                        RichText::new("? ou F1 abre e fecha esta lista; Esc fecha.")
+                            .color(NOTE_COLOR),
+                    );
+                });
+        });
+}
+
+fn help_window_id() -> egui::Id {
+    egui::Id::unique("janela-atalhos")
+}
+
+fn help_sections(ui: &mut egui::Ui, sections: &[(&str, &[super::Shortcut])]) {
+    for (i, (title, items)) in sections.iter().enumerate() {
+        if i > 0 {
+            ui.add_space(8.0);
+        }
+        // Título da seção no amarelo do app, para separar os assuntos
+        ui.label(RichText::new(*title).strong().size(15.0).color(YELLOW));
+        ui.add_space(2.0);
+        egui::Grid::new(("atalhos", *title))
+            .num_columns(2)
+            // Mesma largura mínima para a coluna das teclas em todas as
+            // seções: as descrições ficam alinhadas uma embaixo da outra
+            .min_col_width(110.0)
+            .spacing([12.0, 2.0])
+            .show(ui, |ui| {
+                for (keys, label) in items.iter() {
+                    let mut job = egui::text::LayoutJob::default();
+                    super::keys_job(&mut job, keys, TEXT_COLOR);
+                    ui.label(job);
+                    ui.label(*label);
+                    ui.end_row();
+                }
+            });
+    }
+}
+
 /// Janela de configurações (Ctrl+,), com as abas na lateral.
 pub fn draw_settings_panel(
     ctx: &egui::Context,
@@ -873,4 +951,47 @@ pub fn setup_visuals(ctx: &egui::Context) {
         s.visuals.widgets.inactive.fg_stroke.color = TEXT_COLOR;
         s.visuals.weak_text_color = Some(NOTE_COLOR);
     });
+}
+
+#[cfg(test)]
+mod help_tests {
+    use eframe::egui;
+    #[test]
+    /// O egui começa uma janela com 420 de altura; a de atalhos tem que
+    /// crescer até caber a lista, se a tela deixar (sem rolar à toa).
+    fn janela_de_atalhos_cresce_ate_caber() {
+        let ctx = egui::Context::default();
+        // Fontes maiores que as padrão, como as do app (o conteúdo passa dos
+        // 420 de altura que o egui dá à janela no começo)
+        ctx.all_styles_mut(|st| {
+            for font in st.text_styles.values_mut() {
+                font.size *= 1.6;
+            }
+        });
+        let mut rect = None;
+        for _ in 0..5 {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1920.0, 1124.0),
+                )),
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(input, |ui| {
+                let mut open = true;
+                super::draw_help_panel(ui.ctx(), &mut open);
+            });
+            out.textures_delta.clear();
+            rect = ctx.memory(|m| m.area_rect(super::help_window_id()));
+        }
+        let rect = rect.expect("janela desenhada");
+        // A lista (452 de altura com estas fontes) mais o título
+        assert!(
+            rect.height() > 480.0,
+            "janela com {} de altura",
+            rect.height()
+        );
+        // E no centro da tela
+        assert!((rect.center().y - 1124.0 / 2.0).abs() < 1.0);
+    }
 }

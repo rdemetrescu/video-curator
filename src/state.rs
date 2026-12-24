@@ -116,14 +116,16 @@ pub enum Action {
     TogglePurgePanel,
     /// Ctrl+,: abre/fecha a janela de configurações.
     ToggleSettingsPanel,
+    /// ? ou F1: abre/fecha a janela de atalhos.
+    ToggleHelpPanel,
     /// p: liga/desliga a barra de progresso embaixo do vídeo.
     ToggleProgress,
     /// j: toca a emenda do loop (o fim e o começo do vídeo) e para.
     PlaySeam,
-    /// Ctrl+Click: abre o gerenciador de arquivos com o vídeo atual
+    /// Ctrl+Clique: abre o gerenciador de arquivos com o vídeo atual
     /// selecionado.
     RevealCurrent,
-    /// Shift+Click: abre o gerenciador de arquivos com os vídeos que passam
+    /// Shift+Clique: abre o gerenciador de arquivos com os vídeos que passam
     /// pelos filtros selecionados.
     RevealFiltered,
     /// Shift+C: grava uma cópia mais leve do vídeo atual
@@ -788,6 +790,7 @@ impl AppState {
             | Action::ChangeFolder
             | Action::TogglePurgePanel
             | Action::ToggleSettingsPanel
+            | Action::ToggleHelpPanel
             | Action::ToggleProgress
             | Action::PlaySeam
             | Action::RevealCurrent

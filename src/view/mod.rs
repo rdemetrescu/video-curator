@@ -98,7 +98,7 @@ impl Scene {
 ///
 /// `peek`: Shift segurado (em qualquer janela) espia as informações nos modos
 /// mais limpos do H.
-/// Ctrl+Click: o vídeo no gerenciador de arquivos; Shift+Click: os vídeos
+/// Ctrl+Clique: o vídeo no gerenciador de arquivos; Shift+Clique: os vídeos
 /// que passam pelos filtros. Chamado num clique; sem modificador, nada.
 pub(super) fn reveal_click(ui: &egui::Ui) -> Option<Action> {
     let m = ui.input(|i| i.modifiers);
