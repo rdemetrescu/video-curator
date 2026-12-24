@@ -11,6 +11,8 @@ página de [Releases](https://github.com/rdemetrescu/video-loop-curator/releases
   tamanho incomum (como 1922×1080), com a decodificação pela placa de vídeo
   com cópia (o automático no Linux, em placas Intel e AMD): piscavam na
   troca e, projetando em dois monitores, ficavam na tela.
+- Na galeria, o selo "corte no loop" cobria as marcações (favorito,
+  escurecer...) no canto da miniatura; agora ele fica ao lado delas.
 
 ## 0.4.0 (24/12/2026)
 

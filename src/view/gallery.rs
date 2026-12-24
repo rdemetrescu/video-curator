@@ -139,9 +139,11 @@ pub(super) fn draw_gallery(
             );
         }
         if marks_visible {
-            draw_cell_marks(&p, *cell, &mark);
+            // Embaixo à direita: as marcações no canto e, à esquerda delas,
+            // o "corte no loop"
+            let right = draw_cell_marks(&p, *cell, &mark);
             if item.loop_cut {
-                draw_loop_cut_badge(&p, *cell);
+                draw_loop_cut_badge(&p, *cell, right);
             }
             // Embaixo à esquerda, lado a lado: a taxa de bits e o "com som"
             let mut left = cell.left() + 10.0;
@@ -204,11 +206,17 @@ pub(super) fn draw_gallery(
     actions
 }
 
-/// Marcações de um quadrinho, num canto embaixo à direita.
-pub(super) fn draw_cell_marks(painter: &egui::Painter, cell: Rect, mark: &crate::curation::Mark) {
+/// Marcações de uma miniatura, num canto embaixo à direita. Devolve até onde
+/// o selo seguinte pode ir, à esquerda delas (sem marcações, a margem do
+/// canto).
+pub(super) fn draw_cell_marks(
+    painter: &egui::Painter,
+    cell: Rect,
+    mark: &crate::curation::Mark,
+) -> f32 {
     let icons = indicator_icons(mark);
     if icons.is_empty() {
-        return;
+        return cell.right() - 10.0;
     }
     let gap = 6.0;
     let width: f32 =
@@ -225,10 +233,12 @@ pub(super) fn draw_cell_marks(painter: &egui::Painter, cell: Rect, mark: &crate:
         paint_indicator(painter, r, icon);
         x += w + gap;
     }
+    pill.left() - 6.0
 }
 
-/// Selo roxo "corte no loop", embaixo à direita do quadrinho.
-fn draw_loop_cut_badge(painter: &egui::Painter, cell: Rect) {
+/// Selo roxo "corte no loop", embaixo, terminando em `right` (ao lado das
+/// marcações).
+fn draw_loop_cut_badge(painter: &egui::Painter, cell: Rect, right: f32) {
     let galley = painter.layout_no_wrap(
         "corte no loop".into(),
         FontId::proportional(14.0),
@@ -236,7 +246,7 @@ fn draw_loop_cut_badge(painter: &egui::Painter, cell: Rect) {
     );
     let size = galley.size() + Vec2::new(16.0, 8.0);
     let pill = Rect::from_min_size(
-        Pos2::new(cell.right() - 10.0 - size.x, cell.bottom() - 10.0 - size.y),
+        Pos2::new(right - size.x, cell.bottom() - 10.0 - size.y),
         size,
     );
     painter.rect_filled(pill, 6.0, PURPLE);
