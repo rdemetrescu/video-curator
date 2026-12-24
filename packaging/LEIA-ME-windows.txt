@@ -14,7 +14,8 @@ pasta ffmpeg ao lado dele.
 
 PARA ATUALIZAR: na página de Releases, baixe só o video-loop-curator.exe e
 substitua o antigo nesta pasta. O libmpv-2.dll e a pasta ffmpeg continuam os
-mesmos.
+mesmos. Até a versão 0.3.1 o programa se chamava video-curator.exe: pode
+apagá-lo.
 
 Como o app não é assinado digitalmente, o Windows pode mostrar o aviso
 "O Windows protegeu o computador". Clique em "Mais informações" e depois em
@@ -26,10 +27,10 @@ https://github.com/rdemetrescu/video-loop-curator
 O QUE VEM NO PACOTE
 -------------------
 video-loop-curator.exe   o app
-libmpv-2.dll        toca os vídeos (mpv)
-ffmpeg\             análise dos vídeos, prévias da galeria e cópia leve (ffmpeg)
-LEIA-ME.txt         este arquivo
-LICENSE.txt         licença do app
+libmpv-2.dll             toca os vídeos (mpv)
+ffmpeg\                  análise dos vídeos, prévias da galeria e cópias (ffmpeg)
+LEIA-ME.txt              este arquivo
+LICENSE.txt              licença do app
 
 LICENÇAS
 --------

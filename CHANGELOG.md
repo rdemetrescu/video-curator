@@ -3,63 +3,66 @@
 O que entrou em cada versão do Curador de Vídeos em Loop. Os pacotes ficam na
 página de [Releases](https://github.com/rdemetrescu/video-loop-curator/releases).
 
-## Próxima versão
+## 0.4.0 (24/12/2026)
 
 ### Novidades
 
+- **Simular a tela do culto:** a janela de monitores (**m**) tem **Simular
+  outra tela**, com a resolução da tela da igreja (1280×800, por exemplo),
+  escolhida num botão ou digitada. Os selos de resolução e proporção comparam
+  o vídeo com ela, em qualquer monitor, e a barra mostra o selo amarelo "Tela
+  simulada". Na projeção, a tela simulada aparece como um retângulo no meio
+  do monitor, com o vídeo, a letra e a barra dentro dele: **r** troca entre o
+  maior possível e o tamanho real, e **v** liga e desliga a simulação.
+- **Vídeos com som:** os que têm som (música, por exemplo) ganham um selo
+  vermelho "com som", na barra e na galeria, e **Shift+S** grava uma cópia
+  sem som (`Raio2_muted.mp4`), com a imagem igual à do original. A análise
+  dos vídeos mede o volume: uma trilha de som muda não conta. Numa pasta já
+  analisada, o app pede para analisar de novo, só para medir o som.
+- **/** busca pelo nome: a lista filtra enquanto você digita qualquer parte
+  do nome, sem ligar para maiúsculas e acentos. A busca se combina com os
+  outros filtros, e o Shift+F a desliga.
 - **Ctrl+Clique** abre a pasta no gerenciador de arquivos (Explorer, no
   Windows) com o vídeo selecionado; na galeria, a miniatura clicada.
   **Shift+Clique** seleciona todos os vídeos que passam pelos filtros: dá
   para filtrar os favoritos e arrastá-los de lá para o Holyrics (ou outro
   programa).
-- Os vídeos com som (música, por exemplo) ganham um selo vermelho "com som",
-  na barra e na galeria, e **Shift+S** grava uma cópia sem som
-  (`Raio2_muted.mp4`), com a imagem igual à do original. A análise dos
-  vídeos mede o volume: uma trilha de som muda não conta. Numa pasta já
-  analisada, o app pede para analisar de novo, só para medir o som.
-- Na primeira vez, o app abre com uma tela de boas-vindas e um botão para
-  escolher a pasta dos vídeos, em vez de abrir direto a janela do sistema.
-- A barra embaixo do vídeo mostra só os atalhos principais, numa linha
+- **Galeria maior:** a grade 10x8 (80 vídeos por página), **Ctrl++** e
+  **Ctrl+−** também mudam a grade (além de + e −), e o app lembra a grade
+  escolhida para a próxima vez.
+- **Cores mais certeiras:** os cinzas com só um leve tom (um céu nublado
+  meio amarelado) ficam em "Sem cor"; quando nenhuma cor domina e as cores
+  são vizinhas, vale a mistura delas (um entardecer em azul e rosa fica em
+  "Roxo"); e a nova família **Bege** junta os laranjas apagados e claros,
+  como pão ou madeira. Nas configurações (Ctrl+,), aba *Análise de vídeos*,
+  o botão **Analisar tudo de novo** refaz a análise da pasta inteira, sem
+  precisar apagar o `analise.json`: use-o para as regras novas valerem nos
+  vídeos já analisados.
+- **Atalhos:** a barra embaixo do vídeo mostra só os principais, numa linha
   (antes eram até cinco linhas em telas de notebook); **?** ou **F1** abre a
   lista completa, com os cliques do mouse.
+- Na primeira vez, o app abre com uma tela de boas-vindas e um botão para
+  escolher a pasta dos vídeos, em vez de abrir direto a janela do sistema.
 
 ### Outras mudanças
 
-- A janela de monitores (**m**) tem **Simular outra tela**: os selos de
-  resolução e proporção comparam o vídeo com a resolução escolhida (a da tela
-  do culto, por exemplo), em vez da tela onde ele aparece. Na projeção, a
-  tela simulada aparece como um retângulo no meio do monitor, na mesma
-  proporção, o maior possível; **r** troca para o tamanho real (a janela e
-  um selo amarelo na barra mostram qual está valendo), e **v** liga e
-  desliga a simulação.
-- A galeria ganha a grade 10x8 (80 vídeos por página), **Ctrl++** e
-  **Ctrl+−** também mudam a grade (além de + e −), e o app lembra a grade
-  escolhida para a próxima vez.
-- A análise de cores põe em "Sem cor" os vídeos cinzas com só um leve tom
-  (por exemplo, um céu cinza meio amarelado), que antes caíam numa cor. Para
-  valer numa pasta já analisada, use **Analisar tudo de novo**.
-- Quando nenhuma cor domina e as cores são vizinhas, a família vem da
-  mistura delas: um céu de entardecer em azul e rosa fica em "Roxo", e não
-  em "Azul".
-- Nova família de cor **Bege**: laranja apagado e claro, como pão ou
-  madeira, que antes caía em "Laranja".
-- **/** busca pelo nome: a lista filtra enquanto você digita qualquer parte
-  do nome, sem ligar para maiúsculas e acentos. A busca se combina com os
-  outros filtros e o Shift+F a desliga.
-- Nas configurações (Ctrl+,), aba *Análise de vídeos*, o botão **Analisar
-  tudo de novo** refaz a análise de todos os vídeos da pasta, sem precisar
-  apagar o `analise.json`.
+- O app passa a se chamar **Curador de Vídeos em Loop**, e o programa,
+  `video-loop-curator` (no Windows, `video-loop-curator.exe`). Para
+  atualizar no Windows, ponha o `video-loop-curator.exe` novo na pasta e
+  apague o `video-curator.exe` antigo. As configurações (fonte, letra, última
+  pasta) vêm junto sozinhas, e as marcações ficam onde sempre estiveram, na
+  pasta dos vídeos.
 - Dados do vídeo na barra mais fáceis de ler: números em destaque,
   agrupados por assunto (tempo, peso do arquivo), com dica ao passar o
   mouse; e a barra mais opaca, legível sobre vídeos claros.
+- Em janelas estreitas, a linha de dados do vídeo e os selos passam para a
+  linha de baixo em vez de serem cortados.
 - O campo do intervalo dos slides (t i) já vem com o valor atual
   selecionado e mostra um cursor piscando.
 - Um filtro sem nenhum vídeo deixa a tela vazia, em vez de continuar
   tocando o vídeo de antes.
 - Na troca de vídeo, a barra muda de uma vez quando o vídeo novo abre: a
   taxa de bits não pisca mais em vermelho, e os dados não tremem.
-- Em janelas estreitas, a linha de dados do vídeo quebra em vez de ser
-  cortada.
 - O diagnóstico das telas (Ctrl+M) mostra qual vídeo está aberto, no canto
   de baixo.
 

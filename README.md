@@ -66,7 +66,9 @@ cópia leve). Mantenha os arquivos juntos.
 
 **Para atualizar**, não precisa baixar o zip de novo: baixe só o
 `video-loop-curator.exe` da versão nova e substitua o antigo na pasta. O mpv e o
-ffmpeg continuam os mesmos.
+ffmpeg continuam os mesmos. Vindo da 0.3.1 ou de antes, quando o programa se
+chamava `video-curator.exe`, apague o antigo; as configurações vêm junto
+sozinhas.
 
 Como o app não é assinado digitalmente, o Windows pode avisar que "protegeu o
 computador". Clique em **Mais informações** e depois em **Executar assim
@@ -101,6 +103,29 @@ Quem prefere o terminal também pode passar a pasta direto:
 video-loop-curator "C:\Users\Fulano\Videos\Fundos"
 video-loop-curator ~/Vídeos/fundos
 ```
+
+## Fluxo sugerido
+
+1. Abra a pasta com os vídeos baixados.
+2. Na janela de monitores (m), ligue **Simular outra tela** com a resolução
+   do projetor ou da TV da igreja: assim os selos laranja apontam os vídeos
+   pequenos ou de outra proporção para a tela do culto (veja Simular a tela
+   do culto).
+3. Passe pelos vídeos com ← →. Aperte Espaço nos que você quer e x nos que
+   não servem. Use e, d e c para lembrar de ajustes que vai fazer no
+   Holyrics, e b nos de fundo claro, que pedem letra preta.
+4. Use os filtros (f): "não avaliados" mostra só o que falta, e a cor agrupa
+   os parecidos; / busca pelo nome. A galeria (g) ajuda a comparar vários de
+   uma vez.
+5. Os vídeos com o selo roxo "corte no loop" dão um pulo na volta. Na dúvida
+   se um vídeo emenda bem, aperte j para ver a volta do loop.
+6. Nos vídeos com a taxa em vermelho, aperte Shift+C para gravar uma cópia
+   mais leve, e compare os dois na projeção. Nos com o selo "com som", aperte
+   Shift+S para gravar uma cópia sem som.
+7. Aperte Shift+X para mandar para a lixeira os vídeos marcados com x.
+8. Importe no Holyrics os vídeos que você selecionou: filtre os favoritos e
+   use Shift+Clique para vê-los no gerenciador de arquivos, prontos para
+   arrastar.
 
 ## Teclas
 
@@ -261,7 +286,7 @@ Vídeos pesados).
 
 Duas dessas informações viram um **selo laranja** quando não casam com a
 tela onde o vídeo aparece (o projetor, quando está projetando; senão, o
-monitor da janela):
+monitor da janela) ou com a tela simulada (veja Simular a tela do culto):
 
 - **Resolução:** o vídeo é menor que a tela em alguma medida (um 1280×720 num
   projetor 1920×1080, ou um 1920×1080 num monitor 1920×1200). Para preencher a
@@ -429,23 +454,6 @@ vídeos com a tag `contador` ficam de fora: neles, o corte na volta é
 esperado. A medida aponta os casos claros; nos que ficam perto do limite, o
 **j** tira a dúvida.
 
-## Fluxo sugerido
-
-1. Abra a pasta com os vídeos baixados.
-2. Passe por eles com ← →. Aperte Espaço nos que você quer e x nos que não
-   servem. Use e, d e c para lembrar de ajustes que vai fazer no Holyrics, e b nos
-   de fundo claro, que pedem letra preta.
-3. Use os filtros (f): "não avaliados" mostra só o que falta, e a cor agrupa
-   os parecidos. A galeria (g) ajuda a comparar vários de uma vez, e os selos
-   laranja apontam os vídeos pequenos ou de outra proporção.
-4. Os vídeos com o selo roxo "corte no loop" dão um pulo na volta. Na dúvida
-   se um vídeo emenda bem, aperte j para ver a volta do loop.
-5. Nos vídeos com a taxa em vermelho, aperte Shift+C para gravar uma cópia
-   mais leve, e compare os dois na projeção. Nos com o selo "com som", aperte
-   Shift+S para gravar uma cópia sem som.
-6. Aperte Shift+X para mandar para a lixeira os vídeos marcados com x.
-7. Importe no Holyrics os vídeos que você selecionou.
-
 ## Galeria
 
 Aperte **g** para ver vários vídeos tocando ao mesmo tempo numa grade, já com a
@@ -536,19 +544,19 @@ O botão também mostra quantos vídeos estão sem análise, e a aba lista os qu
 não puderam ser analisados e o motivo. **Analisar tudo de novo**, na mesma aba,
 refaz a análise de todos os vídeos da pasta, inclusive os já analisados (útil
 depois de uma versão nova do app que mede melhor); até terminar, vale a
-análise de antes. Numa pasta onde não dá para gravar (um
-pendrive protegido, por exemplo), a análise vale enquanto o app estiver
-aberto.
+análise de antes. Numa pasta onde não dá para gravar (um pendrive protegido,
+por exemplo), a análise vale enquanto o app estiver aberto.
 
 A família de cor vem só das partes coloridas do vídeo. Uma galáxia escura com
 estrelas azuladas fica em "Azul". Em "Sem cor" ficam os vídeos sem cor
 (pretos, cinzas ou brancos), também os cinzas com só um leve tom, como um céu
 nublado meio amarelado. Um laranja apagado e claro (pão, madeira) fica em
 "Bege", e cores vizinhas quase empatadas viram a mistura delas: um entardecer
-em azul e rosa fica em "Roxo". Depois de atualizar o app, **Analisar tudo de
-novo** aplica essas regras aos vídeos já analisados. No app, o rodapé mostra a paleta do vídeo
-atual: uma faixa com as cores principais, cada uma com a largura proporcional
-à presença dela no vídeo (passando o mouse, aparece a família).
+em azul e rosa fica em "Roxo".
+
+No app, o rodapé mostra a paleta do vídeo atual: uma faixa com as cores
+principais, cada uma com a largura proporcional à presença dela no vídeo
+(passando o mouse, aparece a família).
 
 ![Modo "só indicadores" do h com o Shift segurado: no canto esquerdo, o contador, a paleta (azul-escuro, lilás e rosa, as cores do céu do vídeo), o nome e os dados do vídeo; no direito, os indicadores de favorito e escurecer](docs/screenshots/paleta.jpg)
 
@@ -614,7 +622,7 @@ vez**, sem passar pela lixeira. Ele mostra a lista e pede confirmação antes; c
 | `.previas/` | na pasta dos vídeos (escondida) | prévias da galeria; pode apagar, elas são geradas de novo |
 | `estilo.json` | `~/.config/video-loop-curator/` (Windows: `%APPDATA%\video-loop-curator\`) | texto, fonte, tamanho e estilo da letra, fontes preferidas e o intervalo dos slides |
 | `pasta.txt` | mesma pasta do `estilo.json` | última pasta de vídeos aberta |
-| `configuracoes.json` | mesma pasta do `estilo.json` | o que se escolhe nas configurações (Ctrl+,) e se a barra de progresso (p) está ligada |
+| `configuracoes.json` | mesma pasta do `estilo.json` | o que se escolhe nas configurações (Ctrl+,), a grade da galeria, a tela simulada (m) e se a barra de progresso (p) está ligada |
 | `mpv.log` | mesma pasta do `estilo.json` | registro do tocador de vídeo (placa de vídeo, erros), refeito a cada abertura; serve para diagnosticar quando o vídeo não aparece |
 
 ### Computador modesto: o vídeo não aparece
@@ -659,8 +667,7 @@ Para tirar capturas de tela, `VIDEO_CURATOR_PEEK=1` faz os modos "só
 indicadores" e "só vídeo" do h mostrarem sempre o que o Shift segurado mostra
 (contador, paleta, nome e dados do vídeo), sem precisar segurar a tecla.
 
-A janela de
-escolher pasta usa o xdg-desktop-portal, que já vem no GNOME e no KDE.
+A janela de escolher pasta usa o xdg-desktop-portal, que já vem no GNOME e no KDE.
 
 ### Gerar o .exe para Windows (a partir do Linux)
 
@@ -700,10 +707,10 @@ Actions para com um erro e não publica nada.
 
 ```bash
 git add Cargo.toml Cargo.lock CHANGELOG.md
-git commit -m "Versão 0.3.1"
+git commit -m "Versão 0.4.0"
 git push
-git tag v0.3.1
-git push origin v0.3.1
+git tag v0.4.0
+git push origin v0.4.0
 ```
 
 Pela aba Actions do GitHub ("Run workflow"), ele só gera os pacotes, sem
