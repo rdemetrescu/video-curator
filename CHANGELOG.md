@@ -3,6 +3,15 @@
 O que entrou em cada versão do Curador de Vídeos em Loop. Os pacotes ficam na
 página de [Releases](https://github.com/rdemetrescu/video-loop-curator/releases).
 
+## Próxima versão
+
+### Correções
+
+- Blocos pretos por cima do vídeo ao trocar para ele depois de um vídeo de
+  tamanho incomum (como 1922×1080), com a decodificação pela placa de vídeo
+  com cópia (o automático no Linux, em placas Intel e AMD): piscavam na
+  troca e, projetando em dois monitores, ficavam na tela.
+
 ## 0.4.0 (24/12/2026)
 
 ### Novidades

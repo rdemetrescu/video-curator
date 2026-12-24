@@ -662,6 +662,9 @@ Sem NVIDIA, os vídeos são decodificados pela VA-API no modo `vaapi-copy`. No m
 direto (`vaapi`), placas Intel Lunar Lake às vezes mostravam blocos pretos depois de
 trocar de vídeo. No Windows, o padrão é `auto-copy-safe` (direto, placas Intel
 antigas mostravam o vídeo rosa). A aba *Vídeo* das configurações troca o modo.
+Nos modos com cópia, um filtro do mpv converte cada quadro de nv12 para
+yuv420p antes de desenhar: na Lunar Lake, o nv12 copiado de um vídeo de largura
+ímpar deixava blocos pretos no primeiro quadro do vídeo seguinte.
 
 Para tirar capturas de tela, `VIDEO_CURATOR_PEEK=1` faz os modos "só
 indicadores" e "só vídeo" do h mostrarem sempre o que o Shift segurado mostra

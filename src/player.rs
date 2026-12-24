@@ -69,6 +69,23 @@ fn hwdec_for(decoding: Decoding, no_nvidia: bool) -> &'static str {
     }
 }
 
+/// Filtro de imagem do mpv para o `hwdec`: com cópia, converte cada quadro
+/// do formato da placa de vídeo (nv12, a cor num plano só) para o do
+/// decodificador do processador (yuv420p, três planos).
+///
+/// Na Intel Lunar Lake, depois de um vídeo de largura ímpar (1922×1080, com a
+/// cor em 961 pixels), o primeiro quadro do vídeo seguinte saía com blocos
+/// pretos; projetando em dois monitores, eles ficavam na tela. A decodificação
+/// e a cópia estão certas (conferido com o ffmpeg): o defeito vem de desenhar
+/// o nv12 copiado. A conversão é barata (só separa os dois planos da cor).
+fn vf_for(hwdec: &str) -> &'static str {
+    if hwdec.contains("copy") {
+        "format=yuv420p"
+    } else {
+        ""
+    }
+}
+
 /// Sincronia e mistura de quadros do mpv, com ou sem a suavização.
 ///
 /// A suavização ajusta o ritmo do vídeo à frequência da tela e mistura
@@ -296,6 +313,7 @@ impl Player {
             init.set_option("video-sync", sync.to_str().unwrap_or("audio"))?;
             init.set_option("interpolation", interpolation)?;
             init.set_option("tscale", "oversample")?;
+            init.set_option("vf", vf_for(hwdec))?;
             Ok(())
         })
         .map_err(|e| format!("Falha ao iniciar o libmpv: {}", e))?;
@@ -470,10 +488,11 @@ impl Player {
             return;
         }
         let hwdec = hwdec_for(decoding, self.no_nvidia);
-        let Ok(hwdec) = CString::new(hwdec) else {
+        let (Ok(vf), Ok(hwdec)) = (CString::new(vf_for(hwdec)), CString::new(hwdec)) else {
             return;
         };
-        if self.set_string(c"hwdec", &hwdec) {
+        // O filtro antes: trocar o hwdec já reabre o decodificador com ele
+        if self.set_string(c"vf", &vf) && self.set_string(c"hwdec", &hwdec) {
             self.decoding = decoding;
         }
     }
