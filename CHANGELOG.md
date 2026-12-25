@@ -5,6 +5,13 @@ página de [Releases](https://github.com/rdemetrescu/video-loop-curator/releases
 
 ## Próxima versão
 
+### Novidades
+
+- O app tem ícone próprio, um quadro de filme com a estrela do favorito: no
+  Windows, no `video-loop-curator.exe` e na barra de tarefas. No Linux, o
+  pacote traz o `instalar-atalho.sh`, que põe o app no menu de aplicativos
+  com o ícone (no GNOME, é o que faz o ícone aparecer no dock).
+
 ### Correções
 
 - Blocos pretos por cima do vídeo ao trocar para ele depois de um vídeo de

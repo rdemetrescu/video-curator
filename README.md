@@ -81,6 +81,13 @@ mesmo**.
    `sudo apt install libmpv2 ffmpeg`.
 3. Rode o `video-loop-curator` da pasta extraída (dois cliques ou
    `./video-loop-curator`).
+4. (Opcional) Para ter o app no menu de aplicativos, com o ícone, rode
+   `./instalar-atalho.sh` na mesma pasta. No GNOME (o padrão do Ubuntu), é
+   esse atalho que faz o ícone aparecer no dock e no Alt+Tab; sem ele, aparece
+   uma engrenagem. O arquivo do programa, no gerenciador de arquivos,
+   continua com a engrenagem: no Linux, o ícone fica só no atalho. Se mudar a
+   pasta de lugar, rode de novo; `./instalar-atalho.sh --remover` apaga o
+   atalho.
 
 Funciona no Ubuntu (GNOME), no KDE e em outros ambientes.
 
@@ -690,7 +697,16 @@ MPV_LIB_DIR=/caminho/mpv-dev cargo build --release --target x86_64-pc-windows-gn
 ```
 
 Para rodar, o `video-loop-curator.exe` precisa do `libmpv-2.dll` na mesma pasta (e,
-para as cores e a galeria, do ffmpeg).
+para as cores e a galeria, do ffmpeg). O `build.rs` põe o ícone dentro do
+`.exe` com o `x86_64-w64-mingw32-windres`, que vem no `mingw-w64`.
+
+### Ícone
+
+O desenho fica em `assets/icone.svg`. Depois de mudá-lo, rode
+`scripts/gerar-icones.sh` (precisa do ffmpeg e do Pillow do Python), que gera
+o `assets/icone-256.png` (o da janela, embutido no executável, e o do atalho
+do Linux) e o `assets/icone.ico` (o do `.exe`, com um desenho para cada
+tamanho, de 16 a 256).
 
 ### Gerar os pacotes
 
@@ -700,7 +716,8 @@ Os pacotes da página de Releases são montados por dois scripts:
   `libmpv-2.dll` mais novo (shinchiro/mpv-winbuild-cmake) e o ffmpeg estável
   mais novo (BtbN/FFmpeg-Builds), e monta o zip com um `LEIA-ME.txt` que traz
   as licenças. Precisa de `mingw-w64`, `p7zip-full`, `zip` e `unzip`.
-- `packaging/linux.sh`: compila e monta o `tar.gz`.
+- `packaging/linux.sh`: compila e monta o `tar.gz`, com o ícone e o
+  `instalar-atalho.sh`, que cria o atalho no menu de aplicativos.
 
 Os dois deixam o pacote em `target/`. O GitHub Actions
 (`.github/workflows/release.yml`) roda esses scripts sozinho: ao enviar uma tag

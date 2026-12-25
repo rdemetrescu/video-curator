@@ -14,6 +14,13 @@ COMO ABRIR
 2. Rode o video-loop-curator desta pasta (dois cliques ou ./video-loop-curator no
    terminal). Na primeira vez, escolha a pasta onde estão os seus vídeos.
 
+3. (Opcional) Para ter o app no menu de aplicativos, com o ícone, rode
+   ./instalar-atalho.sh desta pasta. No GNOME (o padrão do Ubuntu), é esse
+   atalho que faz o ícone aparecer no dock; sem ele, aparece uma engrenagem.
+   O arquivo do programa, no gerenciador de arquivos, continua com a
+   engrenagem: no Linux, o ícone fica só no atalho. Se mudar a pasta de
+   lugar, rode de novo; ./instalar-atalho.sh --remover apaga o atalho.
+
 O manual completo (teclas, galeria, filtros) está em:
 https://github.com/rdemetrescu/video-loop-curator
 

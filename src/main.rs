@@ -202,6 +202,7 @@ fn run_app(state: state::AppState) {
         viewport: eframe::egui::ViewportBuilder::default()
             .with_title("Curador de Vídeos em Loop")
             .with_app_id("video-loop-curator")
+            .with_icon(app::icon())
             .with_inner_size([1280.0, 720.0]),
         ..Default::default()
     };

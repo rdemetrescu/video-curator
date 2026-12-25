@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <!-- Ícone do Curador de Vídeos em Loop: um quadro de filme com a estrela do
+       favorito. Fonte dos PNG e do .ico (scripts/gerar-icones.sh). -->
+  <defs>
+    <linearGradient id="fundo" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2563eb"/>
+      <stop offset="1" stop-color="#7c3aed"/>
+    </linearGradient>
+  </defs>
+  <rect x="16" y="16" width="480" height="480" rx="110" fill="url(#fundo)"/>
+  <!-- o quadro de filme, com 6 furos em cima e 6 embaixo -->
+  <rect x="84" y="132" width="344" height="248" rx="30" fill="#0f172a"/>
+  <g fill="#ffffff" opacity="0.9">
+    <rect x="110.0" y="146" width="26" height="16" rx="4"/>
+    <rect x="163.2" y="146" width="26" height="16" rx="4"/>
+    <rect x="216.4" y="146" width="26" height="16" rx="4"/>
+    <rect x="269.6" y="146" width="26" height="16" rx="4"/>
+    <rect x="322.8" y="146" width="26" height="16" rx="4"/>
+    <rect x="376.0" y="146" width="26" height="16" rx="4"/>
+    <rect x="110.0" y="350" width="26" height="16" rx="4"/>
+    <rect x="163.2" y="350" width="26" height="16" rx="4"/>
+    <rect x="216.4" y="350" width="26" height="16" rx="4"/>
+    <rect x="269.6" y="350" width="26" height="16" rx="4"/>
+    <rect x="322.8" y="350" width="26" height="16" rx="4"/>
+    <rect x="376.0" y="350" width="26" height="16" rx="4"/>
+  </g>
+  <!-- a estrela do favorito -->
+  <polygon points="256.0,196.0 273.5,238.0 318.8,241.6 284.2,271.2 294.8,315.4 256.0,291.7 217.2,315.4 227.8,271.2 193.2,241.6 238.5,238.0"
+           fill="#facc15" stroke="#facc15" stroke-width="7.9" stroke-linejoin="round"/>
+</svg>

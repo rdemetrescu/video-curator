@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Monta o pacote do Linux (tar.gz) com o binário e o LEIA-ME. O mpv e o ffmpeg
-# vêm do sistema (sudo apt install libmpv2 ffmpeg).
+# Monta o pacote do Linux (tar.gz) com o binário, o ícone, o script do atalho
+# no menu e o LEIA-ME. O mpv e o ffmpeg vêm do sistema (sudo apt install
+# libmpv2 ffmpeg).
 #
 # Uso: packaging/linux.sh [VERSÃO]     (padrão: a versão do Cargo.toml)
 # Precisa: libmpv-dev. O GitHub Actions (.github/workflows/release.yml) roda
@@ -17,6 +18,8 @@ mkdir -p "$APP"
 
 cargo build --release
 cp target/release/video-loop-curator "$APP/"
+cp assets/icone-256.png "$APP/video-loop-curator.png"
+cp packaging/instalar-atalho.sh "$APP/"
 sed "s/{VERSAO}/$VERSION/" packaging/LEIA-ME-linux.txt > "$APP/LEIA-ME.txt"
 cp LICENSE "$APP/LICENSE.txt"
 

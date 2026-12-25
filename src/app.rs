@@ -2078,6 +2078,7 @@ impl CuratorApp {
             let id = projection_id(m);
             let builder = egui::ViewportBuilder::default()
                 .with_title(format!("Projeção — {}", m.name))
+                .with_icon(icon())
                 .with_decorations(false)
                 .with_fullscreen(true)
                 .with_monitor(m.index);
@@ -2087,6 +2088,18 @@ impl CuratorApp {
             });
         }
     }
+}
+
+/// O ícone do app (assets/icone.svg, ver scripts/gerar-icones.sh), para a
+/// barra de título, a barra de tarefas e o Alt+Tab: o da janela principal e
+/// o das projeções. Lido uma vez só.
+pub fn icon() -> Arc<egui::IconData> {
+    static ICON: std::sync::OnceLock<Arc<egui::IconData>> = std::sync::OnceLock::new();
+    ICON.get_or_init(|| {
+        let png = include_bytes!("../assets/icone-256.png");
+        Arc::new(eframe::icon_data::from_png_bytes(png).unwrap_or_default())
+    })
+    .clone()
 }
 
 /// Conteúdo de cada janela de projeção: a mesma tela da janela principal
@@ -2216,4 +2229,15 @@ impl eframe::App for CuratorApp {
 /// Segundos para os avisos: "5 s", "2,5 s".
 fn secs_label(secs: f64) -> String {
     format!("{} s", view::fmt_number(secs))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn icone_embutido_e_valido() {
+        // O PNG embutido abre e tem o tamanho gerado pelo script
+        let icon = super::icon();
+        assert_eq!((icon.width, icon.height), (256, 256));
+        assert_eq!(icon.rgba.len(), 256 * 256 * 4);
+    }
 }
