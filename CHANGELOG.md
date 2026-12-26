@@ -3,7 +3,7 @@
 O que entrou em cada versão do Curador de Vídeos em Loop. Os pacotes ficam na
 página de [Releases](https://github.com/rdemetrescu/video-loop-curator/releases).
 
-## Próxima versão
+## 0.5.0 (26/12/2026)
 
 ### Novidades
 
