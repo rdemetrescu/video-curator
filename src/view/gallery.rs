@@ -164,7 +164,8 @@ pub(super) fn draw_gallery(
         let resp = ui.interact(
             *cell,
             egui::Id::unique(("quadrinho", item.pos)),
-            Sense::click(),
+            // Sem o foco do Tab: as setas já andam pela grade
+            Sense::CLICK,
         );
         if resp.clicked() || resp.double_clicked() {
             actions.push(Action::SelectPosition(item.pos));

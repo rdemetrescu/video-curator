@@ -5,19 +5,22 @@
 //! - [`panels`]: janelas de monitores, fonte, texto, filtros, apagar e
 //!   configurações;
 //! - [`gallery`]: a grade da galeria;
-//! - [`keys`]: o mapa de teclas.
+//! - [`keys`]: o mapa de teclas;
+//! - [`widgets`]: lista, opções e combo com o teclado de um app de desktop.
 
 mod gallery;
 mod hud;
 mod keys;
 mod panels;
 mod scene;
+mod widgets;
 
 pub use gallery::*;
 pub use hud::*;
 pub use keys::*;
 pub use panels::*;
 pub use scene::*;
+pub use widgets::*;
 
 use crate::curation::Status;
 use crate::fonts::FontCatalog;
@@ -145,8 +148,9 @@ pub fn draw_main(
         draw_exclusion_border(painter, rect);
     }
     let mut actions = Vec::new();
-    // Clique no vídeo (fora da barra e das janelas, que ficam por cima)
-    let resp = ui.interact(rect, egui::Id::unique("cena-clique"), egui::Sense::click());
+    // Clique no vídeo (fora da barra e das janelas, que ficam por cima). Sem
+    // o foco do Tab, que fica para os controles das janelas.
+    let resp = ui.interact(rect, egui::Id::unique("cena-clique"), egui::Sense::CLICK);
     if resp.clicked() {
         actions.extend(reveal_click(ui));
     }

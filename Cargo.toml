@@ -37,3 +37,6 @@ x11rb = { version = "0.13", features = ["randr"] }
 [profile.release]
 # Sem os símbolos de depuração: o executável cai de ~20 MB para ~8 MB
 strip = true
+
+[dev-dependencies]
+egui_kittest = "0.38"

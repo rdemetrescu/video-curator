@@ -11,6 +11,13 @@ página de [Releases](https://github.com/rdemetrescu/video-loop-curator/releases
   Windows, no `video-loop-curator.exe` e na barra de tarefas. No Linux, o
   pacote traz o `instalar-atalho.sh`, que põe o app no menu de aplicativos
   com o ícone (no GNOME, é o que faz o ícone aparecer no dock).
+- Todas as janelas dão para usar só com o teclado, como os diálogos de um
+  programa comum: Tab e Shift+Tab passam de um controle a outro (com um
+  contorno amarelo), Espaço ou Enter acionam, e nas listas e opções as
+  setas, Home, End, PageUp e PageDown trocam a escolha. Na lista de fontes,
+  digitar a primeira letra pula para a fonte. Com uma janela aberta, as
+  teclas são dela: as setas, o Espaço e as letras não mexem mais no vídeo
+  atrás (antes, o Espaço numa janela podia desmarcar o favorito).
 
 ### Correções
 

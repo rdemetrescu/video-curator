@@ -1,5 +1,7 @@
 //! Janelas sobre o vídeo: monitores (m), fonte (t f), texto (t e),
-//! filtros (f), apagar os excluídos (Shift+X) e configurações (Ctrl+,).
+//! filtros (f), apagar os excluídos (Shift+X), configurações (Ctrl+,), a
+//! lista de atalhos (?) e a pergunta da análise; e o foco do teclado nelas
+//! (o contorno amarelo, o clique que dá o foco, o X fora do Tab).
 
 use super::*;
 
@@ -86,16 +88,16 @@ pub struct FontPanelUi {
     pub only_favorites: bool,
 }
 
-/// Janela (tecla F) para escolher a fonte da letra, o estilo e o tamanho.
-/// `nav`: quantas fontes andar na lista (↑ ↓) neste quadro.
-/// Devolve o estilo novo quando algo muda.
+/// Janela (t f) para escolher a fonte da letra, o estilo e o tamanho. Na
+/// lista, além das teclas de lista, ← → mudam o tamanho e o Espaço marca a
+/// fonte atual como preferida (☆). `scroll_to_current`: rolar a lista até a
+/// fonte atual (ao abrir). Devolve o estilo novo quando algo muda.
 pub fn draw_font_panel(
     ctx: &egui::Context,
     open: &mut bool,
     catalog: Option<&FontCatalog>,
     panel: &mut FontPanelUi,
     style: &LyricsStyle,
-    nav: isize,
     scroll_to_current: bool,
 ) -> Option<LyricsStyle> {
     let mut new = style.clone();
@@ -153,62 +155,57 @@ pub fn draw_font_panel(
             let pick = |fam: &crate::fonts::Family| Some(fam.closest(w, it).choice(&fam.name));
             // Posição na lista (uma variante agrupada conta como a família
             // que a representa)
-            let position = |font: &Option<FontChoice>| {
-                let name = catalog.find(&font.as_ref()?.family)?.name.as_str();
-                shown.iter().position(|f| f.name == name)
-            };
+            let current = style
+                .font
+                .as_ref()
+                .and_then(|f| catalog.find(&f.family))
+                .and_then(|fam| shown.iter().position(|f| f.name == fam.name));
 
-            // ↑ ↓: anda na lista (filtrada pela busca) a partir da fonte atual
-            let mut scroll_to = None;
-            if nav != 0 && !shown.is_empty() {
-                let last = shown.len() as isize - 1;
-                let idx = match position(&style.font) {
-                    Some(i) => (i as isize + nav).clamp(0, last),
-                    None if nav > 0 => 0,
-                    None => last,
-                } as usize;
-                new.font = pick(shown[idx]);
-                scroll_to = Some(idx);
-            } else if scroll_to_current {
-                // Ao abrir a janela, a lista já mostra a fonte atual
-                scroll_to = position(&style.font);
-            }
-
-            let row_h = ui.text_style_height(&egui::TextStyle::Body) + 4.0;
-            let list_h = 220.0;
-            let mut area = egui::ScrollArea::vertical()
-                .max_height(list_h)
-                .auto_shrink([false, true]);
-            if let Some(idx) = scroll_to {
-                // Mantém a fonte escolhida no meio da lista visível
-                let pitch = row_h + ui.spacing().item_spacing.y;
-                let offset = idx as f32 * pitch - (list_h - pitch) / 2.0;
-                area = area.vertical_scroll_offset(offset.max(0.0));
-            }
-            let selected_idx = position(&new.font);
-            area.show_rows(ui, row_h, shown.len(), |ui, range| {
-                for i in range {
+            let label = |i: usize| shown[i].name.clone();
+            let out = ListBox::new("fontes", shown.len(), current)
+                .max_height(FONT_LIST_HEIGHT)
+                .type_ahead(&label)
+                .extra_keys(&[Key::ArrowLeft, Key::ArrowRight, Key::Space])
+                .default_focus()
+                .keys_from(font_search_id())
+                .scroll_to_selected(scroll_to_current)
+                .show(ui, |ui, i, selected| {
                     let fam = shown[i];
                     ui.horizontal(|ui| {
                         let favorite = new.favorite_fonts.contains(&fam.name);
                         let (star, color, tip) = if favorite {
                             ("★", Color32::from_rgb(0xfa, 0xcc, 0x15), "Tirar das preferidas")
                         } else {
-                            ("☆", NOTE_COLOR, "Marcar como preferida")
+                            ("☆", NOTE_COLOR, "Marcar como preferida (Espaço)")
                         };
-                        let star = egui::Button::new(RichText::new(star).color(color)).frame(false);
+                        // As linhas não são paradas do Tab: a lista é uma só
+                        let star = egui::Button::new(RichText::new(star).color(color))
+                            .frame(false)
+                            .sense(Sense::CLICK);
                         if ui.add(star).on_hover_text(tip).clicked() {
                             new.toggle_favorite(&fam.name);
                         }
-                        if ui
-                            .selectable_label(selected_idx == Some(i), &fam.name)
-                            .clicked()
-                        {
-                            new.font = pick(fam);
+                        let name =
+                            egui::Button::selectable(selected, &fam.name).sense(Sense::CLICK);
+                        ui.add(name).clicked()
+                    })
+                    .inner
+                });
+            if let Some(i) = out.picked {
+                new.font = pick(shown[i]);
+            }
+            for key in out.keys {
+                match key {
+                    Key::ArrowLeft => new.resize(-1),
+                    Key::ArrowRight => new.resize(1),
+                    // A ☆ da fonte atual (a família que a representa na lista)
+                    _ => {
+                        if let Some(fam) = current.map(|i| shown[i]) {
+                            new.toggle_favorite(&fam.name);
                         }
-                    });
+                    }
                 }
-            });
+            }
             if shown.is_empty() {
                 ui.label(if panel.only_favorites && query.is_empty() {
                     "Nenhuma fonte preferida: marque com ☆ na lista."
@@ -222,17 +219,17 @@ pub fn draw_font_panel(
             if let Some(font) = &style.font {
                 if let Some(fam) = catalog.find(&font.family) {
                     let current = fam.closest(font.weight, font.italic);
-                    egui::ComboBox::from_label("Peso")
-                        .selected_text(current.label())
-                        .show_ui(ui, |ui| {
-                            for face in &fam.faces {
-                                let sel =
-                                    face.weight == current.weight && face.italic == current.italic;
-                                if ui.selectable_label(sel, face.label()).clicked() {
-                                    new.font = Some(face.choice(&fam.name));
-                                }
-                            }
-                        });
+                    let labels: Vec<String> = fam.faces.iter().map(|f| f.label()).collect();
+                    let selected = fam
+                        .faces
+                        .iter()
+                        .position(|f| f.weight == current.weight && f.italic == current.italic)
+                        .unwrap_or(0);
+                    ui.horizontal(|ui| {
+                        if let Some(i) = combo(ui, "peso", "Peso", &labels, selected) {
+                            new.font = Some(fam.faces[i].choice(&fam.name));
+                        }
+                    });
                 }
             }
             ui.horizontal(|ui| {
@@ -244,13 +241,12 @@ pub fn draw_font_panel(
             });
 
             ui.separator();
-            ui.horizontal(|ui| {
-                let mut effect = new.effect();
-                for (i, label) in ["Normal", "Sombra", "Borda"].iter().enumerate() {
-                    ui.radio_value(&mut effect, i, *label);
-                }
+            let effects = ["Normal", "Sombra", "Borda"].map(String::from);
+            if let Some(effect) =
+                Options::new("efeito", &effects, Some(new.effect()), OptionsLook::RadioRow).show(ui)
+            {
                 new.set_effect(effect);
-            });
+            }
             ui.horizontal(|ui| {
                 // Tamanho da fonte que está escolhida (cada uma guarda o seu)
                 ui.label("Tamanho:");
@@ -279,12 +275,15 @@ pub fn draw_font_panel(
                 ui.weak("Só as preferidas: o tamanho vale para todas elas, para comparar.");
             }
             ui.weak(
-                "↑ ↓ percorrem as fontes, ← → mudam o tamanho. Feche (Esc) para as setas \
-                 voltarem a trocar vídeo e estilo.",
+                "Na lista: ↑ ↓ trocam a fonte (ou digite a primeira letra), ← → mudam \
+                 o tamanho e Espaço marca a ☆. Tab passa pelos outros controles.",
             );
         });
     (new != *style).then_some(new)
 }
+
+/// Altura da lista de fontes (rola se não couber).
+const FONT_LIST_HEIGHT: f32 = 220.0;
 
 /// O que aconteceu na janela de texto.
 pub enum TextPanelEvent {
@@ -384,10 +383,11 @@ pub enum FilterPanelEvent {
     Action(Action),
 }
 
-/// Janela (tecla f) de filtros: avaliação, tipo e grupo de cor. ↑ ↓ trocam o
-/// grupo (tratados em `input_actions`); um clique também. As cores vêm da
-/// análise (configurações, aba Análise de vídeos); `analyzing` é o andamento dela
-/// (feitos, total).
+/// Janela (tecla f) de filtros: avaliação, tipo, emenda e grupo de cor. A
+/// lista de cores é a principal da janela (↑ ↓ andam nela sem precisar do
+/// Tab); a, t e l circulam os outros filtros (tratados em `window_actions`).
+/// As cores vêm da análise (configurações, aba Análise de vídeos);
+/// `analyzing` é o andamento dela (feitos, total).
 pub fn draw_filter_panel(
     ctx: &egui::Context,
     open: &mut bool,
@@ -403,73 +403,66 @@ pub fn draw_filter_panel(
         .default_pos(Pos2::new(20.0, 20.0))
         .show(ctx, |ui| {
             ui.set_max_width(300.0);
+            let mut set = |action| event = Some(FilterPanelEvent::Action(action));
             section_title(ui, "Avaliação", Some("a"));
-            ui.horizontal_wrapped(|ui| {
-                for f in RatingFilter::ALL {
-                    let label = format!("{} ({})", f.label(), state.count_with_rating(f));
-                    let selected = state.rating_filter() == f;
-                    if ui.selectable_label(selected, label).clicked() && !selected {
-                        event = Some(FilterPanelEvent::Action(Action::SetRatingFilter(f)));
-                    }
-                }
-            });
+            let rating = |f: RatingFilter| format!("{} ({})", f.label(), state.count_with_rating(f));
+            if let Some(f) = choice(
+                ui,
+                "Avaliação",
+                &RatingFilter::ALL,
+                state.rating_filter(),
+                rating,
+                OptionsLook::Chips,
+            ) {
+                set(Action::SetRatingFilter(f));
+            }
             ui.add_space(SECTION_GAP);
             section_title(ui, "Tipo", Some("t"));
-            ui.horizontal_wrapped(|ui| {
-                for f in KindFilter::ALL {
-                    let label = format!("{} ({})", f.label(), state.count_with_kind(f));
-                    let selected = state.kind_filter() == f;
-                    if ui.selectable_label(selected, label).clicked() && !selected {
-                        event = Some(FilterPanelEvent::Action(Action::SetKindFilter(f)));
-                    }
-                }
-            });
+            let kind = |f: KindFilter| format!("{} ({})", f.label(), state.count_with_kind(f));
+            if let Some(f) = choice(
+                ui,
+                "Tipo",
+                &KindFilter::ALL,
+                state.kind_filter(),
+                kind,
+                OptionsLook::Chips,
+            ) {
+                set(Action::SetKindFilter(f));
+            }
             ui.add_space(SECTION_GAP);
             section_title(ui, "Emenda do loop", Some("l"));
-            ui.horizontal_wrapped(|ui| {
-                for f in LoopFilter::ALL {
-                    let label = format!("{} ({})", f.label(), state.count_with_loop(f));
-                    let selected = state.loop_filter() == f;
-                    if ui.selectable_label(selected, label).clicked() && !selected {
-                        event = Some(FilterPanelEvent::Action(Action::SetLoopFilter(f)));
-                    }
-                }
-            });
+            let seam = |f: LoopFilter| format!("{} ({})", f.label(), state.count_with_loop(f));
+            if let Some(f) = choice(
+                ui,
+                "Emenda do loop",
+                &LoopFilter::ALL,
+                state.loop_filter(),
+                seam,
+                OptionsLook::Chips,
+            ) {
+                set(Action::SetLoopFilter(f));
+            }
             ui.add_space(SECTION_GAP);
             section_title(ui, "Cor", Some("↑ ↓"));
             if state.has_analysis() {
+                let options = state.color_options();
                 let current = state.color_filter();
-                for (option, count) in state.color_options() {
-                    let selected = option.as_deref() == current;
-                    let resp = ui
-                        .horizontal(|ui| {
-                            let (rect, _) =
-                                ui.allocate_exact_size(Vec2::new(14.0, 14.0), Sense::hover());
-                            match &option {
-                                Some(g) => {
-                                    ui.painter().rect_filled(rect, 3.0, family_color(g));
-                                }
-                                None => {
-                                    // "Todas": um arco-íris pequeno
-                                    let colors = ["Vermelho", "Amarelo", "Verde", "Azul"];
-                                    let w = rect.width() / colors.len() as f32;
-                                    for (k, c) in colors.iter().enumerate() {
-                                        let r = Rect::from_min_size(
-                                            rect.min + Vec2::new(w * k as f32, 0.0),
-                                            Vec2::new(w, rect.height()),
-                                        );
-                                        ui.painter().rect_filled(r, 0.0, family_color(c));
-                                    }
-                                }
-                            }
+                let selected = options.iter().position(|(o, _)| o.as_deref() == current);
+                let out = ListBox::new("Cor", options.len(), selected)
+                    .default_focus()
+                    .show(ui, |ui, i, selected| {
+                        let (option, count) = &options[i];
+                        ui.horizontal(|ui| {
+                            color_swatch(ui, option.as_deref());
                             let label =
                                 format!("{} ({})", option.as_deref().unwrap_or("Todas"), count);
-                            ui.selectable_label(selected, label)
+                            ui.add(egui::Button::selectable(selected, label).sense(Sense::CLICK))
+                                .clicked()
                         })
-                        .inner;
-                    if resp.clicked() && !selected {
-                        event = Some(FilterPanelEvent::Pick(option.clone()));
-                    }
+                        .inner
+                    });
+                if let Some(i) = out.picked {
+                    event = Some(FilterPanelEvent::Pick(options[i].0.clone()));
                 }
                 ui.add_space(4.0);
                 ui.weak("Shift+F limpa todos os filtros · f ou Esc fecha");
@@ -483,6 +476,28 @@ pub fn draw_filter_panel(
             }
         });
     event
+}
+
+/// O quadradinho da cor de um grupo na lista de cores ("Todas": um
+/// arco-íris pequeno).
+fn color_swatch(ui: &mut egui::Ui, group: Option<&str>) {
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(14.0, 14.0), Sense::hover());
+    match group {
+        Some(g) => {
+            ui.painter().rect_filled(rect, 3.0, family_color(g));
+        }
+        None => {
+            let colors = ["Vermelho", "Amarelo", "Verde", "Azul"];
+            let w = rect.width() / colors.len() as f32;
+            for (k, c) in colors.iter().enumerate() {
+                let r = Rect::from_min_size(
+                    rect.min + Vec2::new(w * k as f32, 0.0),
+                    Vec2::new(w, rect.height()),
+                );
+                ui.painter().rect_filled(r, 0.0, family_color(c));
+            }
+        }
+    }
 }
 
 /// Janela (Shift+X) que confirma e manda para a lixeira os vídeos marcados
@@ -557,8 +572,9 @@ pub fn draw_purge_panel(
     confirmed
 }
 
-/// Id fixo do campo de busca de fonte (para as setas saberem onde está o foco).
-pub(super) fn font_search_id() -> egui::Id {
+/// Id fixo do campo de busca de fonte (com o foco nele, ↑ ↓ ainda andam na
+/// lista).
+fn font_search_id() -> egui::Id {
     egui::Id::unique("busca-fonte")
 }
 
@@ -693,6 +709,93 @@ pub fn draw_welcome(ctx: &egui::Context) -> Option<Action> {
     action
 }
 
+/// Contorno amarelo no controle com o foco do teclado (Tab): o realce do
+/// egui quase não aparece. Os campos de texto já mostram o cursor e a borda.
+pub fn draw_focus_ring(ctx: &egui::Context) {
+    let Some(id) = ctx.memory(|m| m.focused()) else {
+        return;
+    };
+    if ctx.text_edit_focused() {
+        return;
+    }
+    let Some(resp) = ctx.read_response(id) else {
+        return;
+    };
+    // Numa lista que rola, só a parte visível do controle (interact_rect)
+    if resp.interact_rect.is_negative() || resp.interact_rect.area() <= 0.0 {
+        return;
+    }
+    ctx.layer_painter(resp.layer_id).rect_stroke(
+        resp.interact_rect.expand(FOCUS_RING_GAP),
+        CornerRadius::same(4),
+        Stroke::new(FOCUS_RING_WIDTH, YELLOW),
+        egui::StrokeKind::Outside,
+    );
+}
+
+/// O X de fechar das janelas não é parada do Tab, como nos diálogos de
+/// desktop (o Esc fecha). O egui não deixa tirá-lo do Tab, nem dá para saber
+/// o id dele; mas é o único controle no canto de cima, à direita, da janela.
+/// Se o foco do teclado caiu nele, anota o sentido (Tab ou Shift+Tab), e
+/// [`pass_close_button`] o passa adiante no quadro seguinte.
+pub fn skip_close_button(ctx: &egui::Context) {
+    let Some((id, via)) = ctx.memory(|m| m.focused().zip(m.focused_via())) else {
+        return;
+    };
+    if !matches!(
+        via,
+        egui::FocusDirection::Next | egui::FocusDirection::Previous
+    ) {
+        return;
+    }
+    let Some(resp) = ctx.read_response(id) else {
+        return;
+    };
+    let Some(window) = ctx.memory(|m| m.area_rect(resp.layer_id.id)) else {
+        return;
+    };
+    let in_corner = resp.layer_id.order == egui::Order::Middle
+        && resp.rect.right() >= window.right() - CLOSE_BUTTON_ZONE
+        && resp.rect.top() <= window.top() + CLOSE_BUTTON_ZONE;
+    if in_corner {
+        ctx.data_mut(|d| d.insert_temp(close_skip_id(), via));
+        ctx.request_repaint();
+    }
+}
+
+/// Passa adiante o foco que caiu no X (ver [`skip_close_button`]). Chamar
+/// antes de desenhar as janelas.
+pub fn pass_close_button(ctx: &egui::Context) {
+    if let Some(via) = ctx.data_mut(|d| d.remove_temp::<egui::FocusDirection>(close_skip_id())) {
+        ctx.memory_mut(|m| m.move_focus(via));
+    }
+}
+
+/// Distância do canto da janela em que fica o X de fechar.
+const CLOSE_BUTTON_ZONE: f32 = 48.0;
+
+fn close_skip_id() -> egui::Id {
+    egui::Id::unique("pular-o-x")
+}
+
+/// O controle clicado numa janela fica com o foco, como se tivesse chegado
+/// nele pelo Tab: as setas e o Tab continuam dali.
+pub fn focus_clicked_control(ctx: &egui::Context) {
+    let Some(id) = ctx.interaction_snapshot(|s| s.clicked) else {
+        return;
+    };
+    let in_window = ctx.read_response(id).is_some_and(|r| {
+        r.sense.is_focusable() && r.layer_id.order == egui::Order::Middle
+    });
+    if in_window {
+        ctx.memory_mut(|m| m.request_focus(id));
+    }
+}
+
+/// Afastamento e espessura do contorno do foco do teclado.
+const FOCUS_RING_GAP: f32 = 2.0;
+const FOCUS_RING_WIDTH: f32 = 2.0;
+
 /// Espaço entre as seções de uma janela (filtros, atalhos).
 const SECTION_GAP: f32 = 12.0;
 
@@ -761,10 +864,11 @@ pub fn draw_settings_panel(
             ui.horizontal_top(|ui| {
                 ui.vertical(|ui| {
                     ui.set_width(150.0);
-                    for t in SettingsTab::ALL {
-                        if ui.selectable_label(*tab == t, t.label()).clicked() {
-                            *tab = t;
-                        }
+                    let label = |t: SettingsTab| t.label().to_string();
+                    if let Some(t) =
+                        choice(ui, "Abas", &SettingsTab::ALL, *tab, label, OptionsLook::Tabs)
+                    {
+                        *tab = t;
                     }
                 });
                 ui.separator();
@@ -814,20 +918,26 @@ fn simulated_screen_choice(ui: &mut egui::Ui, sim: &mut SimulatedScreen) {
             ui.label(RichText::new(crate::aspect::label(*w, *h)).color(NOTE_COLOR));
         });
         ui.add_space(4.0);
-        ui.horizontal_wrapped(|ui| {
-            for &(cw, ch) in COMMON_SCREENS {
-                let chosen = (*w, *h) == (cw, ch);
-                if ui.selectable_label(chosen, format!("{cw}×{ch}")).clicked() {
-                    (*w, *h) = (cw, ch);
-                }
-            }
-        });
+        let labels: Vec<String> = COMMON_SCREENS
+            .iter()
+            .map(|(cw, ch)| format!("{cw}×{ch}"))
+            .collect();
+        // Outra resolução (digitada): nenhum botão escolhido
+        let chosen = COMMON_SCREENS.iter().position(|&s| s == (*w, *h));
+        if let Some(i) = Options::new("Resolução", &labels, chosen, OptionsLook::Chips).show(ui) {
+            (*w, *h) = COMMON_SCREENS[i];
+        }
         // Como os botões das resoluções: o escolhido em azul (o mesmo que o r)
         ui.add_space(8.0);
         ui.horizontal(|ui| {
             ui.label("Na projeção (r):");
-            ui.selectable_value(&mut sim.exact, false, "o maior possível");
-            ui.selectable_value(&mut sim.exact, true, "tamanho real");
+            let sizes = [false, true];
+            let label = |exact| if exact { "tamanho real" } else { "o maior possível" }.to_string();
+            if let Some(exact) =
+                choice(ui, "Na projeção", &sizes, sim.exact, label, OptionsLook::Chips)
+            {
+                sim.exact = exact;
+            }
         });
     });
     ui.label(
@@ -850,8 +960,16 @@ fn video_tab(ui: &mut egui::Ui, settings: &mut crate::settings::Settings) {
     );
     ui.add_space(8.0);
     ui.strong("Decodificação do vídeo:");
-    for mode in Decoding::ALL {
-        ui.radio_value(&mut settings.decodificacao, mode, mode.label());
+    let label = |d: Decoding| d.label().to_string();
+    if let Some(d) = choice(
+        ui,
+        "Decodificação do vídeo",
+        &Decoding::ALL,
+        settings.decodificacao,
+        label,
+        OptionsLook::Radio,
+    ) {
+        settings.decodificacao = d;
     }
     note(
         ui,
@@ -907,8 +1025,16 @@ fn analysis_tab(
     );
     ui.add_space(8.0);
     ui.strong("Analisar os vídeos novos automaticamente:");
-    for mode in AutoAnalysis::ALL {
-        ui.radio_value(&mut settings.analise_automatica, mode, mode.label());
+    let label = |a: AutoAnalysis| a.label().to_string();
+    if let Some(a) = choice(
+        ui,
+        "Analisar os vídeos novos",
+        &AutoAnalysis::ALL,
+        settings.analise_automatica,
+        label,
+        OptionsLook::Radio,
+    ) {
+        settings.analise_automatica = a;
     }
     note(
         ui,
@@ -995,8 +1121,16 @@ fn bitrate_tab(ui: &mut egui::Ui, settings: &mut crate::settings::Settings) {
     );
     ui.add_space(8.0);
     ui.strong("Marcar em vermelho:");
-    for level in BitrateAlert::ALL {
-        ui.radio_value(&mut settings.alerta_bitrate, level, level.label());
+    let label = |b: BitrateAlert| b.label().to_string();
+    if let Some(b) = choice(
+        ui,
+        "Marcar em vermelho",
+        &BitrateAlert::ALL,
+        settings.alerta_bitrate,
+        label,
+        OptionsLook::Radio,
+    ) {
+        settings.alerta_bitrate = b;
     }
     note(
         ui,
@@ -1133,5 +1267,183 @@ mod help_tests {
         );
         // E no centro da tela
         assert!((rect.center().y - 1124.0 / 2.0).abs() < 1.0);
+    }
+}
+
+#[cfg(test)]
+mod keyboard_tests {
+    use super::*;
+    use crate::fonts::{Face, Family};
+    use egui_kittest::Harness;
+
+    struct Fonts {
+        style: LyricsStyle,
+        ui: FontPanelUi,
+        open: bool,
+        catalog: FontCatalog,
+        actions: Vec<Action>,
+    }
+
+    fn family(name: &str, weights: &[u16]) -> Family {
+        let faces = weights
+            .iter()
+            .map(|&weight| Face {
+                weight,
+                italic: false,
+                stretch_distance: 0,
+                path: Default::default(),
+                index: 0,
+            })
+            .collect();
+        Family {
+            name: name.to_string(),
+            faces,
+        }
+    }
+
+    /// A janela de fonte como no app: primeiro o mapa de teclas, depois a
+    /// janela.
+    fn fonts_harness() -> Harness<'static, Fonts> {
+        let catalog = FontCatalog::from_families(vec![
+            family("Arial", &[400, 700]),
+            family("Bitter", &[300, 400, 700]),
+            family("Cantarell", &[400]),
+        ]);
+        let style = LyricsStyle {
+            font: Some(catalog.families[0].faces[0].choice("Arial")),
+            ..Default::default()
+        };
+        // A ★ vem das fontes que o app carrega (aqui não importa o desenho)
+        Harness::builder().allow_missing_glyphs().build_ui_state(
+            |ui, st: &mut Fonts| {
+                let ctx = ui.ctx().clone();
+                let actions = input_actions(&ctx, Keys::Window(Win::Fonts), &Menu::None);
+                st.actions.extend(actions);
+                let shown = st.style.clone();
+                if let Some(s) =
+                    draw_font_panel(&ctx, &mut st.open, Some(&st.catalog), &mut st.ui, &shown, false)
+                {
+                    st.style = s;
+                }
+            },
+            Fonts {
+                style,
+                ui: FontPanelUi::default(),
+                open: true,
+                catalog,
+                actions: Vec::new(),
+            },
+        )
+    }
+
+    fn font(h: &Harness<Fonts>) -> (String, u16) {
+        let f = h.state().style.font.clone().expect("com fonte");
+        (f.family, f.weight)
+    }
+
+    fn press(h: &mut Harness<Fonts>, key: Key) {
+        h.key_press(key);
+        h.run();
+    }
+
+    #[test]
+    fn janela_de_fonte_pelo_teclado() {
+        let mut h = fonts_harness();
+        // Sem nada com foco, as setas são da lista
+        press(&mut h, Key::ArrowDown);
+        assert_eq!(font(&h), ("Bitter".into(), 400));
+        // ← → mudam o tamanho, o Espaço marca a ☆
+        press(&mut h, Key::ArrowRight);
+        assert_eq!(h.state().style.size_percent(), 110);
+        press(&mut h, Key::Space);
+        assert!(h.state().style.favorite_fonts.contains("Bitter"));
+        // A primeira letra pula
+        h.event(egui::Event::Text("c".into()));
+        h.run();
+        assert_eq!(font(&h).0, "Cantarell");
+        press(&mut h, Key::ArrowUp);
+        assert_eq!(font(&h).0, "Bitter");
+        // Tab sai da lista para o Peso; ↓ troca o peso, e não a fonte
+        press(&mut h, Key::Tab);
+        press(&mut h, Key::ArrowDown);
+        assert_eq!(font(&h), ("Bitter".into(), 700));
+        // Aberto (Espaço), as setas continuam no Peso
+        press(&mut h, Key::Space);
+        press(&mut h, Key::ArrowUp);
+        assert_eq!(font(&h), ("Bitter".into(), 400));
+        // O primeiro Esc fecha só o combo; o segundo fecha a janela
+        press(&mut h, Key::Escape);
+        assert!(!h.state().actions.contains(&Action::Escape));
+        press(&mut h, Key::Escape);
+        assert!(h.state().actions.contains(&Action::Escape));
+        // Nenhuma tecla virou atalho do vídeo atrás
+        assert_eq!(h.state().actions, [Action::Escape]);
+    }
+
+    struct Settings {
+        settings: crate::settings::Settings,
+        tab: SettingsTab,
+        open: bool,
+        actions: Vec<Action>,
+    }
+
+    fn settings_harness() -> Harness<'static, Settings> {
+        Harness::builder().build_ui_state(
+            |ui, st: &mut Settings| {
+                let ctx = ui.ctx().clone();
+                st.actions
+                    .extend(input_actions(&ctx, Keys::Window(Win::Settings), &Menu::None));
+                pass_close_button(&ctx);
+                let status = AnalysisStatus {
+                    running: None,
+                    pending: 0,
+                    total: 0,
+                    error: None,
+                };
+                let shown = st.settings.clone();
+                if let Some(SettingsEvent::Changed(s)) =
+                    draw_settings_panel(&ctx, &mut st.open, &mut st.tab, &shown, &status)
+                {
+                    st.settings = s;
+                }
+                focus_clicked_control(&ctx);
+                skip_close_button(&ctx);
+            },
+            Settings {
+                settings: Default::default(),
+                tab: SettingsTab::Bitrate,
+                open: true,
+                actions: Vec::new(),
+            },
+        )
+    }
+
+    #[test]
+    fn configuracoes_pelo_teclado() {
+        use crate::settings::BitrateAlert;
+        let mut h = settings_harness();
+        // Sem nada com foco, ↓ entra no primeiro controle (as abas, não o X)
+        h.key_press(Key::ArrowDown);
+        h.run();
+        h.key_press(Key::ArrowDown);
+        h.run();
+        assert_eq!(h.state().tab, SettingsTab::Analysis);
+        h.key_press(Key::ArrowUp);
+        h.run();
+        assert_eq!(h.state().tab, SettingsTab::Bitrate);
+        // Tab: das abas para as opções do alerta; ↓ troca a opção
+        h.key_press(Key::Tab);
+        h.run();
+        h.key_press(Key::ArrowDown);
+        h.run();
+        assert_eq!(h.state().settings.alerta_bitrate, BitrateAlert::ALL[1]);
+        // Shift+Tab volta às abas, passando por cima do X
+        h.key_press_modifiers(egui::Modifiers::SHIFT, Key::Tab);
+        h.run();
+        h.key_press(Key::ArrowDown);
+        h.run();
+        assert_eq!(h.state().tab, SettingsTab::Analysis);
+        // Nada virou atalho do vídeo atrás
+        assert_eq!(h.state().actions, []);
     }
 }

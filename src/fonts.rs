@@ -285,6 +285,15 @@ impl FontCatalog {
         FontCatalog { families, aliases }
     }
 
+    /// Um catálogo com estas famílias, sem ler o disco (para os testes).
+    #[cfg(test)]
+    pub fn from_families(families: Vec<Family>) -> Self {
+        FontCatalog {
+            families,
+            aliases: HashMap::new(),
+        }
+    }
+
     /// A família com esse nome, ou a que a representa na lista.
     pub fn find(&self, name: &str) -> Option<&Family> {
         let name = self

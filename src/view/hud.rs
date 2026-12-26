@@ -52,7 +52,11 @@ pub(super) fn key_button(
         Color32::WHITE
     };
     text_job(&mut job, label, text_color, 6.0);
-    let mut b = egui::Button::new(job).corner_radius(6.0);
+    // Sem o foco do Tab: cada botão da barra já tem a tecla dele, e o Tab
+    // fica para os controles das janelas
+    let mut b = egui::Button::new(job)
+        .corner_radius(6.0)
+        .sense(egui::Sense::CLICK);
     b = match active {
         Some(c) => b.fill(c).stroke(Stroke::new(1.0, c)),
         None => b
@@ -130,6 +134,10 @@ pub const SHORTCUTS: &[(&str, &[Shortcut])] = &[
             (
                 &["Esc"],
                 "Voltar um passo (fecha a janela aberta, sai da galeria...)",
+            ),
+            (
+                &["Tab", "Shift+Tab"],
+                "Nas janelas: de um controle a outro (setas trocam a escolha)",
             ),
             (&["?", "F1"], "Esta lista de atalhos"),
         ],

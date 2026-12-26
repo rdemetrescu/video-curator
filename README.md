@@ -193,11 +193,32 @@ aparecem em verde, e a que apaga, em vermelho)
 | Ctrl+M | Diagnóstico das telas (veja Dados do vídeo e da tela). Ctrl+M de novo ou Esc sai |
 | Esc | Volta um passo: sai do diagnóstico das telas ou do menu de texto; fecha a janela aberta; sai do modo emenda (j); sai da galeria (ou volta para ela, se o vídeo foi aberto por lá); para a projeção. Não fecha o app: para sair, feche a janela |
 | ? ou F1 | Lista de todos os atalhos (teclas e cliques). Esc ou ? de novo fecha |
+| Tab / Shift+Tab | Nas janelas: passa de um controle a outro (veja Janelas pelo teclado, logo abaixo) |
 
 Só uma janela (fonte, texto, filtros, monitores, apagar, configurações) fica
 aberta por vez: abrir uma fecha a outra. A lista de atalhos (?) é a exceção:
 ela abre por cima da janela aberta, e o Esc a fecha primeiro, voltando para a
 de baixo.
+
+### Janelas pelo teclado
+
+Toda janela dá para usar só com o teclado, como os diálogos de um programa
+comum:
+
+- **Tab** e **Shift+Tab** passam de um controle a outro, marcado com um
+  contorno amarelo. Clicar num controle também o marca.
+- **Espaço** ou **Enter** acionam o botão ou a caixa marcada; **Esc** fecha
+  a janela (com uma lista de escolha aberta, como o Peso, fecha só a lista).
+- Numa lista ou num grupo de opções (Normal / Sombra / Borda, as abas das
+  configurações, as resoluções), as **setas** trocam a escolha; **Home** e
+  **End** vão para a primeira e a última, e **PageUp** e **PageDown** pulam
+  uma página. Na lista de fontes, digitar a primeira letra pula para a fonte.
+- Sem nada marcado, a primeira seta entra na janela. Nas janelas de fonte e
+  de filtros, as setas já andam direto pela lista de fontes e pela de cores.
+- Com uma janela aberta, as teclas são dela: as setas, o Espaço e as letras
+  não mexem no vídeo atrás. Valem só as teclas que a janela mostra (como
+  **a**, **t** e **l** nos filtros, ou **1**, **2**, **3**… nos monitores), a
+  tecla que a abriu (que a fecha), **?** e os atalhos com Ctrl.
 
 As janelas também aparecem na projeção em tela cheia, em todos os
 projetores: assim dá para usá-las mesmo quando a janela principal fica
@@ -235,7 +256,7 @@ com as opções; a próxima tecla escolhe (Esc ou qualquer outra tecla cancela).
 | Depois do t | Ação |
 |---|---|
 | e | Editar o texto da letra. Cada bloco separado por uma linha em branco vira um slide. A letra na tela só muda quando você salva (**Ctrl+S**); Esc ou fechar a janela descarta as alterações |
-| f | Escolher a fonte (entre as instaladas no computador), o peso e o tamanho. ↑ ↓ percorrem as fontes e ← → mudam o tamanho; cada fonte guarda o seu tamanho. Fontes variáveis (um arquivo só com todos os pesos, comum no Google Fonts) mostram todos os pesos. O botão **Frase de teste** troca a letra por todas as letras, maiúsculas e minúsculas, e os acentos, até fechar a janela. A ☆ ao lado de cada fonte marca as preferidas, e **★ Só as preferidas** mostra só elas, todas no mesmo tamanho, para comparar quanto espaço cada uma ocupa |
+| f | Escolher a fonte (entre as instaladas no computador), o peso e o tamanho. ↑ ↓ percorrem as fontes (ou digite a primeira letra) e ← → mudam o tamanho; cada fonte guarda o seu tamanho. Fontes variáveis (um arquivo só com todos os pesos, comum no Google Fonts) mostram todos os pesos. O botão **Frase de teste** troca a letra por todas as letras, maiúsculas e minúsculas, e os acentos, até fechar a janela. A ☆ ao lado de cada fonte (ou o Espaço, para a fonte atual) marca as preferidas, e **★ Só as preferidas** mostra só elas, todas no mesmo tamanho, para comparar quanto espaço cada uma ocupa |
 | n / p | Próximo / anterior slide. Passar à mão desliga o temporizador |
 | t | Liga / desliga a troca automática dos slides (começa ligada) |
 | i | Intervalo entre os slides: o valor atual já vem selecionado; digite os segundos (aceita fração, como 2,5) e Enter, que já liga o temporizador |

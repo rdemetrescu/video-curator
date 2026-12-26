@@ -263,8 +263,6 @@ struct Panels {
     help: bool,
     /// Busca e frase de teste da janela de fonte.
     font_ui: view::FontPanelUi,
-    /// Passos pendentes na lista de fontes (↑ ↓), aplicados pela janela.
-    font_nav: isize,
     /// Rolar a lista até a fonte atual (ao abrir, assim que houver catálogo).
     font_scroll: bool,
     /// Pôr o cursor no editor de texto no próximo quadro (ao abrir com t e).
@@ -536,8 +534,6 @@ impl Core {
                 }
             }
             Action::ToggleMonitor(_) => {}
-            Action::PrevFont => self.panels.font_nav -= 1,
-            Action::NextFont => self.panels.font_nav += 1,
             Action::NextSlide | Action::PrevSlide => {
                 let delta = if action == Action::NextSlide { 1 } else { -1 };
                 let timer_was_on = self.slides.timer;
@@ -718,7 +714,6 @@ impl Core {
             }
             Action::ToggleFontPanel => {
                 self.panels.toggle(|p| &mut p.font);
-                self.panels.font_nav = 0;
                 self.panels.font_scroll = self.panels.font;
                 if self.panels.font && self.catalog.is_none() {
                     self.catalog = Some(LazyCatalog::start(ctx));
@@ -760,23 +755,9 @@ impl Core {
             };
             self.toast(ctx, msg.to_string());
         }
-        if matches!(action, Action::BiggerLyrics | Action::SmallerLyrics) {
-            let size = self.state.style().size_percent();
-            self.toast(ctx, format!("Tamanho da letra: {}%", size));
-        }
-        if matches!(action, Action::NextColorGroup | Action::PrevColorGroup)
-            && !self.state.has_analysis()
-        {
-            self.toast(
-                ctx,
-                "Cores ainda não analisadas (configurações, Ctrl+,: aba Análise de vídeos)"
-                    .to_string(),
-            );
-        } else if matches!(
+        if matches!(
             action,
-            Action::NextColorGroup
-                | Action::PrevColorGroup
-                | Action::ClearFilters
+            Action::ClearFilters
                 | Action::CycleRatingFilter
                 | Action::CycleKindFilter
                 | Action::SetRatingFilter(_)
@@ -819,16 +800,34 @@ impl Core {
         }
     }
 
-    /// Para que servem as setas agora (depende da janela aberta).
-    fn arrows(&self) -> view::Arrows {
-        if self.panels.font {
-            view::Arrows::Fonts
-        } else if self.panels.filter {
-            view::Arrows::Colors
-        } else if self.state.gallery {
-            view::Arrows::Gallery
+    /// Onde as teclas valem agora: na janela de cima (a lista de atalhos
+    /// abre por cima das outras), na galeria ou no vídeo.
+    fn keys(&self) -> view::Keys {
+        use view::Win;
+        let p = &self.panels;
+        let win = if p.help {
+            Some(Win::Help)
+        } else if p.font {
+            Some(Win::Fonts)
+        } else if p.filter {
+            Some(Win::Filters)
+        } else if p.monitor {
+            Some(Win::Monitors)
+        } else if p.settings {
+            Some(Win::Settings)
+        } else if p.text {
+            Some(Win::Text)
+        } else if p.purge {
+            Some(Win::Purge)
+        } else if self.analysis_prompt {
+            Some(Win::Prompt)
         } else {
-            view::Arrows::Style
+            None
+        };
+        match win {
+            Some(w) => view::Keys::Window(w),
+            None if self.state.gallery => view::Keys::Gallery,
+            None => view::Keys::Main,
         }
     }
 
@@ -1267,6 +1266,9 @@ impl Core {
     /// do texto e a rolagem da lista de fontes. As cópias só acompanham.
     fn draw_panels(&mut self, ctx: &egui::Context, primary: bool) -> Vec<Action> {
         let mut clicked = Vec::new();
+        if primary {
+            view::pass_close_button(ctx);
+        }
         if self.panels.monitor {
             let before = view::SimulatedScreen {
                 on: self.settings.simular_tela,
@@ -1341,18 +1343,12 @@ impl Core {
                 });
                 changed && catalog.is_some()
             };
-            let nav = if primary {
-                std::mem::take(&mut self.panels.font_nav)
-            } else {
-                0
-            };
             let changed = view::draw_font_panel(
                 ctx,
                 &mut self.panels.font,
                 catalog,
                 &mut self.panels.font_ui,
                 self.state.style(),
-                nav,
                 scroll,
             );
             if let Some(style) = changed {
@@ -1367,6 +1363,8 @@ impl Core {
             match event {
                 Some(view::FilterPanelEvent::Pick(filter)) => {
                     self.state.set_color_filter(filter);
+                    let msg = self.filter_summary();
+                    self.toast(ctx, msg);
                     self.repaint_all(ctx);
                 }
                 Some(view::FilterPanelEvent::Action(a)) => clicked.push(a),
@@ -1429,6 +1427,11 @@ impl Core {
         // Por último, para ficar por cima da janela que estiver aberta
         if self.panels.help {
             view::draw_help_panel(ctx, &mut self.panels.help);
+        }
+        if primary {
+            view::focus_clicked_control(ctx);
+            view::skip_close_button(ctx);
+            view::draw_focus_ring(ctx);
         }
         clicked
     }
@@ -2106,11 +2109,11 @@ pub fn icon() -> Arc<egui::IconData> {
 /// (vídeo, letra e, conforme o modo do H, barra ou indicadores).
 fn projection_ui(ui: &mut egui::Ui, cell: &CoreCell) {
     let ctx = ui.ctx().clone();
-    let (arrows, menu) = {
+    let (keys, menu) = {
         let core = cell.lock();
-        (core.arrows(), core.menu.clone())
+        (core.keys(), core.menu.clone())
     };
-    let actions = view::input_actions(&ctx, arrows, &menu);
+    let actions = view::input_actions(&ctx, keys, &menu);
     if ctx.input(|i| i.viewport().close_requested()) {
         // Alt+F4 fecha o app de qualquer tela, inclusive do projetor (quem só
         // quer parar a projeção usa o Esc ou o F11)
@@ -2197,7 +2200,7 @@ impl eframe::App for CuratorApp {
         let mut core = cell.lock();
 
         core.dismiss_sticky_toast(&ctx);
-        let actions = view::input_actions(&ctx, core.arrows(), &core.menu);
+        let actions = view::input_actions(&ctx, core.keys(), &core.menu);
         let scene = core.tick(&ctx, actions, Some(frame));
 
         let core = &mut *core;

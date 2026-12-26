@@ -68,9 +68,6 @@ pub enum Action {
     /// ↑ / ↓: próxima / anterior combinação de borda e sombra da letra.
     NextLyricsEffect,
     PrevLyricsEffect,
-    /// Letra maior / menor (← → com a janela de fonte aberta).
-    BiggerLyrics,
-    SmallerLyrics,
     /// Mostra/esconde a janela de escolha da fonte da letra (t f).
     ToggleFontPanel,
     /// Mostra/esconde a janela de edição do texto da letra (t e).
@@ -95,15 +92,8 @@ pub enum Action {
     FieldBackspace,
     FieldDelete,
     FieldCursor(CursorMove),
-    /// ↑ / ↓ com a janela de fontes aberta: fonte anterior / próxima da lista.
-    PrevFont,
-    NextFont,
     /// f: abre/fecha a janela de filtros (avaliação, tipo e cor).
     ToggleFilterPanel,
-    /// ↑ / ↓ com a janela de filtros aberta: grupo anterior / próximo da lista
-    /// (que começa por "todas").
-    PrevColorGroup,
-    NextColorGroup,
     /// Shift+F: desliga todos os filtros (avaliação, tipo, emenda, cor e a
     /// busca pelo nome).
     ClearFilters,
@@ -644,19 +634,6 @@ impl AppState {
         self.after_filter_change();
     }
 
-    /// Anda `dir` posições na lista de opções, sem dar a volta.
-    fn move_color_filter(&mut self, dir: isize) {
-        let options = self.color_options();
-        let cur = options
-            .iter()
-            .position(|(o, _)| *o == self.color_filter)
-            .unwrap_or(0) as isize;
-        let next = (cur + dir).clamp(0, options.len() as isize - 1) as usize;
-        if next as isize != cur {
-            self.set_color_filter(options[next].0.clone());
-        }
-    }
-
     /// (posição do vídeo atual, total) entre os vídeos que passam pelo filtro.
     /// Se o atual não passa, a posição é a de onde ele estaria (a do próximo).
     pub fn position(&self) -> (usize, usize) {
@@ -825,14 +802,6 @@ impl AppState {
         }
     }
 
-    fn resize_lyrics(&mut self, step: i32) {
-        let mut s = self.style.clone();
-        s.resize(step);
-        if s != self.style {
-            self.set_style(s);
-        }
-    }
-
     fn cycle_effect(&mut self, step: isize) {
         let mut s = self.style.clone();
         s.cycle_effect(step);
@@ -884,8 +853,6 @@ impl AppState {
             Action::ToggleFill => self.fill = !self.fill,
             Action::NextLyricsEffect => self.cycle_effect(1),
             Action::PrevLyricsEffect => self.cycle_effect(-1),
-            Action::BiggerLyrics => self.resize_lyrics(1),
-            Action::SmallerLyrics => self.resize_lyrics(-1),
             Action::ToggleProjection
             | Action::ToggleSimulatedSize
             | Action::ToggleSimulation
@@ -910,8 +877,7 @@ impl AppState {
             | Action::StartSearch
             | Action::SearchConfirm
             | Action::SearchCancel
-            | Action::PrevFont
-            | Action::NextFont
+
             | Action::ToggleFilterPanel
             | Action::ChangeFolder
             | Action::TogglePurgePanel
@@ -946,8 +912,6 @@ impl AppState {
                 }
             }
             Action::ToggleLyrics => self.lyrics_hidden = !self.lyrics_hidden,
-            Action::NextColorGroup => self.move_color_filter(1),
-            Action::PrevColorGroup => self.move_color_filter(-1),
             Action::ClearFilters => {
                 self.name_filter = None;
                 self.rating_filter = RatingFilter::All;
@@ -1085,25 +1049,18 @@ mod tests {
 
         s.next();
         s.next(); // c (Azul)
-        s.apply(Action::NextColorGroup); // Azul: sempre começa no primeiro
+        s.set_color_filter(Some("Azul".into()));
         assert_eq!(s.color_filter(), Some("Azul"));
         assert_eq!(s.current_name(), Some("a.mp4"));
         assert_eq!(s.position(), (0, 2));
         s.next(); // pula o b
         assert_eq!(s.current_name(), Some("c.webm"));
 
-        s.apply(Action::NextColorGroup); // Laranja
+        s.set_color_filter(Some("Laranja".into()));
         assert_eq!(s.current_name(), Some("b.mov"));
-        s.apply(Action::NextColorGroup); // já é o último: fica
-        assert_eq!(s.color_filter(), Some("Laranja"));
 
-        s.apply(Action::PrevColorGroup); // volta: Azul
-        assert_eq!(s.color_filter(), Some("Azul"));
-        s.apply(Action::PrevColorGroup); // todas
-        assert_eq!(s.color_filter(), None);
+        s.set_color_filter(None); // todas
         assert_eq!(s.position(), (0, 3));
-        s.apply(Action::PrevColorGroup); // já é o primeiro: fica
-        assert_eq!(s.color_filter(), None);
 
         s.set_color_filter(Some("Laranja".into()));
         assert_eq!(s.current_name(), Some("b.mov"));

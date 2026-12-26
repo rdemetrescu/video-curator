@@ -3,19 +3,56 @@
 use super::*;
 use crate::state::CursorMove;
 
-/// Para que servem as setas neste momento (depende da janela aberta).
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Arrows {
-    /// ↑ ↓ alternam o estilo da letra.
-    Style,
-    /// Janela de fontes aberta: ↑ ↓ percorrem as fontes (e repetem ao segurar)
-    /// e ← → mudam o tamanho da letra.
-    Fonts,
-    /// Janela de filtros aberta: ↑ ↓ percorrem os grupos de cor.
-    Colors,
+/// Onde valem as teclas agora.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Keys {
+    /// O vídeo: os atalhos do app (← → trocam o vídeo, ↑ ↓ o estilo...).
+    Main,
     /// Galeria: as setas andam pela grade (e Enter, PageUp/Down, Home/End e
     /// + − valem).
     Gallery,
+    /// Uma janela aberta: as teclas são dela (ver [`window_actions`]).
+    Window(Win),
+}
+
+/// As janelas, para o mapa de teclas.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Win {
+    Fonts,
+    Filters,
+    Monitors,
+    Settings,
+    Text,
+    Purge,
+    /// A pergunta "Analisar os vídeos?".
+    Prompt,
+    /// A lista de atalhos (? ou F1).
+    Help,
+}
+
+impl Win {
+    /// As teclas que a janela não usa passam para os atalhos do vídeo atrás
+    /// dela? As de navegação (setas, Tab, Espaço, Enter, Home, End,
+    /// PageUp, PageDown e Esc) nunca passam: são da janela.
+    pub fn bubbles(self) -> bool {
+        match self {
+            Win::Fonts
+            | Win::Filters
+            | Win::Monitors
+            | Win::Settings
+            | Win::Text
+            | Win::Purge
+            | Win::Prompt
+            | Win::Help => false,
+        }
+    }
+
+    /// A janela tem uma lista principal, que recebe as setas quando nada
+    /// tem o foco (ver `ListBox::default_focus`). Nas outras, a primeira
+    /// seta entra nos controles.
+    fn has_main_list(self) -> bool {
+        matches!(self, Win::Fonts | Win::Filters)
+    }
 }
 
 /// Menu de teclas aberto (estilo which-key.nvim): a próxima tecla escolhe a
@@ -202,151 +239,265 @@ fn menu_actions(i: &egui::InputState, menu: &Menu) -> Vec<Action> {
 
 /// Converte as teclas pressionadas neste quadro em ações. Funciona igual na
 /// janela principal e nas de projeção.
-pub fn input_actions(ctx: &egui::Context, arrows: Arrows, menu: &Menu) -> Vec<Action> {
-    let browsing_fonts = arrows == Arrows::Fonts;
-    let grid = arrows == Arrows::Gallery;
-    // Digitando num campo de texto, as teclas são do campo. Só na busca de
-    // fonte ↑ ↓ continuam percorrendo as fontes (no texto da letra, elas movem
-    // o cursor entre as linhas).
-    let typing = ctx.text_edit_focused();
-    let in_search = ctx.memory(|m| m.focused()) == Some(font_search_id());
-    if typing && !(browsing_fonts && in_search) {
+pub fn input_actions(ctx: &egui::Context, keys: Keys, menu: &Menu) -> Vec<Action> {
+    // Digitando num campo de texto (ou num número), as teclas são do campo
+    if ctx.text_edit_focused() {
         return Vec::new();
     }
     if *menu != Menu::None {
         return ctx.input(|i| menu_actions(i, menu));
     }
-    let filters = arrows == Arrows::Colors;
+    match keys {
+        Keys::Window(win) => window_actions(ctx, win),
+        Keys::Main | Keys::Gallery => {
+            let grid = keys == Keys::Gallery;
+            let actions = ctx.input(|i| {
+                pressed(i)
+                    .flat_map(|(key, m, repeat)| main_key(key, m, repeat, grid))
+                    .collect()
+            });
+            // Espaço é o atalho de selecionar: tira a tecla da fila, para
+            // que nenhum botão seja acionado junto
+            ctx.input_mut(|i| {
+                i.events.retain(|e| {
+                    !matches!(
+                        e,
+                        egui::Event::Key {
+                            key: Key::Space,
+                            pressed: true,
+                            ..
+                        }
+                    )
+                })
+            });
+            actions
+        }
+    }
+}
+
+/// As teclas apertadas neste quadro: (tecla, modificadores, repetição).
+/// Modificador sozinho não conta.
+fn pressed(i: &egui::InputState) -> impl Iterator<Item = (Key, egui::Modifiers, bool)> + '_ {
+    i.events.iter().filter_map(|ev| match ev {
+        egui::Event::Key {
+            key,
+            pressed: true,
+            repeat,
+            modifiers,
+            ..
+        } => Some((*key, *modifiers, *repeat)),
+        _ => None,
+    })
+}
+
+/// Teclas de navegação: numa janela, são sempre dela (dos controles, da
+/// lista principal ou do Esc), nunca passam para o vídeo atrás.
+fn is_navigation(key: Key) -> bool {
+    matches!(
+        key,
+        Key::ArrowUp
+            | Key::ArrowDown
+            | Key::ArrowLeft
+            | Key::ArrowRight
+            | Key::Tab
+            | Key::Space
+            | Key::Enter
+            | Key::Home
+            | Key::End
+            | Key::PageUp
+            | Key::PageDown
+            | Key::Escape
+    )
+}
+
+/// Teclas com uma janela aberta, como num diálogo de desktop: as setas,
+/// Tab, Espaço e Enter ficam com os controles dela (os componentes de
+/// `widgets` as tratam ao desenhar). Aqui só viram ações o Esc, as teclas
+/// que a janela anuncia (a, t, l nos filtros; 1 a 9, v, r nos monitores...),
+/// a tecla que abriu a janela (que a fecha), ?/F1 e os atalhos com Ctrl.
+/// As outras passam para o vídeo só se a janela deixa ([`Win::bubbles`]).
+pub fn window_actions(ctx: &egui::Context, win: Win) -> Vec<Action> {
+    window_actions_with(ctx, win, win.bubbles())
+}
+
+/// [`window_actions`] com `bubbles` à parte (para os testes).
+fn window_actions_with(ctx: &egui::Context, win: Win, bubbles: bool) -> Vec<Action> {
+    // O Esc com um combo aberto fecha só o combo (o egui cuida dele)
+    let popup = egui::Popup::is_any_open(ctx);
+    let nothing_focused = ctx.memory(|m| m.focused()).is_none();
+    let mut enter = None;
     let actions = ctx.input(|i| {
         let mut out = Vec::new();
-        for ev in &i.events {
-            let egui::Event::Key {
-                key,
-                pressed: true,
-                repeat,
-                modifiers,
-                ..
-            } = ev
-            else {
-                continue;
-            };
-            let ctrl = modifiers.ctrl || modifiers.command || modifiers.mac_cmd;
-            if ctrl || modifiers.alt {
-                // Atalhos com Ctrl: Ctrl+M o diagnóstico das telas, Ctrl+O
-                // trocar a pasta e Ctrl+, as configurações
-                // Ctrl++ / Ctrl+−: a grade da galeria, como o zoom dos
-                // navegadores (o + pede Shift em muitos teclados)
-                if ctrl && !modifiers.alt && grid && !typing {
-                    match key {
-                        Key::Plus | Key::Equals => out.push(Action::GridZoom(1)),
-                        Key::Minus => out.push(Action::GridZoom(-1)),
-                        _ => {}
-                    }
-                }
-                if ctrl && !modifiers.alt && !modifiers.shift && !*repeat && !typing {
-                    match key {
-                        Key::M => out.push(Action::ToggleIdentify),
-                        Key::O => out.push(Action::ChangeFolder),
-                        Key::Comma => out.push(Action::ToggleSettingsPanel),
-                        _ => {}
-                    }
-                }
-                continue;
-            }
+        for (key, m, repeat) in pressed(i) {
+            let ctrl = m.ctrl || m.command || m.mac_cmd;
+            let plain = !ctrl && !m.alt && !m.shift;
             let action = match key {
-                Key::ArrowUp if browsing_fonts => Some(Action::PrevFont),
-                Key::ArrowDown if browsing_fonts => Some(Action::NextFont),
-                _ if typing => None,
-                Key::ArrowUp if arrows == Arrows::Colors => Some(Action::PrevColorGroup),
-                Key::ArrowDown if arrows == Arrows::Colors => Some(Action::NextColorGroup),
-                // Com a janela de fonte aberta, ← → mudam o tamanho da letra
-                Key::ArrowRight if browsing_fonts => Some(Action::BiggerLyrics),
-                Key::ArrowLeft if browsing_fonts => Some(Action::SmallerLyrics),
-                Key::ArrowRight if grid => Some(Action::GridMove(1, 0)),
-                Key::ArrowLeft if grid => Some(Action::GridMove(-1, 0)),
-                Key::ArrowDown if grid => Some(Action::GridMove(0, 1)),
-                Key::ArrowUp if grid => Some(Action::GridMove(0, -1)),
-                Key::PageDown if grid => Some(Action::GridPage(1)),
-                Key::PageUp if grid => Some(Action::GridPage(-1)),
-                // Passador de slides sem fio (manda PageDown / PageUp)
-                Key::PageDown => Some(Action::NextSlide),
-                Key::PageUp => Some(Action::PrevSlide),
-                Key::ArrowRight => Some(Action::Next),
-                Key::ArrowLeft => Some(Action::Prev),
-                _ if *repeat => None, // só as setas (e PageUp/Down) repetem
-                Key::Home if grid => Some(Action::GridHome),
-                Key::End if grid => Some(Action::GridEnd),
-                Key::Enter if grid => Some(Action::OpenSelected),
-                Key::Plus | Key::Equals if grid => Some(Action::GridZoom(1)),
-                Key::Minus if grid => Some(Action::GridZoom(-1)),
-                Key::G => Some(Action::ToggleGallery),
-                Key::L if filters && !modifiers.shift => Some(Action::CycleLoopFilter),
-                Key::L => Some(Action::ToggleLyrics),
-                Key::ArrowUp => Some(Action::NextLyricsEffect),
-                Key::ArrowDown => Some(Action::PrevLyricsEffect),
-                Key::Space => Some(Action::ToggleStatus(Status::Selecionado)),
-                Key::X if modifiers.shift => Some(Action::TogglePurgePanel),
-                Key::X => Some(Action::ToggleStatus(Status::Excluir)),
-                Key::E => Some(Action::ToggleTagNamed(TAG_ESCURECER)),
-                Key::D => Some(Action::ToggleTagNamed(TAG_DEVAGAR)),
-                Key::C if modifiers.shift => Some(Action::Compress),
-                Key::C => Some(Action::ToggleTagNamed(TAG_CONTADOR)),
-                // Filtros: f abre a janela; dentro dela, a e t circulam a
-                // avaliação e o tipo. Shift+F limpa (de qualquer lugar).
-                Key::F if modifiers.shift => Some(Action::ClearFilters),
-                Key::F => Some(Action::ToggleFilterPanel),
-                Key::A if filters && !modifiers.shift => Some(Action::CycleRatingFilter),
-                Key::T if filters && !modifiers.shift => Some(Action::CycleKindFilter),
-                // t (fora dos filtros): menu de texto/letra
-                Key::T if !modifiers.shift => Some(Action::OpenTextMenu),
-                Key::B => Some(Action::ToggleTagNamed(TAG_LETRA_PRETA)),
-                Key::H => Some(Action::CycleDisplayMode),
-                Key::S if modifiers.shift => Some(Action::Mute),
-                Key::S => Some(Action::ToggleFill),
-                Key::M => Some(Action::ToggleMonitorPanel),
-                Key::P => Some(Action::ToggleProgress),
-                Key::J => Some(Action::PlaySeam),
-                Key::F11 => Some(Action::ToggleProjection),
-                Key::R => Some(Action::ToggleSimulatedSize),
-                Key::V => Some(Action::ToggleSimulation),
-                // ? (no teclado brasileiro, Shift+/) ou F1: lista de atalhos
-                Key::Questionmark | Key::F1 => Some(Action::ToggleHelpPanel),
-                Key::Slash if modifiers.shift => Some(Action::ToggleHelpPanel),
-                // /: busca pelo nome
-                Key::Slash => Some(Action::StartSearch),
-                Key::Num1 => Some(Action::ToggleMonitor(1)),
-                Key::Num2 => Some(Action::ToggleMonitor(2)),
-                Key::Num3 => Some(Action::ToggleMonitor(3)),
-                Key::Num4 => Some(Action::ToggleMonitor(4)),
-                Key::Num5 => Some(Action::ToggleMonitor(5)),
-                Key::Num6 => Some(Action::ToggleMonitor(6)),
-                Key::Num7 => Some(Action::ToggleMonitor(7)),
-                Key::Num8 => Some(Action::ToggleMonitor(8)),
-                Key::Num9 => Some(Action::ToggleMonitor(9)),
+                _ if ctrl || m.alt => {
+                    if ctrl && !m.alt && !m.shift && !repeat {
+                        match key {
+                            Key::M => Some(Action::ToggleIdentify),
+                            Key::O => Some(Action::ChangeFolder),
+                            Key::Comma => Some(Action::ToggleSettingsPanel),
+                            _ => None,
+                        }
+                    } else {
+                        None
+                    }
+                }
+                Key::Escape if popup => None,
                 Key::Escape => Some(Action::Escape),
-                _ => None,
+                // Sem nada com foco, a primeira seta entra nos controles
+                // (nas janelas com lista principal, ela é da lista)
+                Key::ArrowDown | Key::ArrowRight
+                    if nothing_focused && !win.has_main_list() && win != Win::Help =>
+                {
+                    enter = Some(egui::FocusDirection::Next);
+                    None
+                }
+                Key::ArrowUp | Key::ArrowLeft
+                    if nothing_focused && !win.has_main_list() && win != Win::Help =>
+                {
+                    enter = Some(egui::FocusDirection::Previous);
+                    None
+                }
+                _ if is_navigation(key) => None,
+                _ if repeat => None,
+                Key::Questionmark | Key::F1 => Some(Action::ToggleHelpPanel),
+                Key::Slash if m.shift => Some(Action::ToggleHelpPanel),
+                _ => {
+                    let own = window_key(win, key, m, plain);
+                    if own.is_none() && bubbles {
+                        out.extend(main_key(key, m, repeat, false));
+                    }
+                    own
+                }
             };
             out.extend(action);
         }
         out
     });
-    if !typing {
-        // Espaço é o atalho de selecionar: tira a tecla da fila para que um
-        // botão com foco (ex.: clicado antes) não seja acionado junto.
-        ctx.input_mut(|i| {
-            i.events.retain(|e| {
-                !matches!(
-                    e,
-                    egui::Event::Key {
-                        key: Key::Space,
-                        pressed: true,
-                        ..
-                    }
-                )
-            })
-        });
+    if let Some(direction) = enter {
+        ctx.memory_mut(|m| m.move_focus(direction));
     }
     actions
+}
+
+/// As teclas próprias de cada janela (sem Ctrl nem Alt).
+fn window_key(win: Win, key: Key, m: egui::Modifiers, plain: bool) -> Option<Action> {
+    match (win, key) {
+        (Win::Filters, Key::F) if m.shift => Some(Action::ClearFilters),
+        (Win::Filters, Key::F) if plain => Some(Action::ToggleFilterPanel),
+        (Win::Filters, Key::A) if plain => Some(Action::CycleRatingFilter),
+        (Win::Filters, Key::T) if plain => Some(Action::CycleKindFilter),
+        (Win::Filters, Key::L) if plain => Some(Action::CycleLoopFilter),
+        (Win::Monitors, Key::M) if plain => Some(Action::ToggleMonitorPanel),
+        (Win::Monitors, Key::V) if plain => Some(Action::ToggleSimulation),
+        (Win::Monitors, Key::R) if plain => Some(Action::ToggleSimulatedSize),
+        (Win::Monitors, Key::F11) => Some(Action::ToggleProjection),
+        (Win::Monitors, _) if plain => monitor_number(key).map(Action::ToggleMonitor),
+        (Win::Purge, Key::X) if m.shift => Some(Action::TogglePurgePanel),
+        _ => None,
+    }
+}
+
+/// Tecla 1 a 9: o número do monitor.
+fn monitor_number(key: Key) -> Option<usize> {
+    const NUMBERS: [Key; 9] = [
+        Key::Num1,
+        Key::Num2,
+        Key::Num3,
+        Key::Num4,
+        Key::Num5,
+        Key::Num6,
+        Key::Num7,
+        Key::Num8,
+        Key::Num9,
+    ];
+    NUMBERS.iter().position(|k| *k == key).map(|i| i + 1)
+}
+
+/// Os atalhos do vídeo e da galeria (nenhuma janela aberta, ou uma que
+/// deixa as teclas passarem).
+fn main_key(key: Key, m: egui::Modifiers, repeat: bool, grid: bool) -> Vec<Action> {
+    let ctrl = m.ctrl || m.command || m.mac_cmd;
+    if ctrl || m.alt {
+        let mut out = Vec::new();
+        // Ctrl++ / Ctrl+−: a grade da galeria, como o zoom dos navegadores
+        // (o + pede Shift em muitos teclados)
+        if ctrl && !m.alt && grid {
+            match key {
+                Key::Plus | Key::Equals => out.push(Action::GridZoom(1)),
+                Key::Minus => out.push(Action::GridZoom(-1)),
+                _ => {}
+            }
+        }
+        // Ctrl+M o diagnóstico das telas, Ctrl+O trocar a pasta e Ctrl+, as
+        // configurações
+        if ctrl && !m.alt && !m.shift && !repeat {
+            match key {
+                Key::M => out.push(Action::ToggleIdentify),
+                Key::O => out.push(Action::ChangeFolder),
+                Key::Comma => out.push(Action::ToggleSettingsPanel),
+                _ => {}
+            }
+        }
+        return out;
+    }
+    let action = match key {
+        Key::ArrowRight if grid => Some(Action::GridMove(1, 0)),
+        Key::ArrowLeft if grid => Some(Action::GridMove(-1, 0)),
+        Key::ArrowDown if grid => Some(Action::GridMove(0, 1)),
+        Key::ArrowUp if grid => Some(Action::GridMove(0, -1)),
+        Key::PageDown if grid => Some(Action::GridPage(1)),
+        Key::PageUp if grid => Some(Action::GridPage(-1)),
+        // Passador de slides sem fio (manda PageDown / PageUp)
+        Key::PageDown => Some(Action::NextSlide),
+        Key::PageUp => Some(Action::PrevSlide),
+        Key::ArrowRight => Some(Action::Next),
+        Key::ArrowLeft => Some(Action::Prev),
+        _ if repeat => None, // só as setas (e PageUp/Down) repetem
+        Key::Home if grid => Some(Action::GridHome),
+        Key::End if grid => Some(Action::GridEnd),
+        Key::Enter if grid => Some(Action::OpenSelected),
+        Key::Plus | Key::Equals if grid => Some(Action::GridZoom(1)),
+        Key::Minus if grid => Some(Action::GridZoom(-1)),
+        Key::G => Some(Action::ToggleGallery),
+        Key::L => Some(Action::ToggleLyrics),
+        Key::ArrowUp => Some(Action::NextLyricsEffect),
+        Key::ArrowDown => Some(Action::PrevLyricsEffect),
+        Key::Space => Some(Action::ToggleStatus(Status::Selecionado)),
+        Key::X if m.shift => Some(Action::TogglePurgePanel),
+        Key::X => Some(Action::ToggleStatus(Status::Excluir)),
+        Key::E => Some(Action::ToggleTagNamed(TAG_ESCURECER)),
+        Key::D => Some(Action::ToggleTagNamed(TAG_DEVAGAR)),
+        Key::C if m.shift => Some(Action::Compress),
+        Key::C => Some(Action::ToggleTagNamed(TAG_CONTADOR)),
+        // Shift+F limpa os filtros (de qualquer lugar); f abre a janela
+        Key::F if m.shift => Some(Action::ClearFilters),
+        Key::F => Some(Action::ToggleFilterPanel),
+        // t: menu de texto/letra
+        Key::T if !m.shift => Some(Action::OpenTextMenu),
+        Key::B => Some(Action::ToggleTagNamed(TAG_LETRA_PRETA)),
+        Key::H => Some(Action::CycleDisplayMode),
+        Key::S if m.shift => Some(Action::Mute),
+        Key::S => Some(Action::ToggleFill),
+        Key::M => Some(Action::ToggleMonitorPanel),
+        Key::P => Some(Action::ToggleProgress),
+        Key::J => Some(Action::PlaySeam),
+        Key::F11 => Some(Action::ToggleProjection),
+        Key::R => Some(Action::ToggleSimulatedSize),
+        Key::V => Some(Action::ToggleSimulation),
+        // ? (no teclado brasileiro, Shift+/) ou F1: lista de atalhos
+        Key::Questionmark | Key::F1 => Some(Action::ToggleHelpPanel),
+        Key::Slash if m.shift => Some(Action::ToggleHelpPanel),
+        // /: busca pelo nome
+        Key::Slash => Some(Action::StartSearch),
+        Key::Num1 | Key::Num2 | Key::Num3 | Key::Num4 | Key::Num5 | Key::Num6 | Key::Num7
+        | Key::Num8 | Key::Num9 => monitor_number(key).map(Action::ToggleMonitor),
+        Key::Escape => Some(Action::Escape),
+        _ => None,
+    };
+    action.into_iter().collect()
 }
 
 #[cfg(test)]
@@ -364,14 +515,14 @@ mod tests {
     }
 
     /// As ações de um quadro em que chegaram `events`.
-    fn actions(events: Vec<egui::Event>, arrows: Arrows, menu: &Menu) -> Vec<Action> {
+    fn actions(events: Vec<egui::Event>, keys: Keys, menu: &Menu) -> Vec<Action> {
         let ctx = egui::Context::default();
         let mut out = Vec::new();
         let input = egui::RawInput {
             events,
             ..Default::default()
         };
-        let mut output = ctx.run_ui(input, |ui| out = input_actions(ui.ctx(), arrows, menu));
+        let mut output = ctx.run_ui(input, |ui| out = input_actions(ui.ctx(), keys, menu));
         // Sem janela de verdade: descarta as texturas que o egui pediria
         output.textures_delta.clear();
         out
@@ -382,7 +533,7 @@ mod tests {
 
     #[test]
     fn shift_c_comprime() {
-        let main = |k, m| actions(vec![key(k, m)], Arrows::Style, &Menu::None);
+        let main = |k, m| actions(vec![key(k, m)], Keys::Main, &Menu::None);
         assert_eq!(main(Key::C, SHIFT), [Action::Compress]);
         assert_eq!(main(Key::S, SHIFT), [Action::Mute]);
         assert_eq!(main(Key::S, egui::Modifiers::NONE), [Action::ToggleFill]);
@@ -395,10 +546,113 @@ mod tests {
     }
 
     #[test]
+    /// Com uma janela aberta, as teclas são dela: as de navegação ficam com
+    /// os controles, e só viram ações as que a janela anuncia, a que a
+    /// fecha, ?/F1, Esc e os atalhos com Ctrl.
+    fn janela_fica_com_as_teclas() {
+        let monitors = |k, m| actions(vec![key(k, m)], Keys::Window(Win::Monitors), &Menu::None);
+        for k in [Key::Space, Key::Enter, Key::ArrowLeft, Key::X, Key::G, Key::PageDown] {
+            assert_eq!(monitors(k, NONE), [], "{k:?}");
+        }
+        assert_eq!(monitors(Key::Num2, NONE), [Action::ToggleMonitor(2)]);
+        assert_eq!(monitors(Key::M, NONE), [Action::ToggleMonitorPanel]);
+        assert_eq!(monitors(Key::V, NONE), [Action::ToggleSimulation]);
+        assert_eq!(monitors(Key::F11, NONE), [Action::ToggleProjection]);
+        assert_eq!(monitors(Key::Escape, NONE), [Action::Escape]);
+        assert_eq!(monitors(Key::F1, NONE), [Action::ToggleHelpPanel]);
+        assert_eq!(
+            monitors(Key::Comma, egui::Modifiers::COMMAND),
+            [Action::ToggleSettingsPanel]
+        );
+        // O Espaço só favorita sem janela
+        let space = |keys| actions(vec![key(Key::Space, NONE)], keys, &Menu::None);
+        let favorite = [Action::ToggleStatus(Status::Selecionado)];
+        assert_eq!(space(Keys::Main), favorite);
+        assert_eq!(space(Keys::Gallery), favorite);
+        assert_eq!(space(Keys::Window(Win::Fonts)), []);
+        // Cada janela só com as dela: o 1 não liga monitor nos filtros
+        let filters = |k| actions(vec![key(k, NONE)], Keys::Window(Win::Filters), &Menu::None);
+        assert_eq!(filters(Key::Num1), []);
+        assert_eq!(filters(Key::F), [Action::ToggleFilterPanel]);
+    }
+
+    #[test]
+    /// Numa janela que deixa passar, as teclas que ela não usa viram atalhos
+    /// do vídeo; as de navegação nunca passam.
+    fn janela_que_deixa_passar() {
+        let ctx = egui::Context::default();
+        let mut out = Vec::new();
+        let input = egui::RawInput {
+            events: vec![key(Key::X, NONE), key(Key::Space, NONE), key(Key::M, NONE)],
+            ..Default::default()
+        };
+        let mut output = ctx.run_ui(input, |ui| {
+            out = window_actions_with(ui.ctx(), Win::Monitors, true);
+        });
+        output.textures_delta.clear();
+        assert_eq!(
+            out,
+            [
+                Action::ToggleStatus(Status::Excluir),
+                Action::ToggleMonitorPanel
+            ]
+        );
+    }
+
+    /// Roda quadros com dois botões, com as teclas de `events` no segundo.
+    /// Devolve qual botão ficou com o foco (0, 1 ou nenhum).
+    fn focus_after(win: Win, events: Vec<egui::Event>) -> Option<usize> {
+        let ctx = egui::Context::default();
+        let mut ids = Vec::new();
+        for events in [vec![], events, vec![]] {
+            let input = egui::RawInput {
+                events,
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                input_actions(ui.ctx(), Keys::Window(win), &Menu::None);
+                ids = vec![ui.button("primeiro").id, ui.button("segundo").id];
+            });
+            output.textures_delta.clear();
+        }
+        let focused = ctx.memory(|m| m.focused())?;
+        ids.iter().position(|id| *id == focused)
+    }
+
+    #[test]
+    /// Sem nada com foco, a primeira seta entra nos controles da janela (↓ no
+    /// primeiro, ↑ no último). Na de fonte, a seta é da lista.
+    fn seta_entra_nos_controles() {
+        let down = vec![key(Key::ArrowDown, NONE)];
+        let up = vec![key(Key::ArrowUp, NONE)];
+        assert_eq!(focus_after(Win::Settings, down.clone()), Some(0));
+        assert_eq!(focus_after(Win::Settings, up), Some(1));
+        assert_eq!(focus_after(Win::Fonts, down.clone()), None);
+        assert_eq!(focus_after(Win::Help, down), None);
+    }
+
+    #[test]
+    /// Com um combo aberto, o Esc fecha só o combo, não a janela.
+    fn esc_com_combo_aberto_nao_fecha_a_janela() {
+        let ctx = egui::Context::default();
+        egui::Popup::open_id(&ctx, egui::Id::unique("combo"));
+        let mut out = Vec::new();
+        let input = egui::RawInput {
+            events: vec![key(Key::Escape, NONE)],
+            ..Default::default()
+        };
+        let mut output = ctx.run_ui(input, |ui| {
+            out = input_actions(ui.ctx(), Keys::Window(Win::Fonts), &Menu::None);
+        });
+        output.textures_delta.clear();
+        assert_eq!(out, []);
+    }
+
+    #[test]
     fn menu_de_texto() {
-        let main = |k, m| actions(vec![key(k, m)], Arrows::Style, &Menu::None);
+        let main = |k, m| actions(vec![key(k, m)], Keys::Main, &Menu::None);
         assert_eq!(main(Key::T, NONE), [Action::OpenTextMenu]);
-        let text = |k, m| actions(vec![key(k, m)], Arrows::Style, &Menu::Text);
+        let text = |k, m| actions(vec![key(k, m)], Keys::Main, &Menu::Text);
         assert_eq!(
             text(Key::E, NONE),
             [Action::CloseMenu, Action::ToggleTextPanel]
@@ -426,7 +680,7 @@ mod tests {
 
     #[test]
     fn grade_com_e_sem_ctrl() {
-        let gallery = |k, m| actions(vec![key(k, m)], Arrows::Gallery, &Menu::None);
+        let gallery = |k, m| actions(vec![key(k, m)], Keys::Gallery, &Menu::None);
         let ctrl = egui::Modifiers::CTRL;
         assert_eq!(gallery(Key::Plus, NONE), [Action::GridZoom(1)]);
         assert_eq!(gallery(Key::Minus, NONE), [Action::GridZoom(-1)]);
@@ -435,7 +689,7 @@ mod tests {
         assert_eq!(gallery(Key::Plus, ctrl | SHIFT), [Action::GridZoom(1)]);
         assert_eq!(gallery(Key::Minus, ctrl), [Action::GridZoom(-1)]);
         // Fora da galeria, Ctrl+− não faz nada
-        let main = |k, m| actions(vec![key(k, m)], Arrows::Style, &Menu::None);
+        let main = |k, m| actions(vec![key(k, m)], Keys::Main, &Menu::None);
         assert!(main(Key::Minus, ctrl).is_empty());
     }
 
@@ -482,15 +736,15 @@ mod tests {
     #[test]
     fn digitando_a_busca() {
         let none = Menu::None;
-        let got = actions(vec![key(Key::Slash, NONE)], Arrows::Style, &none);
+        let got = actions(vec![key(Key::Slash, NONE)], Keys::Main, &none);
         assert_eq!(got, [Action::StartSearch]);
-        let got = actions(vec![key(Key::Slash, SHIFT)], Arrows::Style, &none);
+        let got = actions(vec![key(Key::Slash, SHIFT)], Keys::Main, &none);
         assert_eq!(got, [Action::ToggleHelpPanel]);
         let menu = Menu::Search(TextField::default());
         // Letras viram texto: nada de atalho enquanto digita
         let got = actions(
             vec![egui::Event::Text("Cé x".into()), key(Key::X, NONE)],
-            Arrows::Style,
+            Keys::Main,
             &menu,
         );
         assert_eq!(
@@ -502,11 +756,11 @@ mod tests {
                 Action::FieldChar('x')
             ]
         );
-        let got = actions(vec![key(Key::Backspace, NONE)], Arrows::Style, &menu);
+        let got = actions(vec![key(Key::Backspace, NONE)], Keys::Main, &menu);
         assert_eq!(got, [Action::FieldBackspace]);
-        let got = actions(vec![key(Key::Enter, NONE)], Arrows::Style, &menu);
+        let got = actions(vec![key(Key::Enter, NONE)], Keys::Main, &menu);
         assert_eq!(got, [Action::SearchConfirm]);
-        let got = actions(vec![key(Key::Escape, NONE)], Arrows::Style, &menu);
+        let got = actions(vec![key(Key::Escape, NONE)], Keys::Main, &menu);
         assert_eq!(got, [Action::SearchCancel]);
         let got = actions(
             vec![
@@ -514,7 +768,7 @@ mod tests {
                 key(Key::End, NONE),
                 key(Key::Delete, NONE),
             ],
-            Arrows::Style,
+            Keys::Main,
             &menu,
         );
         assert_eq!(
@@ -530,7 +784,7 @@ mod tests {
     #[test]
     fn digitando_o_intervalo() {
         let menu = Menu::Interval(TextField::default());
-        let got = actions(vec![egui::Event::Text("2,5x".into())], Arrows::Style, &menu);
+        let got = actions(vec![egui::Event::Text("2,5x".into())], Keys::Main, &menu);
         assert_eq!(
             got,
             [
@@ -539,22 +793,22 @@ mod tests {
                 Action::FieldChar('5')
             ]
         );
-        let got = actions(vec![key(Key::Backspace, NONE)], Arrows::Style, &menu);
+        let got = actions(vec![key(Key::Backspace, NONE)], Keys::Main, &menu);
         assert_eq!(got, [Action::FieldBackspace]);
-        let got = actions(vec![key(Key::Enter, NONE)], Arrows::Style, &menu);
+        let got = actions(vec![key(Key::Enter, NONE)], Keys::Main, &menu);
         assert_eq!(got, [Action::IntervalConfirm]);
-        let got = actions(vec![key(Key::Escape, NONE)], Arrows::Style, &menu);
+        let got = actions(vec![key(Key::Escape, NONE)], Keys::Main, &menu);
         assert_eq!(got, [Action::CloseMenu]);
     }
 
     #[test]
     fn filtros_slides_e_pasta() {
-        let main = |k, m| actions(vec![key(k, m)], Arrows::Style, &Menu::None);
+        let main = |k, m| actions(vec![key(k, m)], Keys::Main, &Menu::None);
         assert_eq!(main(Key::F, NONE), [Action::ToggleFilterPanel]);
         assert_eq!(main(Key::F, SHIFT), [Action::ClearFilters]);
         // a e t de filtro só com a janela de filtros aberta
         assert_eq!(main(Key::A, NONE), []);
-        let filters = |k| actions(vec![key(k, NONE)], Arrows::Colors, &Menu::None);
+        let filters = |k| actions(vec![key(k, NONE)], Keys::Window(Win::Filters), &Menu::None);
         assert_eq!(filters(Key::A), [Action::CycleRatingFilter]);
         assert_eq!(filters(Key::T), [Action::CycleKindFilter]);
         assert_eq!(filters(Key::L), [Action::CycleLoopFilter]);
